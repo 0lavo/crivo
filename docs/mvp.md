@@ -10,7 +10,7 @@ O MVP é a Fase 1.
 
 ## Entra
 
-- Abrir um repositório local e ver, numa só vista, o que a branch mudou desde que saiu da `main` (o *merge-base*), incluindo o que está por commitar.
+- Abrir um repositório local e ver, numa só vista, o que a branch mudou desde que saiu da branch principal (o *merge-base*), incluindo o que está por commitar. A branch principal é a que o `origin/HEAD` indica; se não existir, `main` e depois `master`.
 - "Plano" como primeiro item, com um atalho para voltar a ele.
 - Ficheiros pela ordem do Mapa da diff, cada um com a linha que explica porque mudou. Os "fora do mapa" vão para o fim; sem mapa, ordem alfabética.
 - Um ficheiro de cada vez, numa coluna, com cores de sintaxe, números de linha antigos e novos, barra verde ou vermelha, `+` ou `−`, contexto expansível e ficheiro inteiro.
@@ -44,7 +44,7 @@ Vários agentes em paralelo, telemóvel, acesso remoto e worktrees.
 3. **Depende do Agente:** se saltar a regra, não há Plano nem Mapa da diff; e quem escreveu o código escolhe por onde se revê.
 4. **Compilar no portátil de 8 GB:** só afeta o desenvolvimento, não quem usa o Crivo. É quase certo que não se desenvolve no portátil.
 5. **Sem exemplos reais:** nenhuma diff real foi analisada, por isso os limites de tamanho são estimativas.
-6. **Commits diretos na `main`** não aparecem.
+6. **Commits diretos na branch principal** podem não aparecer: sem `origin/HEAD`, só se vê o que está por commitar.
 
 ## Como sabemos que resultou
 
