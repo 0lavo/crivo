@@ -1,0 +1,13 @@
+Protótipo da vista de diffs (Crivo, issue #3)
+
+No portátil, sem instalar nada:
+1. Copia a pasta "dist" inteira para o portátil (pen ou rede). Liga o carregador.
+2. Fecha o que não usas, mas deixa aberto o que costumas ter: navegador e Claude Code.
+3. Duplo clique em index.html. Se não abrir no Edge: botão direito > Abrir com > Microsoft Edge.
+4. Maximiza a janela e carrega em "Medir tudo". Não mudes de janela até aparecer a caixa de texto.
+5. Copia o texto da caixa e guarda-o. Carrega em F5 e repete mais uma vez.
+6. Carrega em "Verificar linhas": deve dizer "Erros: 0".
+7. Usa à mão: escolhe o tauri #7535, abre core/tauri-runtime-wry/src/lib.rs, percorre,
+   expande contexto, "Ficheiro inteiro" e "Substituir dados".
+
+A pasta tem código do claude-config, que é privado: não a partilhes.
