@@ -15,6 +15,7 @@ O MVP é a Fase 1.
 - Ficheiros pela ordem do Mapa da diff, cada um com a linha que explica porque mudou. Os "fora do mapa" vão para o fim; sem mapa, ordem alfabética.
 - Um ficheiro de cada vez, numa coluna, com cores de sintaxe, números de linha antigos e novos, barra verde ou vermelha, `+` ou `−`, contexto expansível e ficheiro inteiro.
 - Marcas de revisto, primeiro por ficheiro e depois por bloco, que caem se o conteúdo mudar e se mantêm ao fechar.
+- Ctrl+A seleciona só o ficheiro aberto, inteiro, e mais nada da app.
 - Revisão pelo teclado, avançando para o próximo ficheiro por ver.
 - Aviso de que houve alterações, com um botão para atualizar. Até carregar, nada muda no ecrã, nem ao mudar de ficheiro. Ao atualizar, mantêm-se o ficheiro aberto e a posição; se o ficheiro deixou de ter alterações, a app diz.
 - Ctrl+F no ficheiro e Ctrl+Shift+F no repositório.
@@ -39,7 +40,7 @@ Vários agentes em paralelo, telemóvel, acesso remoto e worktrees.
 
 ## Riscos
 
-1. **Vista de diffs:** o [`@git-diff-view/svelte`](https://github.com/MrWangJustToDo/git-diff-view) (MIT, Svelte 5) tem, pela leitura do código da versão 0.1.8, uma coluna, os dois números de linha, `+` e `−`, cores de sintaxe, contexto expansível e espaço para conteúdo próprio por linha. Os blocos e as marcas são feitos por nós. Está numa versão inicial, depende de um só autor e desenha todas as linhas de uma vez. Não foi executado: confirmar com um protótipo antes do resto.
+1. **Vista de diffs:** o [`@git-diff-view/svelte`](https://github.com/MrWangJustToDo/git-diff-view) (MIT, Svelte 5) tem, pela leitura do código da versão 0.1.8, uma coluna, os dois números de linha, `+` e `−`, cores de sintaxe, contexto expansível e espaço para conteúdo próprio por linha. Os blocos e as marcas são feitos por nós. Está numa versão inicial, depende de um só autor e desenha todas as linhas de uma vez. Confirmado com um protótipo: ver o [ADR 0005](adr/0005-vista-de-diffs-com-git-diff-view.md).
 2. **Tamanho:** Rust e Svelte novos ao mesmo tempo. Ordem: diff e lista; plano e mapa; marcas por ficheiro; aviso, teclado e pesquisa; marcas por bloco.
 3. **Depende do Agente:** se saltar a regra, não há Plano nem Mapa da diff; e quem escreveu o código escolhe por onde se revê.
 4. **Compilar no portátil de 8 GB:** só afeta o desenvolvimento, não quem usa o Crivo. É quase certo que não se desenvolve no portátil.
