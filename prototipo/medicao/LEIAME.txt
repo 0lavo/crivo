@@ -1,11 +1,17 @@
-Medir as bibliotecas da vista de diffs (Crivo, issue #3)
+Medir e ler as diffs (Crivo, issue #3)
 
-No portatil, sem instalar nada:
-1. Copia a pasta "portatil" inteira para o disco do portatil (nao corras a partir da pen).
-2. Liga o carregador. Deixa abertos o navegador e o Claude Code, como de costume.
-3. Duplo clique em correr.cmd. Se o Windows avisar, escolhe "Mais informacoes" e "Executar mesmo assim".
-4. Nao mexas no portatil ate a janela preta dizer "Acabou". Vao abrir e fechar muitas janelas do Edge.
-   Demora 30 minutos ou mais; cada linha diz quanto falta.
-5. Traz o ficheiro resultados.txt.
+Copia a pasta "portatil" inteira para o disco do portatil (nao corras a partir da pen).
+Nao e preciso instalar nada.
+
+MEDIR (cerca de 10 minutos)
+1. Liga o carregador. Deixa abertos o navegador e o Claude Code, como de costume.
+2. Duplo clique em correr.cmd. Se o Windows avisar, escolhe "Mais informacoes" e "Executar mesmo assim".
+3. Nao mexas no portatil ate a janela preta dizer "Acabou". Vao abrir e fechar muitas janelas do Edge.
+4. Traz o ficheiro resultados.txt.
+
+LER (depois de medir, sem tempo certo)
+1. Duplo clique em ler.cmd.
+2. Escolhe um ficheiro e alterna entre CodeMirror e git-diff-view.
+3. Fecha a janela do Edge para terminar.
 
 A pasta tem codigo do claude-config, que e privado: nao a partilhes, e apaga-a no fim.

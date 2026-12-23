@@ -30,5 +30,7 @@
 </script>
 
 {#if dados}
-  <DiffView data={dados} diffViewMode={DiffModeEnum.Unified} diffViewHighlight={cores} onDiffFileCreated={(d) => (diffFile = d)} />
+  {#key dados}
+    <DiffView data={dados} diffViewMode={DiffModeEnum.Unified} diffViewHighlight={cores} onDiffFileCreated={(d) => (diffFile = d)} />
+  {/key}
 {/if}

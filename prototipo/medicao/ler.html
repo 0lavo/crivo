@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <title>Ler a diff</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; }
+    header { position: fixed; inset: 0 0 auto 0; z-index: 10; display: flex; gap: 8px; align-items: center; padding: 6px 8px; background: #fff; border-bottom: 1px solid #ccc; }
+    header select { max-width: 45vw; }
+    button[aria-pressed="true"] { background: #1d4ed8; color: #fff; }
+    #vista { padding: 48px 8px 50vh; }
+  </style>
+</head>
+<body>
+  <header>
+    <select id="ficheiro" aria-label="Ficheiro"></select>
+    <button id="cm" aria-pressed="true">CodeMirror</button>
+    <button id="gdv" aria-pressed="false">git-diff-view</button>
+    <label><input type="checkbox" id="inteiro"> Ficheiro inteiro</label>
+    <span id="totais" role="status"></span>
+  </header>
+  <div id="vista"></div>
+  <script type="module" src="./ler.js"></script>
+</body>
+</html>

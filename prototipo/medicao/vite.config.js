@@ -8,11 +8,10 @@ export default defineConfig({
   root: aqui('.'),
   base: './',
   plugins: [svelte()],
-  worker: { format: 'es' },
   build: {
     outDir: aqui('../portatil'),
     emptyOutDir: true,
     chunkSizeWarningLimit: 4000,
-    rollupOptions: { input: ['gdv.html', 'cm.html', 'pierre.html'].map(aqui) },
+    rollupOptions: { input: ['gdv.html', 'cm.html', 'ler.html'].map(aqui) },
   },
 })

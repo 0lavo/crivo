@@ -53,7 +53,7 @@ const casos = amostra.map((f) => {
 // Série para achar a partir de quantas linhas o scroll falha: Rust real, com uma linha alterada.
 const base = ['core/tauri-runtime-wry/src/lib.rs', 'core/tauri/src/app.rs', 'core/tauri/src/window.rs', 'core/tauri-utils/src/config.rs']
   .flatMap((nome) => todos.find((f) => f.nome === nome).novo.replace(/\r/g, '').replace(/\n$/, '').split('\n'))
-for (const n of [250, 500, 1000, 2000, 3000, 4000, 5000]) {
+for (const n of [250, 500, 1000, 2000, 3000, 4000, 5000, 10000]) {
   const antigas = base.slice(0, n - 1)
   assert(antigas.length === n - 1, `a série não chega às ${n} linhas`)
   const nome = `serie-${n}.rs`
@@ -62,6 +62,9 @@ for (const n of [250, 500, 1000, 2000, 3000, 4000, 5000]) {
   casos.push({ nome, antigoNome: nome, antigo, novo: '// linha acrescentada\n' + antigo, patch, numstat: [1, 0], alteradas: 1, linhas: n, grupo: 'serie' })
 }
 
+// O git-diff-view só corre nestes três, para comparar.
+const comparar = ['core/tauri/src/window.rs', 'core/tauri/src/manager.rs', 'core/tauri-runtime-wry/src/lib.rs']
+
 mkdirSync(aqui('../portatil/d/'), { recursive: true })
 casos.forEach((c, i) => {
   c.semCores = linguagemSemCores(c.nome)
@@ -69,9 +72,17 @@ casos.forEach((c, i) => {
 })
 writeFileSync(
   aqui('../portatil/lista.json'),
-  JSON.stringify(casos.map(({ nome, linhas, alteradas, grupo }, id) => ({ id, nome, linhas, alteradas, grupo })), null, 1),
+  JSON.stringify(casos.map(({ nome, linhas, alteradas, grupo }, id) => ({ id, nome, linhas, alteradas, grupo, gdv: comparar.includes(nome) })), null, 1),
 )
+
+// Página de leitura: todos os ficheiros das duas diffs.
+mkdirSync(aqui('../portatil/l/'), { recursive: true })
+todos.forEach((f, i) => {
+  const { nome, antigoNome, antigo, novo, patch } = f
+  writeFileSync(aqui(`../portatil/l/${i}.json`), JSON.stringify({ nome, antigoNome, antigo, novo, patch }))
+})
+writeFileSync(aqui('../portatil/ler.json'), JSON.stringify(todos.map(({ pr, nome, numstat }, i) => ({ i, pr, nome, numstat }))))
 // O cmd do Windows quer fins de linha CRLF.
-for (const f of ['medir.ps1', 'correr.cmd', 'LEIAME.txt'])
+for (const f of ['medir.ps1', 'correr.cmd', 'ler.cmd', 'LEIAME.txt'])
   writeFileSync(aqui(`../portatil/${f}`), readFileSync(aqui(f), 'utf8').replace(/\r?\n/g, '\r\n'))
 console.log(`${casos.length} ficheiros: ${['abre', 'fechado', 'serie'].map((g) => `${casos.filter((c) => c.grupo === g).length} ${g}`).join(', ')}`)
