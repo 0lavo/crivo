@@ -29,7 +29,7 @@ Protótipo descartável da vista de diffs (issue por criar). Fica pronto: mediç
 - Aprovar as mudanças ao `/retomar` e ao `/fechar`.
 
 ## O que já fizemos
-- 2026-12-23: MVP, glossário e decisões definidos (sem PR ainda).
+- 2026-12-23: MVP, glossário e decisões definidos ([PR #2](https://github.com/0lavo/crivo/pull/2)).
 
 ## O que mudou no plano
 - 2026-12-23: a atualização automática saiu do MVP; fica um aviso com botão, para o ecrã não mudar durante a leitura.
