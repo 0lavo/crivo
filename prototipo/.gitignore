@@ -2,3 +2,7 @@ node_modules/
 .repos/
 dist/
 public/dados.js
+
+portatil/
+probe/
+resultados-*.txt

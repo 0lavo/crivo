@@ -2,6 +2,7 @@
   import { DiffModeEnum, DiffView, highlighter } from '@git-diff-view/svelte'
   import '@git-diff-view/svelte/styles/diff-view.css'
   import { tick } from 'svelte'
+  import { linguagem } from './linguagem.js'
 
   // Por omissão a biblioteca não dá cores a ficheiros com mais de 2000 linhas.
   highlighter.setMaxLineToIgnoreSyntax(20000)
@@ -20,8 +21,8 @@
   const patch = $derived(versao === 2 ? ficheiro?.patchV2 : ficheiro?.patch)
   const dados = $derived(
     ficheiro && {
-      oldFile: { fileName: ficheiro.antigoNome, content: ficheiro.antigo },
-      newFile: { fileName: ficheiro.nome, content: versao === 2 ? ficheiro.novoV2 : ficheiro.novo },
+      oldFile: { fileName: ficheiro.antigoNome, content: ficheiro.antigo, fileLang: linguagem(ficheiro.antigoNome) },
+      newFile: { fileName: ficheiro.nome, content: versao === 2 ? ficheiro.novoV2 : ficheiro.novo, fileLang: linguagem(ficheiro.nome) },
       hunks: [patch], // a diff é a do Git; a biblioteca não calcula a sua
     },
   )
