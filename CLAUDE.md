@@ -41,3 +41,18 @@ branch: feat/nome
 ## Mapa da diff
 1. `caminho/do/ficheiro`: o que mudou e porquê
 ```
+
+## Skills
+
+Neste projeto o superpowers está desativado (`.claude/settings.json`). Esta secção substitui todas as referências ao superpowers do CLAUDE.md global; o resto do global mantém-se.
+
+- **Issue já bem definida**, mesmo grande: basta o plano da Fase 1.
+- **Tarefa aberta:** pede-me `/mattpocock-skills:grill-with-docs`.
+- **Trabalho para vários PRs ainda sem issues:** pede-me `/mattpocock-skills:to-spec` e depois `/mattpocock-skills:to-tickets`.
+- **Implementar:** uma issue de cada vez, com `mattpocock-skills:tdd` quando fizer sentido.
+- **Bug difícil:** `mattpocock-skills:diagnosing-bugs`.
+- **Verificar:** a lista da Fase 3 chega, sem skill extra.
+- **Reviews:** não corras code reviews automáticas. Eu leio a diff primeiro e só depois peço `/ponytail-review`.
+- **Skills que só eu posso chamar:** não as corras nem as imites. Diz-me o comando exato e **PARA**.
+- **Entrevistas:** podes fazer várias perguntas por ronda.
+- **Subagentes:** só quando houver partes realmente independentes, com o modelo `sonnet`, ou `haiku` para pesquisa simples.
