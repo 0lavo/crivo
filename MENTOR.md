@@ -24,10 +24,11 @@ Fase 1, planeada nas issues #3 a #13. Ainda não há código.
 - [ ] Mais tarde: atualização automática, tarefas, plugins em falta, outros agentes, distribuição
 
 ## Bloqueios e dúvidas
-- Aprovar a diff do `/retomar` e do `/fechar`.
+nenhum
 
 ## O que já fizemos
 - 2026-12-23: MVP, glossário e decisões definidos ([PR #2](https://github.com/0lavo/crivo/pull/2)).
+- 2026-12-23: issues da fase 1 criadas e regras do mentor no `/retomar` e no `/fechar` ([PR #14](https://github.com/0lavo/crivo/pull/14)).
 
 ## O que mudou no plano
 - 2026-12-23: a atualização automática saiu do MVP; fica um aviso com botão, para o ecrã não mudar durante a leitura.
