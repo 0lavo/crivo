@@ -11,10 +11,10 @@ Regras deste ficheiro (mandam sobre /retomar e /fechar):
 Ler e perceber, numa app desktop, as diffs do código que o Claude Code escreve. Detalhe em [docs/mvp.md](docs/mvp.md), [decisões](docs/adr/) e [glossário](GLOSSARY.md).
 
 ## Onde estamos
-Fase 1, planeada nas issues #3 a #13. Ainda não há código.
+Fase 1, com a #3 fechada: mantém-se o `@git-diff-view/svelte` ([ADR 0005](docs/adr/0005-vista-de-diffs-com-git-diff-view.md)). Ainda não há código da app; o protótipo fica na branch `prototype/vista-de-diffs`.
 
 ## Próximo passo
-[#3 Protótipo descartável da vista de diffs](https://github.com/0lavo/crivo/issues/3). Fica pronto: medições no portátil e a decisão de manter ou trocar a biblioteca.
+[#4 Esqueleto Tauri e abrir um repositório](https://github.com/0lavo/crivo/issues/4). Primeiro instalar o Rust e as ferramentas de build do Windows no PC. A parte em Rust para ti: confirmar que a pasta é um repositório e devolver a branch.
 
 ## Caminho
 - [ ] Fase 1: rever no Crivo as alterações de uma branch, com plano, ordem e marcas  ← atual
@@ -24,12 +24,18 @@ Fase 1, planeada nas issues #3 a #13. Ainda não há código.
 - [ ] Mais tarde: atualização automática, tarefas, plugins em falta, outros agentes, distribuição
 
 ## Bloqueios e dúvidas
-nenhum
+- Ctrl+A e copiar ([#6](https://github.com/0lavo/crivo/issues/6)): falta decidir se vão as linhas removidas, os números e os sinais.
 
 ## O que já fizemos
 - 2026-12-23: MVP, glossário e decisões definidos ([PR #2](https://github.com/0lavo/crivo/pull/2)).
 - 2026-12-23: issues da fase 1 criadas e regras do mentor no `/retomar` e no `/fechar` ([PR #14](https://github.com/0lavo/crivo/pull/14)).
+- 2026-12-23: protótipo da #3 medido no PC (`4fb3204`, `8608654`, `66af83d`) e issues #3 a #13 traduzidas para inglês.
+- 2026-12-23: #3 fechada: biblioteca mantida, com novos alvos ([PR #16](https://github.com/0lavo/crivo/pull/16)).
 
 ## O que mudou no plano
 - 2026-12-23: a atualização automática saiu do MVP; fica um aviso com botão, para o ecrã não mudar durante a leitura.
 - 2026-12-23: as marcas por ficheiro vêm antes das marcas por bloco.
+- 2026-12-23: interface, código e GitHub em inglês; a documentação interna fica em português.
+- 2026-12-23: o botão por bloco é inserido por fora da biblioteca (falta um `!` no espaço oficial) e o Svelte fica em 5.58.0 (a partir do 5.58.1, os ficheiros grandes ficam muito lentos).
+- 2026-12-23: os alvos de desempenho propostos na #3 falharam no portátil e foram substituídos pelos do ADR 0005.
+- 2026-12-23: Ctrl+A seleciona só o ficheiro aberto, e a regra das licenças passa a valer só para o que é distribuído.
