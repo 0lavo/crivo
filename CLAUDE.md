@@ -12,6 +12,10 @@ Default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-huma
 
 Single-context. See `docs/agents/domain.md`.
 
+## Mentor
+
+Cada PR de uma issue inclui a atualização do `MENTOR.md` (onde estamos, próximo passo e o que já fizemos). Faz-se depois de eu aprovar a review e antes do merge, para não precisar de um PR só para o mentor.
+
 ## Rust
 
 Segue o [ADR 0002](docs/adr/0002-tauri-em-vez-de-wails.md). Explica cada conceito novo em 1–2 linhas, só na primeira vez; em cada issue com Rust, sugere uma parte pequena para eu escrever e tu reveres.
