@@ -16,6 +16,10 @@ Single-context. See `docs/agents/domain.md`.
 
 Cada PR de uma issue inclui a atualização do `MENTOR.md` (onde estamos, próximo passo e o que já fizemos). Faz-se depois de eu aprovar a review e antes do merge, para não precisar de um PR só para o mentor.
 
+## Língua
+
+Em inglês: interface, código, comentários, README, commits, issues e PRs. Em português: `CLAUDE.md`, `MENTOR.md`, `GLOSSARY.md`, o MVP, os ADRs, `docs/agents/` e as conversas.
+
 ## Rust
 
 Segue o [ADR 0002](docs/adr/0002-tauri-em-vez-de-wails.md). Explica cada conceito novo em 1–2 linhas, só na primeira vez; em cada issue com Rust, sugere uma parte pequena para eu escrever e tu reveres.
@@ -36,9 +40,9 @@ Formato:
 ---
 branch: feat/nome
 ---
-## Pedido
-## Plano
-## Mapa da diff
+## Request
+## Plan
+## Diff map
 1. `caminho/do/ficheiro`: o que mudou e porquê
 ```
 
