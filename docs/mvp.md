@@ -15,7 +15,7 @@ O MVP é a Fase 1.
 - Ficheiros pela ordem do Mapa da diff, cada um com a linha que explica porque mudou. Os "fora do mapa" vão para o fim; sem mapa, ordem alfabética.
 - Um ficheiro de cada vez, numa coluna, com cores de sintaxe, números de linha antigos e novos, barra verde ou vermelha, `+` ou `−`, contexto expansível e ficheiro inteiro.
 - Marcas de revisto, primeiro por ficheiro e depois por bloco, que caem se o conteúdo mudar e se mantêm ao fechar.
-- Ctrl+A seleciona só o ficheiro aberto, inteiro, e mais nada da app.
+- Ctrl+A seleciona só o ficheiro aberto, inteiro, e mais nada da app; ao copiar, vem só o ficheiro.
 - Revisão pelo teclado, avançando para o próximo ficheiro por ver.
 - Aviso de que houve alterações, com um botão para atualizar. Até carregar, nada muda no ecrã, nem ao mudar de ficheiro. Ao atualizar, mantêm-se o ficheiro aberto e a posição; se o ficheiro deixou de ter alterações, a app diz.
 - Ctrl+F no ficheiro e Ctrl+Shift+F no repositório.
