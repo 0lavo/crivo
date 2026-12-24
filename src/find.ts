@@ -12,8 +12,21 @@ export function positions(line: string, text: string): [number, number][] {
 
 const lines = (text: string) => (text === "" ? [] : text.replace(/\n$/, "").split("\n"));
 
+/** Every place in reading order: removed lines are not in the new file and are looked at apart. */
 export function findInDiff(diff: ReturnType<typeof readDiff>, text: string): Match[] {
-  return lines(diff.newText.replace(/\r\n/g, "\n")).flatMap((line, i) =>
-    positions(line, text).map(([from, to]) => ({ removed: false, line: i + 1, from, to })),
-  );
+  const old = lines(diff.oldDoc);
+  const current = lines(diff.newText.replace(/\r\n/g, "\n"));
+  const found: Match[] = [];
+  const look = (removed: boolean, line: string, number: number) => {
+    for (const [from, to] of positions(line, text)) found.push({ removed, line: number, from, to });
+  };
+  // One past the last line: what was removed at the end comes after it.
+  for (let i = 0; i <= current.length; i++) {
+    for (const change of diff.changes) {
+      if (change.fromB !== i) continue;
+      for (let at = change.fromA; at < change.toA; at++) look(true, old[at], at + 1);
+    }
+    if (i < current.length) look(false, current[i], i + 1);
+  }
+  return found;
 }
