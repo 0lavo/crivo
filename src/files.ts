@@ -1,6 +1,6 @@
 export type ChangedFile = {
   path: string;
-  status: "new" | "changed" | "deleted" | "renamed";
+  status: "new" | "changed" | "deleted" | "renamed" | "unchanged";
   old_path: string | null;
   /** `null` for a binary file. */
   diff: { old: string; patch: string } | null;

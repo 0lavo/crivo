@@ -9,6 +9,7 @@
   import { loadMarks, reviewState, saveMark, type Marks } from "./marks";
   import { orderByMap, readPlan } from "./plan";
   import PlanView from "./PlanView.svelte";
+  import Search, { type Hit } from "./Search.svelte";
   import { watch } from "./watch";
 
   type Repository = {
@@ -37,6 +38,8 @@
   let kept = $state.raw<Kept>();
   let stopWatching: (() => void) | undefined;
   let help: HTMLElement;
+  let searching = $state(false);
+  let search = $state<Search>();
   const name = $derived(repository?.root.split("/").filter(Boolean).at(-1));
   const read = $derived(
     repository &&
@@ -86,6 +89,8 @@
       const reading = view && "keep" in view ? view.keep() : undefined;
       const wasPlan = selected === "plan";
       const path = selected && selected !== "plan" ? selected.path : gone;
+      // A search result outside the diff is read again, as it is now.
+      const outside = selected && selected !== "plan" && selected.status === "unchanged" ? selected : undefined;
       take(opened);
       // Under the same name, or else the file it was renamed to.
       const same = (
@@ -96,6 +101,11 @@
       if (wasPlan && plan) selected = "plan";
       else if (gone) selected = undefined;
       else selected = same ?? (plan ? "plan" : listed[0]?.file);
+      if (outside && !same) {
+        selected = await unchanged(outside.path);
+        gone = "";
+        kept = reading && { ...reading, path: outside.path };
+      }
     } catch (reason) {
       failed = String(reason);
     } finally {
@@ -112,7 +122,7 @@
       repository = undefined;
       selected = undefined;
       kept = undefined;
-      stale = false;
+      stale = searching = false;
       error = failed = gone = "";
       take(await invoke<Repository>("open_repository", { folder }));
       selected = plan ? "plan" : listed[0]?.file;
@@ -123,8 +133,39 @@
     }
   }
 
+  /** A file that is not in the diff, only to read. */
+  async function unchanged(path: string): Promise<ChangedFile> {
+    let text: string | null = null;
+    let unreadable = false;
+    try {
+      text = await invoke<string | null>("read_file", { folder: repository!.root, path });
+    } catch {
+      unreadable = true;
+    }
+    const diff = text === null ? null : { old: text, patch: "" };
+    return { path, status: "unchanged", old_path: null, diff, unreadable, version: "" };
+  }
+
+  async function openHit(hit: Hit, query: string) {
+    const open = selected && selected !== "plan" && selected.path === hit.path ? selected : undefined;
+    const file = listed.find((item) => item.file.path === hit.path)?.file ?? open ?? (await unchanged(hit.path));
+    if (file !== selected) choose(file);
+    await tick();
+    if (view && "reveal" in view) view.reveal(hit.line, hit.text, query);
+  }
+
+  function closeSearch() {
+    searching = false;
+    view?.focus();
+  }
+
   function keys(event: KeyboardEvent) {
-    if (event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "a") {
+    // The list of shortcuts closes itself.
+    if (event.key === "Escape") {
+      if (help.matches(":popover-open")) return;
+      if (view && "closeFind" in view && view.closeFind()) event.preventDefault();
+      else if (searching) closeSearch();
+    } else if (!typing(event.target) && event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "a") {
       // Left alone, the page would select the whole app.
       event.preventDefault();
       view?.selectAll();
@@ -134,7 +175,12 @@
     if (!action) return;
     event.preventDefault();
     if (action === "help") help.togglePopover();
-    else if (repository && !busy) act(action);
+    else if (action === "find") view && "find" in view && view.find();
+    else if (!repository || busy) return;
+    else if (action === "search") {
+      searching = true;
+      tick().then(() => search?.focus());
+    } else act(action);
   }
 
   /** A box for text. The code is one to the browser, but it is only read. */
@@ -142,7 +188,7 @@
     target instanceof Element &&
     target.matches("input:not([type=checkbox]), textarea, select, [contenteditable]:not(.cm-content)");
 
-  function act(action: Exclude<Action, "help">) {
+  function act(action: Exclude<Action, "help" | "find" | "search">) {
     if (action === "plan") {
       if (plan) go("plan");
       return;
@@ -150,7 +196,8 @@
     const files = listed.map((item) => item.file);
     const current = selected === "plan" ? undefined : selected;
     if (action === "review") {
-      if (!current) return;
+      // Only what is in the diff is reviewed.
+      if (!current || !files.includes(current)) return;
       mark(current, true);
     }
     const next =
@@ -215,12 +262,29 @@
       <dd>Plan</dd>
       <dt><kbd>Ctrl+A</kbd></dt>
       <dd>Select the whole file</dd>
+      <dt><kbd>Ctrl+F</kbd></dt>
+      <dd>Search the open file</dd>
+      <dt><kbd>Ctrl+Shift+F</kbd></dt>
+      <dd>Search the repository</dd>
+      <dt><kbd>Enter</kbd></dt>
+      <dd>Next match; with Shift, the previous one</dd>
+      <dt><kbd>Esc</kbd></dt>
+      <dd>Close the search</dd>
       <dt><kbd>?</kbd></dt>
       <dd>Show or hide this list</dd>
     </dl>
   </div>
   {#if repository}
-    <nav aria-labelledby="files-title">
+    {#key repository.root}
+      <Search
+        bind:this={search}
+        folder={repository.root}
+        hidden={!searching}
+        onopen={openHit}
+        onclose={closeSearch}
+      />
+    {/key}
+    <nav aria-labelledby="files-title" hidden={searching}>
       {#if plan}
         <button
           class="plan"
