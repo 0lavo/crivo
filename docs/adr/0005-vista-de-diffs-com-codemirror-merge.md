@@ -29,9 +29,11 @@ Edge 159, uma medição por ficheiro em cada corrida. PC: Ryzen 7 5700G, 15 GB. 
 
 No portátil, o `.gitignore` e um ficheiro da série sintética têm um p95 de 33 ou 34 ms no scroll só com blocos. São medições de um único frame, sem nada para percorrer, e não contam.
 
-## Exceção
+## Exceções
 
 O `core/tauri/src/test/mock_runtime.rs` (142 linhas alteradas) demorou 245 ms a abrir na 1.ª corrida do portátil e 91 ms na 2.ª: falha a meta de 200 ms numa delas. Fica como exceção e a meta não muda. Volta a ser medido na app ([#6](https://github.com/0lavo/crivo/issues/6)).
+
+Um `package-lock.json` com 30 000 linhas todas mudadas, depois do "show", deixa a app 650 a 710 ms sem responder (PC; no portátil está por medir): passa os 500 ms. Fica como exceção e a meta não muda, porque o ficheiro começa fechado ([#8](https://github.com/0lavo/crivo/issues/8)) e só para a app quando carrego em "show".
 
 ## Porque saíram as outras
 

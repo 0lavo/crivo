@@ -44,7 +44,8 @@ const look = EditorView.theme({
   "&.cm-merge-b .cm-deletedChunk": { backgroundColor: "var(--removed)" },
   "&.cm-merge-b .cm-deletedChunk del": { textDecoration: "none" },
   // The library draws every removed line, however many. Off screen they are not laid out, which
-  // keeps a rewritten lockfile under the freeze limit of ADR 0005 (issue #8).
+  // cuts the longest task after "show" on a 30,000-line lockfile from about 600 to 340 ms. The page
+  // still does not respond for 650 to 710 ms: an exception in ADR 0005.
   ".cm-deletedChunk .cm-deletedLine": { contentVisibility: "auto", containIntrinsicSize: "auto 24px" },
   ".cm-collapsedLines": { background: "var(--open-file)", color: "var(--secondary)" },
   ".cm-content > .cm-line.cm-phantom": { height: "0", lineHeight: "0", overflow: "hidden", padding: "0" },
