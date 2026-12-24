@@ -21,6 +21,7 @@ pub enum OpenError {
     GitNotInstalled,
     NotARepository,
     NoMainBranch,
+    NoCommits,
     /// Any other failure, with Git's own message.
     Git(String),
 }
@@ -33,6 +34,7 @@ impl fmt::Display for OpenError {
             Self::NoMainBranch => {
                 f.write_str("This repository has no main branch: no origin/HEAD, main or master.")
             }
+            Self::NoCommits => f.write_str("This repository has no commits yet."),
             Self::Git(message) => write!(f, "Git failed: {message}"),
         }
     }
@@ -106,6 +108,11 @@ pub fn main_branch(root: &Path) -> Result<String, OpenError> {
         {
             return Ok(name);
         }
+    }
+    // Without a single commit there cannot be a main branch yet: say that instead.
+    let commits = git(root, &["rev-list", "-n", "1", "--all"])?;
+    if commits.status.success() && commits.stdout.is_empty() {
+        return Err(OpenError::NoCommits);
     }
     Err(OpenError::NoMainBranch)
 }
@@ -274,5 +281,16 @@ mod tests {
         run(&dir.0, &["tag", "--no-sign", "main"]);
 
         assert_eq!(open(&dir.0), Ok("main".to_string()));
+    }
+
+    #[test]
+    fn a_repository_without_commits_says_so() {
+        let dir = TempDir::new();
+        run(&dir.0, &["init", "-q", "-b", "main"]);
+
+        assert_eq!(
+            open(&dir.0),
+            Err("This repository has no commits yet.".to_string())
+        );
     }
 }
