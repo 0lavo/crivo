@@ -11,10 +11,10 @@ Regras deste ficheiro (mandam sobre /retomar e /fechar):
 Ler e perceber, numa app desktop, as diffs do código que o Claude Code escreve. Detalhe em [docs/mvp.md](docs/mvp.md), [decisões](docs/adr/) e [glossário](GLOSSARY.md).
 
 ## Onde estamos
-Fase 1, a meio da [#4](https://github.com/0lavo/crivo/issues/4): há uma app Tauri com Svelte ainda vazia, com o `npm run check` para testes e lint. A vista de diffs usará o `@codemirror/merge` ([ADR 0005](docs/adr/0005-vista-de-diffs-com-codemirror-merge.md)).
+Fase 1: a app abre um repositório e mostra a branch. A [#4](https://github.com/0lavo/crivo/issues/4) só espera pela medição no portátil. A vista de diffs usará o `@codemirror/merge` ([ADR 0005](docs/adr/0005-vista-de-diffs-com-codemirror-merge.md)).
 
 ## Próximo passo
-Segundo PR da [#4](https://github.com/0lavo/crivo/issues/4) (`feat/open-repository`): escolher a pasta, mostrar a branch e as mensagens de erro. A parte em Rust para ti: confirmar que a pasta é um repositório e devolver a branch.
+[#5 Listar os ficheiros alterados](https://github.com/0lavo/crivo/issues/5): tudo o que mudou desde o merge-base, incluindo o que está por commitar.
 
 ## Caminho
 - [ ] Fase 1: rever no Crivo as alterações de uma branch, com plano, ordem e marcas  ← atual
@@ -33,7 +33,8 @@ Segundo PR da [#4](https://github.com/0lavo/crivo/issues/4) (`feat/open-reposito
 - 2026-12-23: issues da fase 1 criadas e regras do mentor no `/retomar` e no `/fechar` ([PR #14](https://github.com/0lavo/crivo/pull/14)).
 - 2026-12-23: protótipo da #3 medido no PC (`4fb3204`, `8608654`, `66af83d`) e issues #3 a #13 traduzidas para inglês.
 - 2026-12-24: #3 fechada: medições no portátil e `@codemirror/merge` escolhido ([PR #16](https://github.com/0lavo/crivo/pull/16)).
-- 2026-12-24: primeiro PR da #4: app Tauri vazia, comando de testes e lint e memória medida no PC.
+- 2026-12-24: primeiro PR da #4: app Tauri vazia, comando de testes e lint e memória medida no PC ([PR #19](https://github.com/0lavo/crivo/pull/19)).
+- 2026-12-24: segundo PR da #4: escolher uma pasta, ver a branch e mensagens de erro.
 
 ## O que mudou no plano
 - 2026-12-23: a atualização automática saiu do MVP; fica um aviso com botão, para o ecrã não mudar durante a leitura.
@@ -43,3 +44,4 @@ Segundo PR da [#4](https://github.com/0lavo/crivo/issues/4) (`feat/open-reposito
 - 2026-12-24: a biblioteca passa do `@git-diff-view/svelte` para o `@codemirror/merge`: a primeira medição estava distorcida (linguagem adivinhada) e, com as metas originais, o `git-diff-view` falha.
 - 2026-12-24: mantêm-se as metas originais da #3, com o `mock_runtime.rs` como exceção; bloquear a app é uma paragem acima de 500 ms.
 - 2026-12-24: a #4 passa a dois PRs, para rever e medir a app vazia antes de abrir repositórios.
+- 2026-12-24: no Rust, passo a só rever; o código é todo escrito pelo Claude.
