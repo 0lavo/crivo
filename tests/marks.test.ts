@@ -38,3 +38,11 @@ test("a mark can be taken back", () => {
   assert.equal(reviewState(saveMark(store, "C:/repo", "work", file, false), file), "pending");
   assert.equal(reviewState(loadMarks(store, "C:/repo", "work"), file), "pending");
 });
+
+test("each repository and each branch has its own marks", () => {
+  const store = storage();
+  saveMark(store, "C:/repo", "work", file, true);
+
+  assert.equal(reviewState(loadMarks(store, "C:/repo", "other"), file), "pending");
+  assert.equal(reviewState(loadMarks(store, "C:/repo2", "work"), file), "pending");
+});
