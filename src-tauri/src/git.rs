@@ -110,6 +110,7 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
     while let Some(code) = fields.next() {
         let status = match code {
             "A" => Status::New,
+            "D" => Status::Deleted,
             _ => Status::Changed,
         };
         let path = fields.next().unwrap_or_default().to_string();
@@ -489,5 +490,23 @@ mod tests {
         commit_all(&dir.0);
 
         assert_eq!(listed(&dir.0), ["New added.txt"]);
+    }
+
+    #[test]
+    fn uncommitted_changes_and_deletions_are_listed() {
+        let dir = branched(&["edited.txt", "removed.txt", "staged.txt"]);
+        write(&dir.0, "edited.txt", "another\n");
+        fs::remove_file(dir.0.join("removed.txt")).unwrap();
+        write(&dir.0, "staged.txt", "another\n");
+        run(&dir.0, &["add", "staged.txt"]);
+
+        assert_eq!(
+            listed(&dir.0),
+            [
+                "Changed edited.txt",
+                "Deleted removed.txt",
+                "Changed staged.txt"
+            ]
+        );
     }
 }
