@@ -1533,8 +1533,13 @@ mod tests {
     #[test]
     fn checking_the_state_does_not_rewrite_the_index() {
         let dir = branched(&["a.txt"]);
-        // Written again with the same content: Git would like to record the new date.
-        write(&dir.0, "a.txt", "content of a.txt\n");
+        // Same content, another date: `git diff` would rewrite the index to record it.
+        fs::File::options()
+            .write(true)
+            .open(dir.0.join("a.txt"))
+            .unwrap()
+            .set_modified(std::time::SystemTime::UNIX_EPOCH)
+            .unwrap();
         let index = dir.0.join(".git/index");
         let before = fs::read(&index).unwrap();
 
