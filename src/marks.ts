@@ -28,16 +28,21 @@ export function saveMark(store: Store, root: string, branch: string, file: File,
 /** Which of the file's blocks are reviewed, in their order. */
 export function reviewedBlocks(marks: Marks, file: File): boolean[] {
   const mark = Object.hasOwn(marks, file.path) ? marks[file.path] : undefined;
-  const held = typeof mark === "object" ? mark.blocks : [];
-  return (file.blocks ?? []).map((block) => held.includes(block) || allTwinsWere(held, block));
-}
-
-/** There were more blocks like this one and all were read: whichever are left, they were. */
-function allTwinsWere(held: string[], block: string) {
-  const [content, place] = block.split(":");
-  const then = held.filter((other) => other.startsWith(`${content}:`));
-  const count = Number(then[0]?.split("/")[1]);
-  return count === then.length && count > Number(place.split("/")[1]);
+  const held = new Set(typeof mark === "object" ? mark.blocks : []);
+  // For each content: how many of them were read, out of how many there were then.
+  const read = new Map<string, { count: number; of: number }>();
+  for (const block of held) {
+    const [content, place] = block.split(":");
+    const tally = read.get(content) ?? { count: 0, of: Number(place.split("/")[1]) };
+    read.set(content, { ...tally, count: tally.count + 1 });
+  }
+  return (file.blocks ?? []).map((block) => {
+    if (held.has(block)) return true;
+    // There were more like this one and all were read: whichever are left, they were.
+    const [content, place] = block.split(":");
+    const tally = read.get(content);
+    return tally !== undefined && tally.count === tally.of && tally.of > Number(place.split("/")[1]);
+  });
 }
 
 export function saveBlockMark(
@@ -64,7 +69,8 @@ export function reviewState(marks: Marks, file: File): "reviewed" | "changed" | 
   if (!file.blocks?.length) return mark === file.version ? "reviewed" : "changed";
   if (reviewedBlocks(marks, file).every(Boolean)) return "reviewed";
   // It was all read once, or a block that was read is no longer there as it was.
-  const stale = typeof mark !== "object" || mark.whole || mark.blocks.some((block) => !file.blocks!.includes(block));
+  const now = new Set(file.blocks);
+  const stale = typeof mark !== "object" || mark.whole || mark.blocks.some((block) => !now.has(block));
   return stale ? "changed" : "pending";
 }
 

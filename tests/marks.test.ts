@@ -140,3 +140,15 @@ test("with both identical blocks read, the one that did not change stays reviewe
 
   assert.deepEqual(reviewedBlocks(marks, twins("v2", "z")), [false, true]);
 });
+
+test("a file with thousands of blocks does not freeze the screen", () => {
+  const store = storage();
+  const many = (version: string, tag: string) =>
+    withBlocks(version, ...Array.from({ length: 20_000 }, (_, i) => `${tag}${i}:0/1`));
+  const marks = saveMark(store, "C:/repo", "work", many("v1", "a"), true);
+
+  const before = performance.now();
+  assert.equal(reviewState(marks, many("v2", "b")), "changed");
+  assert.equal(reviewState(marks, many("v1", "a")), "reviewed");
+  assert.ok(performance.now() - before < 250, `${performance.now() - before} ms`);
+});
