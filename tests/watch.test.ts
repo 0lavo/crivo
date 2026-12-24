@@ -37,3 +37,18 @@ test("checks every 5 seconds and says once that something changed", async (t) =>
   await pass(20);
   assert.deepEqual(seen, { checks: 3, notices: 1 });
 });
+
+test("a slow check is not joined by another", async (t) => {
+  const { options, pass } = watched(t);
+  let started = 0;
+  const answer: ((state: string) => void)[] = [];
+  watch({ ...options, state: () => new Promise((done) => (started++, answer.push(done))) });
+
+  await pass(30);
+  assert.equal(started, 1);
+
+  // Five seconds after it answers, the next one.
+  answer[0]("as opened");
+  await pass(5);
+  assert.equal(started, 2);
+});
