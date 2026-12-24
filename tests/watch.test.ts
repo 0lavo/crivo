@@ -52,3 +52,17 @@ test("a slow check is not joined by another", async (t) => {
   await pass(5);
   assert.equal(started, 2);
 });
+
+test("asks nothing while the window is minimised", async (t) => {
+  const { seen, repository, options, pass } = watched(t);
+  repository.minimised = true;
+  repository.state = "edited";
+  watch(options);
+
+  await pass(30);
+  assert.deepEqual(seen, { checks: 0, notices: 0 });
+
+  repository.minimised = false;
+  await pass(5);
+  assert.deepEqual(seen, { checks: 1, notices: 1 });
+});

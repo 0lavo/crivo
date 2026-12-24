@@ -6,9 +6,9 @@ export function watch(options: {
   changed: () => void;
   every?: number;
 }): void {
-  const { baseline, state, changed, every = 5000 } = options;
+  const { baseline, state, paused, changed, every = 5000 } = options;
   const check = async () => {
-    if ((await state()) !== baseline) return changed();
+    if (!(await paused()) && (await state()) !== baseline) return changed();
     setTimeout(check, every);
   };
   setTimeout(check, every);
