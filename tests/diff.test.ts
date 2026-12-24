@@ -24,3 +24,10 @@ test("keeps or drops the final line break as the hunks say", () => {
     ["a\nb", "", "a\nb\n", "a", "one\n2\n3"],
   );
 });
+
+test("shows the same lines whether the files end them with CRLF or LF", () => {
+  const diff = readDiff("a\r\nb\r\n", "@@ -1,2 +1,2 @@\n a\r\n-b\r\n+B\r\n");
+
+  assert.equal(diff.newText, "a\nB\n");
+  assert.equal(diff.oldText, "a\nb\n");
+});

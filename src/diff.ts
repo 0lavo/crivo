@@ -2,9 +2,12 @@
 export type Change = { fromA: number; toA: number; fromB: number; toB: number };
 
 const lines = (text: string) => (text === "" ? [] : text.replace(/\n$/, "").split("\n"));
+const withoutCR = (text: string) => text.replace(/\r\n/g, "\n");
 
 /** The new file, built from the old one and Git's hunks, and the lines the hunks changed. */
-export function readDiff(old: string, patch: string) {
+export function readDiff(oldFile: string, hunks: string) {
+  const old = withoutCR(oldFile);
+  const patch = withoutCR(hunks);
   const before = lines(old);
   const after: string[] = [];
   const changes: Change[] = [];
@@ -47,5 +50,5 @@ export function readDiff(old: string, patch: string) {
   while (next < before.length) after.push(before[next++]);
 
   const newText = after.join("\n") + (ends && after.length ? "\n" : "");
-  return { newText, changes };
+  return { oldText: old, newText, changes };
 }
