@@ -3,7 +3,7 @@
 import { selectAll } from "@codemirror/commands";
 import { HighlightStyle, LanguageDescription, syntaxHighlighting } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
-import { Change, Chunk, getChunks, unifiedMergeView } from "@codemirror/merge";
+import { Change, Chunk, getChunks, uncollapseUnchanged, unifiedMergeView } from "@codemirror/merge";
 import { Compartment, EditorState, Text, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, gutter, GutterMarker, lineNumbers } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
@@ -155,14 +155,23 @@ function chunks(diff: Diff, a: Text, b: Text) {
   });
 }
 
-export function showDiff(parent: HTMLElement, path: string, diff: Diff) {
+/** Where the reading is: a line of the new file and how far under the top it sits, or, with no
+    line to hold on to, how far the view is scrolled. */
+export type Position = { line: number; offset: number } | { scroll: number };
+
+export function showDiff(
+  parent: HTMLElement,
+  path: string,
+  diff: Diff,
+  start: { whole?: boolean; at?: Position } = {},
+) {
   const original = Text.of(diff.oldDoc.split("\n"));
   const current = Text.of(diff.newDoc.split("\n"));
   // The last line is not one of the file's: hidden, and without a number.
   const phantom = diff.tail || diff.newDoc === "";
   const language = new Compartment();
   const merged = new Compartment();
-  let whole = false;
+  let whole = start.whole ?? false;
   // Both number columns have room for the longest number of either version, four digits at least.
   const longest = Math.max(original.lines, current.lines) - (diff.tail ? 1 : 0);
   parent.style.setProperty("--digits", String(Math.max(4, String(longest).length)));
@@ -208,6 +217,45 @@ export function showDiff(parent: HTMLElement, path: string, diff: Diff) {
     ],
   });
 
+  function position(): Position {
+    const top = view.scrollDOM.getBoundingClientRect().top;
+    // Only the lines near the screen are drawn, in order.
+    for (const element of view.contentDOM.querySelectorAll<HTMLElement>(":scope > .cm-line:not(.cm-phantom)")) {
+      const box = element.getBoundingClientRect();
+      if (box.bottom > top + 1) {
+        return { line: view.state.doc.lineAt(view.posAtDOM(element)).number, offset: box.top - top };
+      }
+    }
+    return { scroll: view.scrollDOM.scrollTop };
+  }
+
+  function goTo(at: Position) {
+    if ("scroll" in at) {
+      view.scrollDOM.scrollTop = at.scroll;
+      return;
+    }
+    const { from } = view.state.doc.line(Math.min(at.line, view.state.doc.lines));
+    view.dispatch({
+      effects: [
+        // Folded away: the bar over it opens.
+        uncollapseUnchanged.of(view.lineBlockAt(from).from),
+        EditorView.scrollIntoView(from, { y: "start", yMargin: 0 }),
+      ],
+    });
+    // Once the editor has drawn it, down to where it was.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (!view.dom.isConnected) return;
+        const node = view.domAtPos(from).node;
+        const element = (node instanceof Element ? node : node.parentElement)?.closest(".cm-line");
+        if (!element) return;
+        const top = view.scrollDOM.getBoundingClientRect().top;
+        view.scrollDOM.scrollTop += element.getBoundingClientRect().top - top - at.offset;
+      }),
+    );
+  }
+  if (start.at) goTo(start.at);
+
   // On the document, and ahead of the editor: with every line folded away nothing is highlighted,
   // and a copy then goes to the page, not to the editor.
   function copy(event: ClipboardEvent) {
@@ -247,10 +295,13 @@ export function showDiff(parent: HTMLElement, path: string, diff: Diff) {
     .then((support) => {
       if (view.dom.isConnected) {
         view.dispatch({ effects: [language.reconfigure(support), merged.reconfigure(merge())] });
+        // The bars are drawn anew, closed.
+        if (start.at) goTo(start.at);
       }
     });
 
   return {
+    position,
     setWhole(value: boolean) {
       whole = value;
       view.dispatch({ effects: merged.reconfigure(merge()) });

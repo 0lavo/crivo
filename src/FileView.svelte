@@ -1,6 +1,15 @@
+<script module lang="ts">
+  import type { Position } from "./view";
+
+  /** What a refresh keeps of the open file: `text` is the new file that `at` counts lines in. */
+  export type Kept = { path: string; opened: boolean; whole: boolean; text: string; at?: Position };
+</script>
+
 <script lang="ts">
+  import { untrack } from "svelte";
   import { readDiff } from "./diff";
   import { startsClosed, type ChangedFile } from "./files";
+  import { sameLine } from "./position";
   import { showDiff } from "./view";
 
   type Props = {
@@ -8,19 +17,35 @@
     reason?: string | null;
     reviewed: boolean;
     onmark: (reviewed: boolean) => void;
+    /** Read once, when the file is drawn after a refresh. */
+    kept?: Kept;
   };
-  let { file, reason, reviewed, onmark }: Props = $props();
+  let { file, reason, reviewed, onmark, kept }: Props = $props();
 
   const diff = $derived(file.diff && readDiff(file.diff.old, file.diff.patch));
   const added = $derived(diff?.changes.reduce((sum, c) => sum + c.toB - c.fromB, 0));
   const removed = $derived(diff?.changes.reduce((sum, c) => sum + c.toA - c.fromA, 0));
-  let opened = $state(false);
+  let opened = $state(untrack(() => kept?.opened ?? false));
   const closed = $derived(diff && !opened && startsClosed(file.path, added! + removed!));
-  let whole = $state(false);
+  let whole = $state(untrack(() => kept?.whole ?? false));
   let shown: ReturnType<typeof showDiff> | undefined;
 
   export function selectAll() {
     shown?.selectAll();
+  }
+
+  export function keep(): Kept {
+    const at = shown?.position();
+    return { path: file.path, opened: Boolean(shown), whole, text: diff?.newText ?? "", at };
+  }
+
+  /** How to draw the editor: where the reading was, in the text as it is now. */
+  function start(text: string) {
+    const at = kept?.at;
+    return {
+      whole,
+      at: at && "line" in at ? { line: sameLine(kept!.text, text, at.line), offset: at.offset } : at,
+    };
   }
 </script>
 
@@ -55,8 +80,12 @@
     <div
       class="editor"
       {@attach (node) => {
-        shown = showDiff(node, file.path, diff);
-        return () => shown?.destroy();
+        // Untracked: "Whole file" changes the editor, and must not make a new one.
+        shown = untrack(() => showDiff(node, file.path, diff, start(diff.newText)));
+        return () => {
+          shown?.destroy();
+          shown = undefined;
+        };
       }}
     ></div>
   {:else if file.unreadable}
