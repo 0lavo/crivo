@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { loadMarks, reviewedBlocks, reviewState, saveBlockMark, saveMark } from "../src/marks.ts";
+import { loadMarks, migrateMarks, reviewedBlocks, reviewState, saveBlockMark, saveMark } from "../src/marks.ts";
 
 /** The part of the browser's `localStorage` that the marks use. */
 function storage() {
@@ -94,4 +94,29 @@ test("a new block in a reviewed file says it changed", () => {
   // Looking at the new one settles it.
   const after = saveBlockMark(store, "C:/repo", "work", withBlocks("v2", "one:0", "new:0"), 1, true);
   assert.equal(reviewState(after, withBlocks("v2", "one:0", "new:0")), "reviewed");
+});
+
+test("a mark saved for the whole file, still valid, passes to all its blocks", () => {
+  const store = storage();
+  // As the app saved it before there were blocks.
+  saveMark(store, "C:/repo", "work", { path: "src/b.ts", version: "v1" }, true);
+  saveMark(store, "C:/repo", "work", { path: "src/old.ts", version: "v1" }, true);
+
+  const files = [withBlocks("v1", "one:0", "two:0"), { ...withBlocks("v2", "x:0"), path: "src/old.ts" }];
+  migrateMarks(store, "C:/repo", "work", files);
+
+  // Then main brings in something outside the blocks: it is the blocks that count.
+  const marks = loadMarks(store, "C:/repo", "work");
+  assert.equal(reviewState(marks, withBlocks("v9", "one:0", "two:0")), "reviewed");
+  // One that was no longer valid stays as it was.
+  assert.equal(reviewState(marks, files[1]), "changed");
+});
+
+test("a file with no blocks is marked by its content, as a whole", () => {
+  const store = storage();
+  const binary = { path: "a.png", version: "v1", blocks: [] };
+  const marks = saveMark(store, "C:/repo", "work", binary, true);
+
+  assert.equal(reviewState(marks, binary), "reviewed");
+  assert.equal(reviewState(marks, { ...binary, version: "v2" }), "changed");
 });

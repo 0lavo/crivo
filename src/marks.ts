@@ -58,3 +58,16 @@ export function reviewState(marks: Marks, file: File): "reviewed" | "changed" | 
   const stale = typeof mark !== "object" || mark.whole || mark.blocks.some((block) => !file.blocks!.includes(block));
   return stale ? "changed" : "pending";
 }
+
+/** A valid mark of a whole file becomes one of all its blocks. */
+export function migrateMarks(store: Store, root: string, branch: string, files: File[]): Marks {
+  const marks = loadMarks(store, root, branch);
+  let moved = false;
+  for (const file of files) {
+    if (!file.blocks?.length || !Object.hasOwn(marks, file.path) || marks[file.path] !== file.version) continue;
+    marks[file.path] = { blocks: file.blocks, whole: true };
+    moved = true;
+  }
+  if (moved) store.setItem(key(root, branch), JSON.stringify(marks));
+  return marks;
+}
