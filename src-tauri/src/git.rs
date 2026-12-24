@@ -349,9 +349,14 @@ fn records(raw: &str) -> Vec<Record> {
 fn chunks(patch: &str) -> Vec<Option<String>> {
     let mut chunks: Vec<Option<String>> = Vec::new();
     let mut in_hunks = false;
+    let mut header = "";
     for line in patch.split_inclusive('\n') {
         if line.starts_with("diff --git ") {
-            chunks.push(Some(String::new()));
+            // A file that changed type comes in two parts, under the same header.
+            if line != header {
+                chunks.push(Some(String::new()));
+                header = line;
+            }
             in_hunks = false;
             continue;
         }
@@ -997,5 +1002,25 @@ mod tests {
         write(&dir.0, "a.txt", "content of a.txt\r\n");
 
         assert_eq!(listed(&dir.0), [""; 0]);
+    }
+
+    #[test]
+    fn a_file_that_changed_type_is_one_file() {
+        let dir = branched(&["a.txt"]);
+        // A symbolic link written straight into the index: a real one needs rights on Windows.
+        run(&dir.0, &["config", "core.symlinks", "false"]);
+        write(&dir.0, "a.txt", "target");
+        let id = read(&dir.0, &["hash-object", "-w", "a.txt"]).unwrap();
+        let link = format!("120000,{},a.txt", id.trim_end());
+        run(&dir.0, &["update-index", "--cacheinfo", &link]);
+
+        assert_eq!(listed(&dir.0), ["Changed a.txt"]);
+        assert_eq!(
+            diff_of(&dir.0, "a.txt"),
+            text_diff(
+                "content of a.txt\n",
+                "@@ -1 +0,0 @@\n-content of a.txt\n@@ -0,0 +1 @@\n+target\n\\ No newline at end of file\n"
+            )
+        );
     }
 }
