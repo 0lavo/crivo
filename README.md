@@ -8,3 +8,12 @@ Read and understand the diffs of the code an agent writes, in a desktop app. Win
 2. [Build Tools for Visual Studio](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with the "Desktop development with C++" workload (MSVC and the Windows SDK).
 3. Rust: run `rustup-init.exe` from [rustup.rs](https://rustup.rs) with the default options (`stable-x86_64-pc-windows-msvc`). Open a new terminal and check with `cargo --version`.
 4. [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/): already part of Windows 11 and of an updated Windows 10.
+
+## Commands
+
+```sh
+npm install           # once, and after dependencies change
+npm run tauri dev     # run the app, reloading on changes
+npm run check         # type check, tests and lint
+npm run tauri build   # release build: src-tauri/target/release/crivo.exe
+```
