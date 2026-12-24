@@ -22,7 +22,7 @@ Em inglês: interface, código, comentários, README, commits, issues e PRs. Em 
 
 ## Rust
 
-Segue o [ADR 0002](docs/adr/0002-tauri-em-vez-de-wails.md). Explica cada conceito novo em 1–2 linhas, só na primeira vez; em cada issue com Rust, sugere uma parte pequena para eu escrever e tu reveres.
+Segue o [ADR 0002](docs/adr/0002-tauri-em-vez-de-wails.md). Explica cada conceito novo em 1–2 linhas, só na primeira vez; eu só revejo, por isso escreves todo o código.
 
 ## Plano e mapa da diff
 
@@ -53,10 +53,17 @@ Neste projeto o superpowers está desativado (`.claude/settings.json`). Esta sec
 - **Issue já bem definida**, mesmo grande: basta o plano da Fase 1.
 - **Tarefa aberta:** pede-me `/mattpocock-skills:grill-with-docs`.
 - **Trabalho para vários PRs ainda sem issues:** pede-me `/mattpocock-skills:to-spec` e depois `/mattpocock-skills:to-tickets`.
-- **Implementar:** uma issue de cada vez, com `mattpocock-skills:tdd` quando fizer sentido.
+- **Implementar:** uma issue de cada vez. Em lógica nova e em correções de bugs, chama sempre `mattpocock-skills:tdd`, um teste de cada vez. O plano da issue diz o que vai ser testado e por que função ou comando; aprovar o plano confirma isso. Sem TDD só em aspeto, configuração e protótipos, e dizes porquê. No fim, mostra cada teste a falhar antes do código e a passar depois.
 - **Bug difícil:** `mattpocock-skills:diagnosing-bugs`.
-- **Verificar:** a lista da Fase 3 chega, sem skill extra.
+- **Verificar:** a lista da Fase 3 e, a seguir, o verificador.
 - **Reviews:** não corras code reviews automáticas. Eu leio a diff primeiro e só depois peço `/ponytail-review`.
 - **Skills que só eu posso chamar:** não as corras nem as imites. Diz-me o comando exato e **PARA**.
 - **Entrevistas:** podes fazer várias perguntas por ronda.
 - **Subagentes:** só quando houver partes realmente independentes, com o modelo `sonnet`, ou `haiku` para pesquisa simples.
+- O verificador corre no fim de cada issue, depois da Fase 3. É exceção às regras de reviews e de subagentes, e não substitui a minha leitura da diff.
+- Com FAIL, corriges tu, com um teste que falhe primeiro, e ele volta a correr. Ao fim de 2 rondas ainda com FAIL, PARA e mostra-me.
+- Quando eu corrigir algo que o verificador deixou passar, regista a falha em `docs/agents/verificador-falhas.md` e corrige o erro com um teste que falhe primeiro.
+- Se um teste, tipo ou lint impedir o erro de voltar, basta isso. Só se não der, ou se o FAIL estava errado, propõe uma mudança curta e geral no verificador.md.
+- Antes de propores a mudança, corre o verificador alterado, numa cópia temporária, sobre a versão que tinha a falha e mostra que agora acerta.
+- Nunca mudes o verificador.md sem a minha aprovação, nem o tornes menos exigente para uma issue passar.
+- Antes e depois de cada corrida do verificador, compara o estado do repositório (ficheiros, branches e commits). Se mudou, PARA e mostra-me.
