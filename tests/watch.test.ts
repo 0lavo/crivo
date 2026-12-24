@@ -19,6 +19,8 @@ function watched(t: TestContext) {
   /** Lets `seconds` go by, one at a time, and what they started finish. */
   const pass = async (seconds: number) => {
     for (let second = 0; second < seconds; second++) {
+      // What an answer given just now leads to happens before the clock moves.
+      await new Promise(setImmediate);
       t.mock.timers.tick(1000);
       await new Promise(setImmediate);
     }
