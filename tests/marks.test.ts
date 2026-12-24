@@ -30,3 +30,11 @@ test("a file whose content changed is no longer reviewed", () => {
   assert.equal(reviewState(marks, edited), "changed");
   assert.equal(reviewState(saveMark(store, "C:/repo", "work", edited, true), edited), "reviewed");
 });
+
+test("a mark can be taken back", () => {
+  const store = storage();
+  saveMark(store, "C:/repo", "work", file, true);
+
+  assert.equal(reviewState(saveMark(store, "C:/repo", "work", file, false), file), "pending");
+  assert.equal(reviewState(loadMarks(store, "C:/repo", "work"), file), "pending");
+});

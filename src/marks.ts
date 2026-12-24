@@ -11,7 +11,8 @@ export function loadMarks(store: Store, root: string, branch: string): Marks {
 
 export function saveMark(store: Store, root: string, branch: string, file: File, reviewed: boolean): Marks {
   const marks = loadMarks(store, root, branch);
-  marks[file.path] = file.version;
+  if (reviewed) marks[file.path] = file.version;
+  else delete marks[file.path];
   store.setItem(key(root, branch), JSON.stringify(marks));
   return marks;
 }
