@@ -7,7 +7,7 @@
 - A regra vale para o que é distribuído com a app. Uma ferramenta usada só na build, cujo código não vai dentro da app, pode ter outra licença (por exemplo, o `lightningcss`, MPL-2.0, usado pelo Vite).
 - O Crivo distribuído inclui os avisos de licença das dependências.
 - Para fontes, a OFL 1.1 conta como equivalente, porque deixa distribuí-las dentro da app sem impor a licença ao Crivo. As fontes continuam OFL e não se vendem sozinhas.
-- A Unicode-3.0 e a MPL-2.0 também se aceitam dentro da app: a Unicode-3.0 é permissiva, e a MPL-2.0 só obriga a manter abertos os ficheiros da própria biblioteca, sem impor a licença ao Crivo. Entram com o Tauri (os crates `icu` e o `option-ext`).
+- A MPL-2.0 e a Unicode-3.0 também se aceitam no que vai dentro da app, porque nenhuma impõe a licença ao Crivo: a Unicode-3.0 é permissiva, e a MPL-2.0 só obriga a manter abertos os ficheiros da própria biblioteca. Entram com o Tauri: os crates `icu` (Unicode-3.0) e o `option-ext` (MPL-2.0). Os `cssparser`, `cssparser-macros`, `selectors` e `dtoa-short`, também MPL-2.0, vêm com o Tauri mas só são usados na build.
 - O Crivo não usa o logótipo da Anthropic ou do Claude nem parece um produto deles.
 - Preparar a distribuição (instalador, assinatura, avisos) não faz parte do MVP.
 - O Crivo tem de ser útil sem a configuração do Claude do autor: sem Mapa da diff, mostra a diff na mesma.

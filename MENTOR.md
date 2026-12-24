@@ -45,3 +45,4 @@ Fase 1: a app abre um repositório e mostra a branch. A [#4](https://github.com/
 - 2026-12-24: mantêm-se as metas originais da #3, com o `mock_runtime.rs` como exceção; bloquear a app é uma paragem acima de 500 ms.
 - 2026-12-24: a #4 passa a dois PRs, para rever e medir a app vazia antes de abrir repositórios.
 - 2026-12-24: no Rust, passo a só rever; o código é todo escrito pelo Claude.
+- 2026-12-24: o [ADR 0003](docs/adr/0003-so-dependencias-que-permitam-distribuir.md) passa a aceitar MPL-2.0 e Unicode-3.0 no que vai dentro da app, porque nenhuma impõe a licença ao Crivo.
