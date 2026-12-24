@@ -1,0 +1,15 @@
+/** Asks every few seconds whether the repository still looks as it did when it was read. */
+export function watch(options: {
+  baseline: string;
+  state: () => Promise<string>;
+  paused: () => Promise<boolean>;
+  changed: () => void;
+  every?: number;
+}): void {
+  const { baseline, state, changed, every = 5000 } = options;
+  const check = async () => {
+    if ((await state()) !== baseline) return changed();
+    setTimeout(check, every);
+  };
+  setTimeout(check, every);
+}
