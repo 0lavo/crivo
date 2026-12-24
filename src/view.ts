@@ -231,8 +231,22 @@ export function showDiff(
   const chunkAt = (position: number) =>
     [...view.contentDOM.querySelectorAll(".cm-deletedChunk")].find((chunk) => view.posAtDOM(chunk) === position);
 
-  // The editor draws only what is near the screen, so this is done again as that changes.
+  // Only what is on screen is lit: a removed block can have 30 000 lines, all drawn. So this is done
+  // again on every scroll.
   function paint() {
+    const area = view.scrollDOM.getBoundingClientRect();
+    /** Calls `then` for those of `lines`, in order down the page, that are on screen. */
+    const onScreen = (lines: NodeListOf<Element>, then: (element: Element, index: number) => void) => {
+      let low = 0;
+      let high = lines.length;
+      // The first one that does not end above the screen, found by halves.
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (lines[middle].getBoundingClientRect().bottom < area.top) low = middle + 1;
+        else high = middle;
+      }
+      for (let i = low; i < lines.length && lines[i].getBoundingClientRect().top <= area.bottom; i++) then(lines[i], i);
+    };
     const found = new Highlight();
     const current = new Highlight();
     const light = (element: Element, removed: boolean, line: number) => {
@@ -243,14 +257,14 @@ export function showDiff(
       }
     };
     if (sought) {
-      for (const element of view.contentDOM.querySelectorAll(":scope > .cm-line:not(.cm-phantom)")) {
-        light(element, false, view.state.doc.lineAt(view.posAtDOM(element)).number);
-      }
+      onScreen(view.contentDOM.querySelectorAll(":scope > .cm-line:not(.cm-phantom)"), (element) =>
+        light(element, false, view.state.doc.lineAt(view.posAtDOM(element)).number),
+      );
       for (const chunk of view.contentDOM.querySelectorAll(".cm-deletedChunk")) {
         const removed = removedAt(view, view.posAtDOM(chunk));
         if (!removed) continue;
         const first = original.lineAt(removed.fromA).number;
-        chunk.querySelectorAll(".cm-deletedLine").forEach((element, i) => light(element, true, first + i));
+        onScreen(chunk.querySelectorAll(".cm-deletedLine"), (element, i) => light(element, true, first + i));
       }
     }
     CSS.highlights.set("found", found);
@@ -374,6 +388,8 @@ export function showDiff(
     });
   }
   if (at) goTo(at);
+
+  view.scrollDOM.addEventListener("scroll", () => sought && repaint());
 
   // On the document, and ahead of the editor: with every line folded away nothing is highlighted,
   // and a copy then goes to the page, not to the editor.

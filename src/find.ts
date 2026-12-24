@@ -20,11 +20,12 @@ export function findInDiff(diff: ReturnType<typeof readDiff>, text: string): Mat
   const look = (removed: boolean, line: string, number: number) => {
     for (const [from, to] of positions(line, text)) found.push({ removed, line: number, from, to });
   };
-  // One past the last line: what was removed at the end comes after it.
+  // The changes are in order. One past the last line: what was removed at the end comes after it.
+  let next = 0;
   for (let i = 0; i <= current.length; i++) {
-    for (const change of diff.changes) {
-      if (change.fromB !== i) continue;
-      for (let at = change.fromA; at < change.toA; at++) look(true, old[at], at + 1);
+    for (; diff.changes[next]?.fromB === i; next++) {
+      const { fromA, toA } = diff.changes[next];
+      for (let at = fromA; at < toA; at++) look(true, old[at], at + 1);
     }
     if (i < current.length) look(false, current[i], i + 1);
   }

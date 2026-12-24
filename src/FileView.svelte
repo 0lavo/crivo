@@ -264,7 +264,8 @@
   /* The old numbers would repeat the new ones, and there are no signs. */
   .unchanged :global(.cm-old-numbers),
   .unchanged :global(.cm-signs) {
-    display: none;
+    /* The editor shows its columns with !important. */
+    display: none !important;
   }
 
   /* Over the code, so that opening the search moves nothing. */
