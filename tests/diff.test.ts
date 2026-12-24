@@ -31,3 +31,10 @@ test("shows the same lines whether the files end them with CRLF or LF", () => {
   assert.equal(diff.newText, "a\nB\n");
   assert.equal(diff.oldText, "a\nb\n");
 });
+
+test("joins the two halves of a file that changed type", () => {
+  const diff = readDiff("content\n", "@@ -1 +0,0 @@\n-content\n@@ -0,0 +1 @@\n+target\n\\ No newline at end of file\n");
+
+  assert.equal(diff.newText, "target");
+  assert.deepEqual(diff.changes, [{ fromA: 0, toA: 1, fromB: 0, toB: 1 }]);
+});
