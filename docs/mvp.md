@@ -30,6 +30,7 @@ O MVP é a Fase 1.
 - Aviso de que houve alterações, com um botão para atualizar. Até carregar, nada muda no ecrã, nem ao mudar de ficheiro. Ao atualizar, mantêm-se o ficheiro aberto e a posição; se o ficheiro deixou de ter alterações, a app diz.
 - Ctrl+F no ficheiro e Ctrl+Shift+F no repositório.
 - Lockfiles, binários e ficheiros com mais de 1000 linhas alteradas começam fechados.
+- Tema claro e escuro.
 - A regra no `CLAUDE.md` do Crivo para o Agente escrever o Plano e o Mapa da diff em `.crivo/revisao.md`: um por repositório, com o nome da branch no topo. Fica fora do Git por um `.crivo/.gitignore` próprio, sem tocar no `.gitignore` do projeto. O Plano é escrito na aprovação e o mapa no fim. A regra passa para o `CLAUDE.md` global quando provar que ajuda.
 
 ## Fica fora
