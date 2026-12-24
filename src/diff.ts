@@ -50,5 +50,8 @@ export function readDiff(oldFile: string, hunks: string) {
   while (next < before.length) after.push(before[next++]);
 
   const newText = after.join("\n") + (ends && after.length ? "\n" : "");
-  return { oldText: old, newText, changes };
+  // A change that reaches the last line needs one more line to end on. The view hides it.
+  const tail = changes.some((c) => c.toA === before.length || c.toB === after.length);
+  const doc = (text: string[]) => text.join("\n") + (tail && text.length ? "\n" : "");
+  return { newText, oldDoc: doc(before), newDoc: doc(after), tail, changes };
 }
