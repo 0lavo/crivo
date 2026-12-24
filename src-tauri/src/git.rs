@@ -569,7 +569,11 @@ pub fn search(root: &Path, text: &str) -> Result<Search, OpenError> {
         &[
             "grep",
             "-n",
+            // Where in the line the text is, to cut a huge one around it.
+            "--column",
             "-z",
+            // Binary files have no lines to show.
+            "-I",
             "-F",
             "-i",
             "--untracked",
@@ -619,16 +623,34 @@ pub fn search(root: &Path, text: &str) -> Result<Search, OpenError> {
     Ok(Search { hits, more })
 }
 
-/// One line of `git grep -n -z`: path, line number and the line, told apart by zero bytes.
+/// One line of `git grep -n --column -z`: path, line, column and the line, told apart by zero
+/// bytes.
 fn hit(record: &[u8]) -> Option<Hit> {
-    let mut fields = record.splitn(3, |byte| *byte == 0);
-    Some(Hit {
-        path: String::from_utf8_lossy(fields.next()?).into_owned(),
-        line: std::str::from_utf8(fields.next()?).ok()?.parse().ok()?,
-        text: String::from_utf8_lossy(fields.next()?)
-            .trim_end_matches('\r')
-            .to_string(),
-    })
+    let mut fields = record.splitn(4, |byte| *byte == 0);
+    let path = String::from_utf8_lossy(fields.next()?).into_owned();
+    let line = std::str::from_utf8(fields.next()?).ok()?.parse().ok()?;
+    let column: usize = std::str::from_utf8(fields.next()?).ok()?.parse().ok()?;
+    let text = around(fields.next()?, column.saturating_sub(1));
+    Some(Hit { path, line, text })
+}
+
+/// At most 240 bytes of `line`, from a little before `at`, without cutting a character in two.
+fn around(line: &[u8], at: usize) -> String {
+    let boundary = |mut at: usize| {
+        // The bytes that continue a UTF-8 character start with the bits 10.
+        while at < line.len() && line[at] & 0xC0 == 0x80 {
+            at += 1;
+        }
+        at.min(line.len())
+    };
+    let from = boundary(at.saturating_sub(60));
+    let mut to = (from + 240).min(line.len());
+    while to < line.len() && line[to] & 0xC0 == 0x80 {
+        to -= 1;
+    }
+    String::from_utf8_lossy(&line[from..to])
+        .trim_end_matches('\r')
+        .to_string()
 }
 
 /// The repository that contains `folder`: its root and current branch.
@@ -1711,5 +1733,18 @@ mod tests {
         write(&dir.0, "b.txt", &"needle\n".repeat(50_000));
         let cut = search_in(&dir.0, "needle");
         assert_eq!((cut.hits.len(), cut.more), (1000, true));
+    }
+
+    #[test]
+    fn a_hit_far_into_a_huge_line_comes_with_only_what_is_around_it() {
+        let dir = branched(&[]);
+        let line = format!("{}needle{}", "é".repeat(100_000), "b".repeat(100_000));
+        write(&dir.0, "min.js", &line);
+        write(&dir.0, "a.bin", "needle\0");
+
+        let hits = search_in(&dir.0, "needle").hits;
+        assert_eq!(hits.len(), 1, "the binary file is left out");
+        assert!(hits[0].text.contains("needle"));
+        assert!(hits[0].text.len() <= 240, "{}", hits[0].text.len());
     }
 }
