@@ -66,3 +66,20 @@ test("asks nothing while the window is minimised", async (t) => {
   await pass(5);
   assert.deepEqual(seen, { checks: 1, notices: 1 });
 });
+
+test("a check that fails is tried again", async (t) => {
+  const { seen, options, pass } = watched(t);
+  let fails = true;
+  watch({
+    ...options,
+    state: async () => {
+      if (fails) throw new Error("the index is locked");
+      return "edited";
+    },
+  });
+
+  await pass(10);
+  fails = false;
+  await pass(5);
+  assert.equal(seen.notices, 1);
+});

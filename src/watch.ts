@@ -8,7 +8,11 @@ export function watch(options: {
 }): void {
   const { baseline, state, paused, changed, every = 5000 } = options;
   const check = async () => {
-    if (!(await paused()) && (await state()) !== baseline) return changed();
+    try {
+      if (!(await paused()) && (await state()) !== baseline) return changed();
+    } catch {
+      // A check that fails says nothing: the next one may work.
+    }
     setTimeout(check, every);
   };
   setTimeout(check, every);
