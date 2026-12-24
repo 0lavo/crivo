@@ -12,3 +12,15 @@ test("a deleted line gives the nearest one", () => {
   // Nothing comes after "c": the last line is "a".
   assert.equal(sameLine("a\nb\nc", "a", 3), 1);
 });
+
+test("an edited line stays where the edit is", () => {
+  assert.equal(sameLine("a\nb\nc\n", "new\na\nB\nc\n", 2), 3);
+});
+
+test("braces and blank lines that repeat do not mislead", () => {
+  const before = "fn a() {\n}\n\nfn b() {\n}\n";
+  const after = "fn zero() {\n}\n\nfn a() {\n}\n\nfn b() {\n}\n";
+  // The "}" that closes b, then a itself.
+  assert.equal(sameLine(before, after, 5), 8);
+  assert.equal(sameLine(before, after, 1), 4);
+});
