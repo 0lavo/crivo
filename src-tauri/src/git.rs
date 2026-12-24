@@ -65,7 +65,10 @@ fn git(folder: &Path, args: &[&str]) -> Result<Output, OpenError> {
 
 /// What Git printed, without the final line break.
 fn text(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).trim_end().to_string()
+    // Only line breaks: a folder name can end in a non-breaking space, which is also whitespace.
+    String::from_utf8_lossy(bytes)
+        .trim_end_matches(['\r', '\n'])
+        .to_string()
 }
 
 /// The repository that contains `folder`: its root and current branch.
@@ -354,5 +357,16 @@ mod tests {
             child.status.success() && output.contains("1 passed"),
             "{output}"
         );
+    }
+
+    #[test]
+    fn a_folder_name_ending_in_a_non_breaking_space_opens() {
+        let dir = TempDir::new();
+        let folder = dir.0.join("name\u{a0}");
+        fs::create_dir(&folder).unwrap();
+        run(&folder, &["init", "-q", "-b", "main"]);
+        commit(&folder);
+
+        assert_eq!(open(&folder), Ok("main".to_string()));
     }
 }
