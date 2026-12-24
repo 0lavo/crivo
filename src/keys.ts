@@ -10,3 +10,10 @@ export function shortcut(
   if (typing || press.ctrlKey || press.altKey || press.metaKey) return;
   return actions[press.key.toLowerCase()];
 }
+
+/** The file `step` places from `current` in the list; from outside the list, only forwards. */
+export function neighbour<T>(files: T[], current: T | undefined, step: 1 | -1): T | undefined {
+  const at = current === undefined ? -1 : files.indexOf(current);
+  if (at < 0) return step > 0 ? files[0] : undefined;
+  return files[at + step] ?? current;
+}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { shortcut } from "../src/keys.ts";
+import { neighbour, shortcut } from "../src/keys.ts";
 
 const press = (key: string, held = {}) => ({ key, ctrlKey: false, altKey: false, metaKey: false, ...held });
 
@@ -14,4 +14,14 @@ test("nothing with Ctrl, Alt or the Windows key, nor while typing", () => {
     assert.equal(shortcut(press("p", held), false), undefined);
   }
   assert.equal(shortcut(press("j"), true), undefined);
+});
+
+test("the next and previous file, stopping at the ends of the list", () => {
+  const files = ["a", "b", "c"];
+  assert.deepEqual(
+    [neighbour(files, "a", 1), neighbour(files, "b", -1), neighbour(files, "c", 1), neighbour(files, "a", -1)],
+    ["b", "a", "c", "a"],
+  );
+  // With no file open (the Plan), either goes into the list at its start.
+  assert.deepEqual([neighbour(files, undefined, 1), neighbour(files, undefined, -1)], ["a", undefined]);
 });
