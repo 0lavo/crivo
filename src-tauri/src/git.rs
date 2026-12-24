@@ -527,7 +527,11 @@ pub fn state(folder: &Path) -> Result<String, OpenError> {
     );
     let changed = records(&changed);
     let paths = changed.iter().map(|record| record.path.as_str());
-    for path in paths.chain(untracked.split_terminator('\0')) {
+    // The plan is kept out of Git, so it is not in either list.
+    for path in paths
+        .chain(untracked.split_terminator('\0'))
+        .chain([".crivo/revisao.md"])
+    {
         if let Ok(metadata) = std::fs::metadata(root.join(path)) {
             state += &format!("\0{}:{:?}", metadata.len(), metadata.modified().ok());
         }
@@ -1498,6 +1502,31 @@ mod tests {
 
         // As after the branch is merged: nothing moves but the main branch.
         run(&dir.0, &["branch", "-q", "-f", "main", "work"]);
+        assert_ne!(state(&dir.0), opened);
+    }
+
+    #[test]
+    fn writing_the_plan_changes_the_state() {
+        let dir = branched(&["a.txt"]);
+        // Kept out of Git, so Git says nothing about it.
+        write(&dir.0, ".crivo/.gitignore", "*\n");
+        let opened = state_at_open(&dir.0);
+
+        write(&dir.0, ".crivo/revisao.md", "the plan\n");
+        let written = state(&dir.0);
+        assert_ne!(written, opened);
+
+        write(&dir.0, ".crivo/revisao.md", "another\n");
+        assert_ne!(state(&dir.0), written);
+    }
+
+    #[test]
+    fn switching_branch_changes_the_state() {
+        let dir = branched(&["a.txt"]);
+        let opened = state_at_open(&dir.0);
+
+        // Same commit, same files: only the name differs.
+        run(&dir.0, &["checkout", "-q", "-b", "other"]);
         assert_ne!(state(&dir.0), opened);
     }
 }
