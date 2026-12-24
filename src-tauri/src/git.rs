@@ -235,18 +235,66 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
     // Files Git does not track yet are not in the diff.
     let untracked = read(root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
     for path in untracked.split_terminator('\0') {
-        files
+        let new = match read_new(&root.join(path)) {
+            Ok(new) => new,
+            // Gone since Git listed it.
+            Err(error) if error.kind() == ErrorKind::NotFound => continue,
+            Err(error) => return Err(OpenError::Git(format!("could not read {path}: {error}"))),
+        };
+        let file = files
             .entry(path.to_string())
-            // Also in the diff: taken out of the index but still on disk.
-            .and_modify(|file| file.status = Status::Changed)
             .or_insert_with(|| ChangedFile {
                 path: path.to_string(),
                 status: Status::New,
                 old_path: None,
                 diff: None,
             });
+        // Also in the diff: taken out of the index but still on disk.
+        if file.status == Status::Deleted {
+            file.status = Status::Changed;
+        }
+        let old = file.diff.take().map(|diff| diff.old).unwrap_or_default();
+        file.diff = Some(FileDiff {
+            patch: replacing(&old, &new),
+            old,
+        });
     }
     Ok(files.into_values().collect())
+}
+
+/// What a file Git does not track has on disk.
+fn read_new(path: &Path) -> std::io::Result<String> {
+    // A repository inside this one is listed as a folder.
+    if path.is_dir() {
+        return Ok(String::new());
+    }
+    Ok(String::from_utf8_lossy(&std::fs::read(path)?).into_owned())
+}
+
+/// A hunk that takes out every line of `old` and puts in every line of `new`, as Git writes it.
+fn replacing(old: &str, new: &str) -> String {
+    // shortcut: only for files with no diff from Git, so it does not look for common lines.
+    if old == new.replace("\r\n", "\n") {
+        return String::new();
+    }
+    let range = |count: usize| format!("{},{count}", usize::from(count > 0));
+    let lines = |sign: char, text: &str| {
+        let mut lines: String = text
+            .split_inclusive('\n')
+            .map(|line| format!("{sign}{line}"))
+            .collect();
+        if !text.is_empty() && !text.ends_with('\n') {
+            lines.push_str("\n\\ No newline at end of file\n");
+        }
+        lines
+    };
+    format!(
+        "@@ -{} +{} @@\n{}{}",
+        range(old.split_inclusive('\n').count()),
+        range(new.split_inclusive('\n').count()),
+        lines('-', old),
+        lines('+', new)
+    )
 }
 
 /// One file of `git diff --raw -z`.
@@ -892,6 +940,24 @@ mod tests {
                 "content of old.txt\n",
                 "@@ -1 +1,2 @@\n content of old.txt\n+more\n"
             )
+        );
+    }
+
+    #[test]
+    fn a_file_git_does_not_track_yet_adds_every_line() {
+        let dir = branched(&[]);
+        write(&dir.0, "fresh.txt", "one\ntwo");
+        write(&dir.0, "empty.txt", "");
+
+        assert_eq!(
+            [diff_of(&dir.0, "fresh.txt"), diff_of(&dir.0, "empty.txt")],
+            [
+                text_diff(
+                    "",
+                    "@@ -0,0 +1,2 @@\n+one\n+two\n\\ No newline at end of file\n"
+                ),
+                text_diff("", "")
+            ]
         );
     }
 }
