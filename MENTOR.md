@@ -11,10 +11,10 @@ Regras deste ficheiro (mandam sobre /retomar e /fechar):
 Ler e perceber, numa app desktop, as diffs do código que o Claude Code escreve. Detalhe em [docs/mvp.md](docs/mvp.md), [decisões](docs/adr/) e [glossário](GLOSSARY.md).
 
 ## Onde estamos
-Fase 1, com a #3 fechada: a vista de diffs usa o `@codemirror/merge` ([ADR 0005](docs/adr/0005-vista-de-diffs-com-codemirror-merge.md)). Ainda não há código da app; o protótipo fica na branch `prototype/vista-de-diffs`.
+Fase 1, a meio da [#4](https://github.com/0lavo/crivo/issues/4): há uma app Tauri com Svelte ainda vazia, com o `npm run check` para testes e lint. A vista de diffs usará o `@codemirror/merge` ([ADR 0005](docs/adr/0005-vista-de-diffs-com-codemirror-merge.md)).
 
 ## Próximo passo
-[#4 Esqueleto Tauri e abrir um repositório](https://github.com/0lavo/crivo/issues/4). Primeiro instalar o Rust e as ferramentas de build do Windows no PC. A parte em Rust para ti: confirmar que a pasta é um repositório e devolver a branch.
+Segundo PR da [#4](https://github.com/0lavo/crivo/issues/4) (`feat/open-repository`): escolher a pasta, mostrar a branch e as mensagens de erro. A parte em Rust para ti: confirmar que a pasta é um repositório e devolver a branch.
 
 ## Caminho
 - [ ] Fase 1: rever no Crivo as alterações de uma branch, com plano, ordem e marcas  ← atual
@@ -25,12 +25,15 @@ Fase 1, com a #3 fechada: a vista de diffs usa o `@codemirror/merge` ([ADR 0005]
 
 ## Bloqueios e dúvidas
 - Ctrl+A e copiar ([#6](https://github.com/0lavo/crivo/issues/6)): falta decidir se vão as linhas removidas (com o CodeMirror, só com código nosso), os números e os sinais.
+- Medir a memória da app vazia no portátil (falta para fechar a [#4](https://github.com/0lavo/crivo/issues/4)): copiar a pasta `.crivo/medicao-portatil/` do PC (não vai no Git) e correr lá `powershell -ExecutionPolicy Bypass -File measure-memory.ps1 -Exe .\crivo.exe`. No PC: 67–69 MB privados e 318–324 MB de working set. A meta de 300 MB da [#6](https://github.com/0lavo/crivo/issues/6) precisa de dizer qual das duas medidas conta.
+- O aspeto decidido no [design.md](docs/design.md) (percurso, fontes, temas) ainda não está em nenhuma issue: decidir antes da [#5](https://github.com/0lavo/crivo/issues/5).
 
 ## O que já fizemos
 - 2026-12-23: MVP, glossário e decisões definidos ([PR #2](https://github.com/0lavo/crivo/pull/2)).
 - 2026-12-23: issues da fase 1 criadas e regras do mentor no `/retomar` e no `/fechar` ([PR #14](https://github.com/0lavo/crivo/pull/14)).
 - 2026-12-23: protótipo da #3 medido no PC (`4fb3204`, `8608654`, `66af83d`) e issues #3 a #13 traduzidas para inglês.
 - 2026-12-24: #3 fechada: medições no portátil e `@codemirror/merge` escolhido ([PR #16](https://github.com/0lavo/crivo/pull/16)).
+- 2026-12-24: primeiro PR da #4: app Tauri vazia, comando de testes e lint e memória medida no PC.
 
 ## O que mudou no plano
 - 2026-12-23: a atualização automática saiu do MVP; fica um aviso com botão, para o ecrã não mudar durante a leitura.
@@ -39,3 +42,4 @@ Fase 1, com a #3 fechada: a vista de diffs usa o `@codemirror/merge` ([ADR 0005]
 - 2026-12-23: Ctrl+A seleciona só o ficheiro aberto, e a regra das licenças passa a valer só para o que é distribuído.
 - 2026-12-24: a biblioteca passa do `@git-diff-view/svelte` para o `@codemirror/merge`: a primeira medição estava distorcida (linguagem adivinhada) e, com as metas originais, o `git-diff-view` falha.
 - 2026-12-24: mantêm-se as metas originais da #3, com o `mock_runtime.rs` como exceção; bloquear a app é uma paragem acima de 500 ms.
+- 2026-12-24: a #4 passa a dois PRs, para rever e medir a app vazia antes de abrir repositórios.
