@@ -72,9 +72,13 @@ pub fn read_repository(folder: &Path) -> Result<Repository, OpenError> {
     }
     let root = PathBuf::from(text(&top.stdout));
 
-    let symbolic = git(&root, &["symbolic-ref", "--short", "-q", "HEAD"])?;
+    let symbolic = git(&root, &["symbolic-ref", "-q", "HEAD"])?;
     let branch = if symbolic.status.success() {
-        text(&symbolic.stdout)
+        // Not `--short`: it answers "heads/main" when a tag is also called "main".
+        let full = text(&symbolic.stdout);
+        full.strip_prefix("refs/heads/")
+            .unwrap_or(&full)
+            .to_string()
     } else {
         // No branch: HEAD points straight at a commit.
         let hash = git(&root, &["rev-parse", "--short", "HEAD"])?;
@@ -255,5 +259,20 @@ mod tests {
             read_repository(&dir.0),
             Err(OpenError::NotARepository)
         ));
+    }
+
+    /// What the app gets when it opens `folder`: the branch, or the message on screen.
+    fn open(folder: &Path) -> Result<String, String> {
+        let folder = folder.to_str().unwrap().to_string();
+        tauri::async_runtime::block_on(crate::open_repository(folder))
+            .map(|repository| repository.branch)
+    }
+
+    #[test]
+    fn a_tag_with_the_branch_name_does_not_change_it() {
+        let dir = repository("main");
+        run(&dir.0, &["tag", "--no-sign", "main"]);
+
+        assert_eq!(open(&dir.0), Ok("main".to_string()));
     }
 }
