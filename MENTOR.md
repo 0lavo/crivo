@@ -36,6 +36,6 @@ Fase 1, com a #3 fechada: a vista de diffs usa o `@codemirror/merge` ([ADR 0005]
 - 2026-12-23: a atualização automática saiu do MVP; fica um aviso com botão, para o ecrã não mudar durante a leitura.
 - 2026-12-23: as marcas por ficheiro vêm antes das marcas por bloco.
 - 2026-12-23: interface, código e GitHub em inglês; a documentação interna fica em português.
+- 2026-12-23: Ctrl+A seleciona só o ficheiro aberto, e a regra das licenças passa a valer só para o que é distribuído.
 - 2026-12-24: a biblioteca passa do `@git-diff-view/svelte` para o `@codemirror/merge`: a primeira medição estava distorcida (linguagem adivinhada) e, com as metas originais, o `git-diff-view` falha.
 - 2026-12-24: mantêm-se as metas originais da #3, com o `mock_runtime.rs` como exceção; bloquear a app é uma paragem acima de 500 ms.
-- 2026-12-23: Ctrl+A seleciona só o ficheiro aberto, e a regra das licenças passa a valer só para o que é distribuído.
