@@ -116,6 +116,13 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
         let path = fields.next().unwrap_or_default().to_string();
         files.push(ChangedFile { path, status });
     }
+
+    // Files Git does not track yet are not in the diff.
+    let untracked = read(root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+    files.extend(untracked.split_terminator('\0').map(|path| ChangedFile {
+        path: path.to_string(),
+        status: Status::New,
+    }));
     Ok(files)
 }
 
@@ -508,5 +515,16 @@ mod tests {
                 "Changed staged.txt"
             ]
         );
+    }
+
+    #[test]
+    fn new_files_not_yet_added_are_listed_and_ignored_ones_are_not() {
+        let dir = branched(&[]);
+        write(&dir.0, ".gitignore", "secret.txt\n");
+        commit_all(&dir.0);
+        write(&dir.0, "secret.txt", "ignored\n");
+        write(&dir.0, "folder/fresh.txt", "new\n");
+
+        assert_eq!(listed(&dir.0), ["New .gitignore", "New folder/fresh.txt"]);
     }
 }
