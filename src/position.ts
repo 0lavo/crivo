@@ -21,7 +21,8 @@ export function sameLine(before: string, after: string, line: number): number {
   lines = current.length - (after.endsWith("\n") ? 1 : 0);
   let at = line - 1;
   let added = 0;
-  for (const change of diff(old, current)) {
+  // It runs on the interface's thread: past 100 ms the library settles for a rougher answer.
+  for (const change of diff(old, current, { timeout: 100 })) {
     if (at < change.fromA) break;
     // Inside a change: as far into the new lines as there are any, else what comes next.
     if (at < change.toA) {

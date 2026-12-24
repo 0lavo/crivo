@@ -24,3 +24,12 @@ test("braces and blank lines that repeat do not mislead", () => {
   assert.equal(sameLine(before, after, 5), 8);
   assert.equal(sameLine(before, after, 1), 4);
 });
+
+test("a huge file rewritten from end to end does not stop the app", () => {
+  const text = (name: string) => Array.from({ length: 20000 }, (_, i) => `${name} ${i}`).join("\n");
+  const started = performance.now();
+  const line = sameLine(text("old"), text("new"), 9000);
+  // Unhelped, the comparison takes some 6 s.
+  assert.ok(performance.now() - started < 2000);
+  assert.ok(line >= 1 && line <= 20000);
+});
