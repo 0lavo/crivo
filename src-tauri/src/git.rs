@@ -23,9 +23,11 @@ pub struct ChangedFile {
     /// Relative to the root, with `/`.
     pub path: String,
     pub status: Status,
+    /// Where a renamed file was before.
+    pub old_path: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Status {
     New,
@@ -104,17 +106,32 @@ fn read(folder: &Path, args: &[&str]) -> Result<String, OpenError> {
 /// Everything that differs between the main branch and the working files.
 pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenError> {
     // `-z`: paths come whole, separated by NUL, with no quoting.
-    let diff = read(root, &["diff", "--name-status", "-z", main, "--"])?;
+    // `--find-renames`: whatever `diff.renames` says in the user's settings.
+    let diff = read(
+        root,
+        &["diff", "--name-status", "--find-renames", "-z", main, "--"],
+    )?;
     let mut files = Vec::new();
     let mut fields = diff.split_terminator('\0');
     while let Some(code) = fields.next() {
         let status = match code {
             "A" => Status::New,
             "D" => Status::Deleted,
+            // R, then how similar the two files are.
+            _ if code.starts_with('R') => Status::Renamed,
             _ => Status::Changed,
         };
-        let path = fields.next().unwrap_or_default().to_string();
-        files.push(ChangedFile { path, status });
+        let mut path = fields.next().unwrap_or_default().to_string();
+        let mut old_path = None;
+        if status == Status::Renamed {
+            let new = fields.next().unwrap_or_default().to_string();
+            old_path = Some(std::mem::replace(&mut path, new));
+        }
+        files.push(ChangedFile {
+            path,
+            status,
+            old_path,
+        });
     }
 
     // Files Git does not track yet are not in the diff.
@@ -122,6 +139,7 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
     files.extend(untracked.split_terminator('\0').map(|path| ChangedFile {
         path: path.to_string(),
         status: Status::New,
+        old_path: None,
     }));
     Ok(files)
 }
@@ -283,7 +301,10 @@ mod tests {
             .unwrap()
             .files
             .iter()
-            .map(|file| format!("{:?} {}", file.status, file.path))
+            .map(|file| match &file.old_path {
+                Some(old) => format!("{:?} {old} -> {}", file.status, file.path),
+                None => format!("{:?} {}", file.status, file.path),
+            })
             .collect()
     }
 
@@ -526,5 +547,15 @@ mod tests {
         write(&dir.0, "folder/fresh.txt", "new\n");
 
         assert_eq!(listed(&dir.0), ["New .gitignore", "New folder/fresh.txt"]);
+    }
+
+    #[test]
+    fn a_renamed_file_keeps_its_old_path() {
+        let dir = branched(&["old.txt"]);
+        // The user's Git may have rename detection turned off.
+        run(&dir.0, &["config", "diff.renames", "false"]);
+        run(&dir.0, &["mv", "old.txt", "renamed.txt"]);
+
+        assert_eq!(listed(&dir.0), ["Renamed old.txt -> renamed.txt"]);
     }
 }
