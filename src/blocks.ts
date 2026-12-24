@@ -18,7 +18,11 @@ function fingerprint(text: string) {
 export function blockKeys(diff: ReturnType<typeof readDiff>): string[] {
   const old = diff.oldDoc.split("\n");
   const current = diff.newDoc.split("\n");
-  return diff.changes.map((c) =>
-    fingerprint(JSON.stringify([old.slice(c.fromA, c.toA), current.slice(c.fromB, c.toB)])),
-  );
+  const seen = new Map<string, number>();
+  return diff.changes.map((c) => {
+    const content = fingerprint(JSON.stringify([old.slice(c.fromA, c.toA), current.slice(c.fromB, c.toB)]));
+    const before = seen.get(content) ?? 0;
+    seen.set(content, before + 1);
+    return `${content}:${before}`;
+  });
 }
