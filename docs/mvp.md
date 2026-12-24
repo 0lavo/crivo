@@ -1,10 +1,20 @@
 # MVP do Crivo
 
-Os termos estão no [glossário](../GLOSSARY.md) e as decisões de tecnologia em [docs/adr](adr/).
+Os termos estão no [glossário](../GLOSSARY.md), as decisões de tecnologia em [docs/adr](adr/) e o desenho dos ecrãs no [design.md](design.md).
 
 ## O problema
 
 Rever o código que o Claude escreve no `/diff` ou no VS Code é apertado e desorganizado, e perco-me sem saber por onde começar nem porque cada ficheiro mudou.
+
+- O que procuro é um lugar limpo para ver as diffs. O `/diff` é muito apertado e pouco organizado. No VS Code não consegui, porque o GitLens mudava os atalhos.
+- Acontecia-me muito não saber por que ficheiro começar e não perceber porque é que uma alteração estava ali.
+- Perder-me a seguir funções entre ficheiros não me acontecia, mas é um problema que não quero ter.
+- Uma diff difícil de ler e a falta de contexto também me incomodam.
+- Ter de fazer push só para rever é mau.
+
+## Foco
+
+Vi o T3 Code, que já faz grande parte da visão completa. Continuo com o Crivo, focado em ler e perceber a diff, sem competir com ele no resto. Uso dois computadores com Windows.
 
 O MVP é a Fase 1.
 
@@ -30,6 +40,8 @@ Atualização automática, ir para a definição, reordenar a lista, duas coluna
 
 Vários agentes em paralelo, telemóvel, acesso remoto e worktrees.
 
+Os motivos do que foi rejeitado nos ecrãs estão no [design.md](design.md).
+
 **"Fica fora" e "Fora do projeto" não são regras:** é o que fica de fora por agora. Se aparecer uma user story que uma dessas funcionalidades resolva, pode entrar no Crivo.
 
 ## Fases seguintes
@@ -44,7 +56,7 @@ Vários agentes em paralelo, telemóvel, acesso remoto e worktrees.
 2. **Tamanho:** Rust e Svelte novos ao mesmo tempo. Ordem: diff e lista; plano e mapa; marcas por ficheiro; aviso, teclado e pesquisa; marcas por bloco.
 3. **Depende do Agente:** se saltar a regra, não há Plano nem Mapa da diff; e quem escreveu o código escolhe por onde se revê.
 4. **Compilar no portátil de 8 GB:** só afeta o desenvolvimento, não quem usa o Crivo. É quase certo que não se desenvolve no portátil.
-5. **Sem exemplos reais:** nenhuma diff real foi analisada, por isso os limites de tamanho são estimativas.
+5. **Sem reviews reais analisadas:** o desempenho foi medido com diffs reais ([ADR 0005](adr/0005-vista-de-diffs-com-codemirror-merge.md)), mas nenhuma review minha foi analisada. O limite de 1000 linhas para um ficheiro começar fechado continua a ser uma estimativa.
 6. **Commits diretos na branch principal** podem não aparecer: sem `origin/HEAD`, só se vê o que está por commitar.
 
 ## Como sabemos que resultou
@@ -54,3 +66,5 @@ Usar o Crivo nas primeiras 5 reviews depois de pronto, e:
 - acabá-las sem precisar do `/diff` nem do VS Code para ver as alterações;
 - saber o que falta ver e porque cada ficheiro mudou;
 - a app não se arrastar no portátil.
+
+Não faço reviews só para dar feedback: vou-o dando com as reviews que forem surgindo, no Crivo, no `/diff` ou no VS Code.
