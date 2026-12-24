@@ -640,4 +640,24 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn the_list_is_compared_with_the_branch_origin_head_points_to() {
+        let dir = branched(&[]);
+        write(&dir.0, "pushed.txt", "pushed\n");
+        commit_all(&dir.0);
+        run(&dir.0, &["update-ref", "refs/remotes/origin/trunk", "HEAD"]);
+        run(
+            &dir.0,
+            &[
+                "symbolic-ref",
+                "refs/remotes/origin/HEAD",
+                "refs/remotes/origin/trunk",
+            ],
+        );
+        write(&dir.0, "later.txt", "later\n");
+        commit_all(&dir.0);
+
+        assert_eq!(listed(&dir.0), ["New later.txt"]);
+    }
 }
