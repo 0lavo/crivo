@@ -2,10 +2,14 @@
   import { invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-dialog";
   import { sortByPath, type ChangedFile } from "./files";
+  import FileView from "./FileView.svelte";
 
   type Repository = { root: string; branch: string; files: ChangedFile[] };
 
-  let repository = $state<Repository>();
+  // `raw`: file contents are only read, never changed.
+  let repository = $state.raw<Repository>();
+  let selected = $state.raw<ChangedFile>();
+  let view = $state<FileView>();
   let error = $state("");
   let busy = $state(false);
 
@@ -15,16 +19,28 @@
       const folder = await open({ directory: true });
       if (folder === null) return;
       repository = undefined;
+      selected = undefined;
       error = "";
       const opened = await invoke<Repository>("open_repository", { folder });
       repository = { ...opened, files: sortByPath(opened.files) };
+      selected = repository.files[0];
     } catch (reason) {
       error = String(reason);
     } finally {
       busy = false;
     }
   }
+
+  function keys(event: KeyboardEvent) {
+    if (event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "a") {
+      // Left alone, the page would select the whole app.
+      event.preventDefault();
+      view?.selectAll();
+    }
+  }
 </script>
+
+<svelte:window onkeydown={keys} />
 
 <main>
   <header>
@@ -44,13 +60,20 @@
           {#each repository.files as file (file.path)}
             {const name = $derived(file.path.lastIndexOf("/") + 1)}
             <li>
-              <span class="folder">{file.path.slice(0, name)}</span>{file.path.slice(name)}
-              {#if file.status !== "changed"}<span class="status">{file.status}</span>{/if}
+              <button aria-current={file === selected} onclick={() => (selected = file)}>
+                <span class="folder">{file.path.slice(0, name)}</span>{file.path.slice(name)}
+                {#if file.status !== "changed"}<span class="status">{file.status}</span>{/if}
+              </button>
             </li>
           {/each}
         </ul>
       {/if}
     </nav>
+    {#if selected}
+      {#key selected}
+        <FileView bind:this={view} file={selected} />
+      {/key}
+    {/if}
   {:else if error}
     <p role="alert">{error}</p>
   {/if}
@@ -82,7 +105,7 @@
 
   h1,
   .root,
-  li {
+  li button {
     font-family: "IBM Plex Mono", monospace;
     overflow-wrap: anywhere;
   }
@@ -100,8 +123,7 @@
   }
 
   h2,
-  nav p,
-  li {
+  nav p {
     padding: 0 12px;
   }
 
@@ -111,10 +133,20 @@
     list-style: none;
   }
 
-  li {
-    padding-block: 4px;
+  li button {
+    display: block;
+    width: 100%;
+    padding: 4px 12px;
+    border: none;
+    background: none;
+    color: inherit;
     font-size: 14.5px;
     line-height: 24px;
+    text-align: left;
+  }
+
+  li button[aria-current="true"] {
+    background: var(--open-file);
   }
 
   .status {

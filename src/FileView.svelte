@@ -1,0 +1,96 @@
+<script lang="ts">
+  import { readDiff } from "./diff";
+  import type { ChangedFile } from "./files";
+  import { showDiff } from "./view";
+
+  let { file }: { file: ChangedFile } = $props();
+
+  const diff = $derived(file.diff && readDiff(file.diff.old, file.diff.patch));
+  const added = $derived(diff?.changes.reduce((sum, c) => sum + c.toB - c.fromB, 0));
+  const removed = $derived(diff?.changes.reduce((sum, c) => sum + c.toA - c.fromA, 0));
+  let whole = $state(false);
+  let shown: ReturnType<typeof showDiff> | undefined;
+
+  export function selectAll() {
+    shown?.selectAll();
+  }
+</script>
+
+<section aria-label={file.path}>
+  <header>
+    <h2>{file.path}</h2>
+    <span class="status">{file.status}{file.old_path ? ` from ${file.old_path}` : ""}</span>
+    {#if diff}
+      <span class="added">+{added}</span>
+      <span class="removed">−{removed}</span>
+      <button
+        aria-pressed={whole}
+        onclick={() => {
+          whole = !whole;
+          shown?.setWhole(whole);
+        }}>Whole file</button
+      >
+    {/if}
+  </header>
+  {#if diff}
+    <div
+      class="editor"
+      {@attach (node) => {
+        shown = showDiff(node, file.path, diff);
+        return () => shown?.destroy();
+      }}
+    ></div>
+  {:else}
+    <p>binary</p>
+  {/if}
+</section>
+
+<style>
+  section {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--separator);
+  }
+
+  h2 {
+    margin: 0;
+    font: 14.5px/24px "IBM Plex Mono", monospace;
+    overflow-wrap: anywhere;
+  }
+
+  .status {
+    color: var(--secondary);
+  }
+
+  .added {
+    color: var(--added-sign);
+  }
+
+  .removed {
+    color: var(--removed-sign);
+  }
+
+  button {
+    margin-left: auto;
+  }
+
+  .editor {
+    flex: 1;
+    min-height: 0;
+  }
+
+  p {
+    padding: 0 12px;
+    color: var(--secondary);
+  }
+</style>

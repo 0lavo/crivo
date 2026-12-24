@@ -15,6 +15,19 @@
   --text: light-dark(#1b1d20, #dcdee1);
   --secondary: light-dark(#565b62, #a3a8af);
   --separator: light-dark(#d9dce0, #2b2e33);
+  --open-file: light-dark(#e9ebee, #22252a);
+  --dimmed: light-dark(#646971, #8b9098);
+  --added: light-dark(#e1f3e6, #13291d);
+  --added-bar: light-dark(#2a8f4c, #45b36b);
+  --added-sign: light-dark(#1c6b37, #7fd69b);
+  --removed: light-dark(#fbe5e4, #33181a);
+  --removed-bar: light-dark(#cf3f3c, #e0605f);
+  --removed-sign: light-dark(#a32623, #f49a98);
+  --keyword: light-dark(#1f5fa8, #8ab8ea);
+  --literal: light-dark(#855600, #dfc28a);
+  --comment: light-dark(#5d636b, #a9aeb5);
+  --type: light-dark(#2c4f78, #b5cde8);
+  --function: light-dark(#1b1d20, #ffffff);
 }
 
 body {

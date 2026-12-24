@@ -1,0 +1,208 @@
+// The diff view: @codemirror/merge showing Git's blocks (ADR 0005).
+// Ported from prototipo/medicao/cm.js, on the branch prototype/vista-de-diffs.
+import { selectAll } from "@codemirror/commands";
+import { HighlightStyle, LanguageDescription, syntaxHighlighting } from "@codemirror/language";
+import { languages } from "@codemirror/language-data";
+import { Change, Chunk, getChunks, unifiedMergeView } from "@codemirror/merge";
+import { Compartment, EditorState, Text, type Extension } from "@codemirror/state";
+import { Decoration, EditorView, gutter, GutterMarker, lineNumbers } from "@codemirror/view";
+import { tags } from "@lezer/highlight";
+import type { readDiff } from "./diff";
+
+type Diff = ReturnType<typeof readDiff>;
+
+const colours = HighlightStyle.define([
+  { tag: [tags.keyword, tags.tagName, tags.atom, tags.bool], color: "var(--keyword)" },
+  { tag: [tags.string, tags.number, tags.regexp], color: "var(--literal)" },
+  { tag: tags.comment, color: "var(--comment)" },
+  { tag: [tags.typeName, tags.className, tags.namespace, tags.attributeName], color: "var(--type)" },
+  { tag: [tags.function(tags.variableName), tags.function(tags.propertyName)], color: "var(--function)" },
+]);
+
+const look = EditorView.theme({
+  "&": { height: "100%" },
+  ".cm-scroller": { fontFamily: '"IBM Plex Mono", monospace', fontSize: "14.5px", lineHeight: "24px" },
+  ".cm-content": { caretColor: "var(--text)" },
+  ".cm-gutters": { backgroundColor: "var(--background)", color: "var(--dimmed)", border: "none" },
+  ".cm-gutterElement": { whiteSpace: "pre", textAlign: "right", paddingLeft: "8px" },
+  // The coloured background starts at the sign; the line numbers have none.
+  ".cm-signs .cm-gutterElement": { width: "2ch", paddingLeft: "4px", borderLeft: "3px solid transparent" },
+  ".cm-signs .cm-gutterElement.added": {
+    backgroundColor: "var(--added)",
+    borderLeftColor: "var(--added-bar)",
+    color: "var(--added-sign)",
+  },
+  ".cm-signs .cm-gutterElement.removed": {
+    backgroundColor: "var(--removed)",
+    borderLeftColor: "var(--removed-bar)",
+    color: "var(--removed-sign)",
+  },
+  "&.cm-merge-b .cm-changedLine": { backgroundColor: "var(--added)" },
+  "&.cm-merge-b .cm-deletedChunk": { backgroundColor: "var(--removed)" },
+  "&.cm-merge-b .cm-deletedChunk del": { textDecoration: "none" },
+  ".cm-collapsedLines": { background: "var(--open-file)", color: "var(--secondary)" },
+  ".cm-content > .cm-line.cm-phantom": { height: "0", lineHeight: "0", overflow: "hidden", padding: "0" },
+});
+
+class Mark extends GutterMarker {
+  constructor(
+    readonly text: string,
+    kind = "",
+  ) {
+    super();
+    this.elementClass = kind;
+  }
+  eq(other: Mark) {
+    return other.text === this.text && other.elementClass === this.elementClass;
+  }
+  toDOM() {
+    return document.createTextNode(this.text);
+  }
+}
+
+const linesBetween = (doc: Text, from: number, to: number) =>
+  from === to ? 0 : doc.lineAt(Math.min(to, doc.length + 1) - 1).number - doc.lineAt(from).number + 1;
+
+/** The removed lines that the widget at `position` shows. */
+const removedAt = (view: EditorView, position: number) =>
+  getChunks(view.state)?.chunks.find((c) => c.fromB === position && c.toA > c.fromA);
+
+/** The old line number of each line; next to removed lines, their numbers are stacked. */
+function oldNumbers(original: Text, phantom: boolean) {
+  return gutter({
+    class: "cm-old-numbers",
+    lineMarker(view, line) {
+      const info = getChunks(view.state);
+      if (!info || (phantom && line.from === view.state.doc.length)) return null;
+      let offset = 0;
+      for (const c of info.chunks) {
+        if (line.from < c.fromB) break;
+        if (line.from < c.toB) return null;
+        offset += linesBetween(original, c.fromA, c.toA) - linesBetween(view.state.doc, c.fromB, c.toB);
+      }
+      return new Mark(String(view.state.doc.lineAt(line.from).number + offset));
+    },
+    widgetMarker(view, _widget, block) {
+      const c = removedAt(view, block.from);
+      if (!c) return null;
+      const first = original.lineAt(c.fromA).number;
+      const count = linesBetween(original, c.fromA, c.toA);
+      return new Mark(Array.from({ length: count }, (_, i) => first + i).join("\n"));
+    },
+  });
+}
+
+/** `+` or `−`, with the bar: the difference does not rest on colour alone. */
+function signs(original: Text) {
+  return gutter({
+    class: "cm-signs",
+    lineMarker(view, line) {
+      const changed =
+        view.state.doc.length &&
+        getChunks(view.state)?.chunks.some((c) => line.from >= c.fromB && line.from < c.toB);
+      return changed ? new Mark("+", "added") : null;
+    },
+    widgetMarker(view, _widget, block) {
+      const c = removedAt(view, block.from);
+      if (!c) return null;
+      return new Mark(Array(linesBetween(original, c.fromA, c.toA)).fill("−").join("\n"), "removed");
+    },
+  });
+}
+
+/** Git's blocks, handed to the library ready-made: left to work them out, it gives another diff. */
+function chunks(diff: Diff, a: Text, b: Text) {
+  const start = (doc: Text, line: number) => doc.line(line + 1).from;
+  return diff.changes.map((c) => {
+    const fromA = start(a, c.fromA);
+    const toA = start(a, c.toA);
+    const fromB = start(b, c.fromB);
+    const toB = start(b, c.toB);
+    return new Chunk([new Change(0, toA - fromA, 0, toB - fromB)], fromA, toA, fromB, toB);
+  });
+}
+
+export function showDiff(parent: HTMLElement, path: string, diff: Diff) {
+  const original = Text.of(diff.oldDoc.split("\n"));
+  const current = Text.of(diff.newDoc.split("\n"));
+  // The last line is not one of the file's: hidden, and without a number.
+  const phantom = diff.tail || diff.newDoc === "";
+  const language = new Compartment();
+  const merged = new Compartment();
+  let whole = false;
+
+  const merge = () => {
+    const extensions = unifiedMergeView({
+      original,
+      mergeControls: false,
+      highlightChanges: false,
+      gutter: false,
+      ...(whole ? {} : { collapseUnchanged: { margin: 3, minSize: 4 } }),
+    }) as any;
+    // shortcut: above 2000 removed lines 6.13.0 shows wrong text and ignores the option that turns
+    // that off, so the value already built is changed. Remove when the library fixes it.
+    for (const e of extensions) if (e.value?.deletedChunkMaxLines) e.value.deletedChunkMaxLines = Infinity;
+    // The last extension is the field with the blocks (not exported): start it with Git's.
+    extensions.push(extensions.pop()[0].init(() => chunks(diff, original, current)));
+    return extensions as Extension;
+  };
+
+  const view = new EditorView({
+    parent,
+    doc: current,
+    extensions: [
+      // Git ends lines at "\n" only; a lone "\r" must not split one.
+      EditorState.lineSeparator.of("\n"),
+      EditorState.readOnly.of(true),
+      look,
+      oldNumbers(original, phantom),
+      lineNumbers({
+        formatNumber: (n, state) => (phantom && n === state.doc.lines ? "" : String(n)),
+      }),
+      signs(original),
+      syntaxHighlighting(colours),
+      language.of([]),
+      merged.of(merge()),
+      phantom
+        ? EditorView.decorations.of(
+            Decoration.set(Decoration.line({ class: "cm-phantom" }).range(current.line(current.lines).from)),
+          )
+        : [],
+      EditorView.domEventHandlers({ copy, cut: copy }),
+    ],
+  });
+
+  function copy(event: ClipboardEvent) {
+    const { from, to } = view.state.selection.main;
+    const all = from === 0 && to === view.state.doc.length;
+    // Part of a file: the editor's own copy.
+    if (!all && diff.newText !== "") return false;
+    event.preventDefault();
+    // The whole file as it is. A deleted one has nothing, and leaves the clipboard alone.
+    if (diff.newText !== "") event.clipboardData?.setData("text/plain", diff.newText);
+    return true;
+  }
+
+  // The language loads afterwards, so the text shows first.
+  const name = path.split("/").at(-1)!.replace(/\.lock$/, ".toml").replace(/\.svelte$/, ".html");
+  LanguageDescription.matchFilename(languages, name)
+    ?.load()
+    // Removed lines are an already drawn widget: they only get colours if the merge is redone.
+    .then((support) => {
+      if (view.dom.isConnected) {
+        view.dispatch({ effects: [language.reconfigure(support), merged.reconfigure(merge())] });
+      }
+    });
+
+  return {
+    setWhole(value: boolean) {
+      whole = value;
+      view.dispatch({ effects: merged.reconfigure(merge()) });
+    },
+    selectAll() {
+      view.focus();
+      selectAll(view);
+    },
+    destroy: () => view.destroy(),
+  };
+}
