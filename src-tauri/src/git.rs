@@ -505,9 +505,30 @@ fn piped(root: &Path, args: &[&str], input: String) -> Result<Vec<u8>, OpenError
 pub fn state(folder: &Path) -> Result<String, OpenError> {
     let repository = read_repository(folder)?;
     let root = &repository.root;
+    let main = main_branch(root)?;
     let head = read(root, &["rev-parse", "HEAD"])?;
+    let index = IndexCopy::new(root)?;
+    let mut diff = command(
+        root,
+        &["diff", "--raw", "-z", "--no-abbrev", "--find-renames"],
+    );
+    diff.args([&main, "--"]).env("GIT_INDEX_FILE", &index.0);
+    let changed = succeeded(diff)?;
     let untracked = read(root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
-    Ok(format!("{}\0{head}\0{untracked}", repository.branch))
+
+    // Size and date tell that a file already in the list was written again.
+    let mut state = format!(
+        "{}\0{main}\0{head}\0{changed}\0{untracked}",
+        repository.branch
+    );
+    let changed = records(&changed);
+    let paths = changed.iter().map(|record| record.path.as_str());
+    for path in paths.chain(untracked.split_terminator('\0')) {
+        if let Ok(metadata) = std::fs::metadata(root.join(path)) {
+            state += &format!("\0{}:{:?}", metadata.len(), metadata.modified().ok());
+        }
+    }
+    Ok(state)
 }
 
 /// The repository that contains `folder`: its root and current branch.
@@ -1430,5 +1451,21 @@ mod tests {
 
         write(&dir.0, "new.txt", "new\n");
         assert_ne!(state(&dir.0), opened);
+    }
+
+    #[test]
+    fn editing_a_file_that_was_already_changed_changes_the_state() {
+        let dir = branched(&["a.txt"]);
+        write(&dir.0, "a.txt", "one edit\n");
+        write(&dir.0, "new.txt", "new\n");
+        let opened = state_at_open(&dir.0);
+
+        // `git status` says the same before and after each of these.
+        write(&dir.0, "a.txt", "another edit\n");
+        let after_tracked = state(&dir.0);
+        assert_ne!(after_tracked, opened);
+
+        write(&dir.0, "new.txt", "new, then edited\n");
+        assert_ne!(state(&dir.0), after_tracked);
     }
 }
