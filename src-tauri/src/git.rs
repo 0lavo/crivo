@@ -879,4 +879,19 @@ mod tests {
             )
         );
     }
+
+    #[test]
+    fn a_renamed_file_carries_the_content_of_its_old_path() {
+        let dir = branched(&["old.txt"]);
+        run(&dir.0, &["mv", "old.txt", "new.txt"]);
+        write(&dir.0, "new.txt", "content of old.txt\nmore\n");
+
+        assert_eq!(
+            diff_of(&dir.0, "new.txt"),
+            text_diff(
+                "content of old.txt\n",
+                "@@ -1 +1,2 @@\n content of old.txt\n+more\n"
+            )
+        );
+    }
 }
