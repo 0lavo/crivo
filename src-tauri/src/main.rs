@@ -12,6 +12,10 @@ async fn open_repository(folder: String) -> Result<git::Repository, String> {
         let mut repository = git::read_repository(Path::new(&folder))?;
         let main = git::main_branch(&repository.root)?;
         repository.files = git::changed_files(&repository.root, &main)?;
+        repository.main = main
+            .trim_start_matches("refs/remotes/")
+            .trim_start_matches("refs/heads/")
+            .to_string();
         Ok(repository)
     })
     .await

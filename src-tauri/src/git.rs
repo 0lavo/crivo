@@ -16,6 +16,8 @@ pub struct Repository {
     pub root: PathBuf,
     /// Branch name, or "detached at <short hash>".
     pub branch: String,
+    /// The main branch the changes are measured from, such as "origin/main".
+    pub main: String,
     /// Everything that changed since the branch left the main branch.
     pub files: Vec<ChangedFile>,
 }
@@ -460,6 +462,7 @@ pub fn read_repository(folder: &Path) -> Result<Repository, OpenError> {
     Ok(Repository {
         root,
         branch,
+        main: String::new(),
         files: Vec::new(),
     })
 }
@@ -1135,5 +1138,22 @@ mod tests {
             .files;
         assert!(files[0].unreadable && files[0].diff.is_none());
         assert!(!files[1].unreadable && files[1].diff.is_some());
+    }
+
+    #[test]
+    fn the_repository_says_which_branch_it_is_compared_with() {
+        let compared = |folder: &Path| {
+            let folder = folder.to_str().unwrap().to_string();
+            tauri::async_runtime::block_on(crate::open_repository(folder))
+                .unwrap()
+                .main
+        };
+        let dir = branched(&[]);
+        assert_eq!(compared(&dir.0), "main");
+
+        run(&dir.0, &["update-ref", "refs/remotes/origin/trunk", "main"]);
+        let head = "refs/remotes/origin/HEAD";
+        run(&dir.0, &["symbolic-ref", head, "refs/remotes/origin/trunk"]);
+        assert_eq!(compared(&dir.0), "origin/trunk");
     }
 }
