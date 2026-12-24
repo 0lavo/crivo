@@ -185,13 +185,22 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
     let base = text(&found.stdout);
     // One command for the list and the patch, so that the two cannot disagree.
     let index = IndexCopy::new(root)?;
+    // The last flags keep Git's hunks the same whatever the user's settings say.
     let args = [
+        "-c",
+        "diff.suppressBlankEmpty=false",
         "diff",
         "--raw",
         "--patch",
         "-z",
         "--no-abbrev",
         "--find-renames",
+        "--unified=3",
+        "--inter-hunk-context=0",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--submodule=short",
         &base,
         "--",
     ];
@@ -1021,6 +1030,36 @@ mod tests {
                 "content of a.txt\n",
                 "@@ -1 +0,0 @@\n-content of a.txt\n@@ -0,0 +1 @@\n+target\n\\ No newline at end of file\n"
             )
+        );
+    }
+
+    #[test]
+    fn the_hunks_do_not_depend_on_the_settings_of_the_user() {
+        let dir = repository("main");
+        write(
+            &dir.0,
+            "a.txt",
+            "1\n2\n\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n",
+        );
+        commit_all(&dir.0);
+        run(&dir.0, &["checkout", "-q", "-b", "work"]);
+        write(
+            &dir.0,
+            "a.txt",
+            "1\ntwo\n\n4\n5\n6\n7\n8\n9\n10\n11\ntwelve\n13\n",
+        );
+        for setting in [
+            ["diff.context", "1"],
+            ["diff.interHunkContext", "20"],
+            ["diff.suppressBlankEmpty", "true"],
+            ["color.diff", "always"],
+        ] {
+            run(&dir.0, &["config", setting[0], setting[1]]);
+        }
+
+        assert_eq!(
+            diff_of(&dir.0, "a.txt").unwrap().patch,
+            "@@ -1,5 +1,5 @@\n 1\n-2\n+two\n \n 4\n 5\n@@ -9,5 +9,5 @@\n 9\n 10\n 11\n-12\n+twelve\n 13\n"
         );
     }
 }
