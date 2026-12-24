@@ -506,6 +506,8 @@ fn piped(root: &Path, args: &[&str], input: String) -> Result<Vec<u8>, OpenError
 
 /// Everything that a refresh could show differently, without reading what is in the files. Two
 /// states are only ever compared: equal means there is nothing new.
+// shortcut: nine Git processes, about 0.4 s on the PC, off the interface thread. Ask one
+// `git status` instead if the laptop feels it.
 pub fn state(folder: &Path) -> Result<String, OpenError> {
     let repository = read_repository(folder)?;
     let root = &repository.root;
