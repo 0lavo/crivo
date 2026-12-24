@@ -320,7 +320,7 @@ export function showDiff(
   /** Marks the block the keyboard is on and goes to the next. One off screen is first shown. */
   function markBlock() {
     if (!start.blocks || !starts.length) return;
-    if (!visible(block)) return goBlock(block);
+    if (!visible(block)) return step(1);
     start.blocks.onmark(block, true);
     goBlock(block + 1);
   }

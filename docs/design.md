@@ -22,7 +22,10 @@ O desenho dos ecrãs. O âmbito está no [mvp.md](mvp.md) e os termos no [gloss�
 - Ctrl+A seleciona só o ficheiro aberto e destaca só o que vai ser copiado: as linhas removidas não ficam destacadas. Ao copiar vem só o texto do ficheiro novo, sem linhas removidas, números nem sinais; num ficheiro apagado não há nada para copiar ([#6](https://github.com/0lavo/crivo/issues/6)).
 
 ### Marcas de revisto
-- Uma por ficheiro e, mais tarde no MVP, uma por bloco, para uma correção não obrigar a reler o ficheiro inteiro.
+- Uma por bloco, para uma correção não obrigar a reler o ficheiro inteiro ([#13](https://github.com/0lavo/crivo/issues/13)). Um ficheiro com blocos está revisto quando todos estão. Um sem blocos (binário, só mudança de nome) marca-se inteiro, pelo conteúdo.
+- A marca de um bloco guarda o seu conteúdo e, havendo blocos iguais, a ordem; não o número da linha. Só o bloco que mudou perde a marca, e o que vem da main fora dos blocos não a faz cair (substitui, para estes ficheiros, a regra da [#9](https://github.com/0lavo/crivo/issues/9)).
+- Blocos iguais: se passar a haver mais ou menos, a ordem deixa de dizer qual é qual, e só continuam marcados se todos tinham sido lidos. Um novo nunca herda a marca.
+- "Mark file reviewed" marca e desmarca todos os blocos. Uma marca por ficheiro já guardada, e ainda válida, passa a marcar todos.
 - Um contador mostra o que falta ("4 of 12").
 - Os revistos ficam esbatidos, na mesma posição, para não se perder o sítio.
 - Um ficheiro que mudou depois de marcado diz "changed since you reviewed it".
@@ -33,6 +36,7 @@ O desenho dos ecrãs. O âmbito está no [mvp.md](mvp.md) e os termos no [gloss�
 - Ao atualizar, mantêm-se o ficheiro aberto, a vista (inteiro ou dobrado) e a linha do ficheiro novo que estava no topo, mesmo que tenham entrado linhas acima; se foi apagada, a mais próxima. Se o ficheiro aberto deixou de ter alterações, a app diz. Se a atualização falhar, fica o ecrã anterior e o aviso mostra o erro.
 - A review faz-se toda pelo teclado. A lista de atalhos vê-se na app ("?" ou o botão "Shortcuts", no topo) e o foco é visível: o código em foco tem uma moldura.
 - J e K: ficheiro seguinte e anterior, pela ordem da lista, parando nas pontas. N: próximo por rever, dando a volta ao fim da lista; se não houver nenhum, fica onde está. R: marca como revisto e vai para o próximo por rever. P: Plan.
+- "." e ",": bloco seguinte e anterior, que fica assinalado e perto do topo. B: marca o bloco assinalado e avança. Se ele estiver fora do ecrã, o B só leva ao bloco que vem a seguir ao que está à vista, sem marcar nada.
 - Os atalhos funcionam com o foco no código, que é só de leitura, e não disparam numa caixa de texto nem com Ctrl ou Alt. Ao mudar de ficheiro pelo teclado, o foco vai para o código (ou para o "show" de um ficheiro fechado).
 - Ctrl+F procura no ficheiro e Ctrl+Shift+F no repositório. Nos dois o texto é literal e não distingue maiúsculas. Escape fecha.
 - No ficheiro, a barra fica por cima do código, sem o empurrar. Enter e Shift+Enter passam ao resultado seguinte e anterior. Conta também as linhas removidas e abre a barra que esconda um resultado. Num ficheiro fechado, só depois do "show".
@@ -62,7 +66,7 @@ Entra por partes: a lista na [#5](https://github.com/0lavo/crivo/issues/5) e o f
 #### Ficheiro aberto
 - Em cima: caminho, estado, `+` e `−`, "Whole file" e "Mark file reviewed"; por baixo, o motivo do mapa.
 - "Mark file reviewed" é uma caixa com texto no cabeçalho. É a caixa por ficheiro da [#9](https://github.com/0lavo/crivo/issues/9); o ponto na lista só mostra o estado.
-- Marca por bloco ([#13](https://github.com/0lavo/crivo/issues/13)): uma caixa na margem, na primeira linha do bloco. A confirmar no CodeMirror: o protótipo só provou um botão depois do bloco. Se a margem não der, usa-se esse botão.
+- Marca por bloco ([#13](https://github.com/0lavo/crivo/issues/13)): uma caixa na margem, na primeira linha do bloco (a das linhas removidas, se as houver). Não entra na ordem do Tab: pelo teclado há o B.
 - O fundo verde ou vermelho começa no sinal; os números de linha ficam sem fundo.
 
 #### Janela
