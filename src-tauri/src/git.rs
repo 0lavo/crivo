@@ -27,8 +27,10 @@ pub struct ChangedFile {
     pub status: Status,
     /// Where a renamed file was before.
     pub old_path: Option<String>,
-    /// `None` for a binary file: its content is never loaded.
+    /// `None` for a binary file, whose content is never loaded, and for an unreadable one.
     pub diff: Option<FileDiff>,
+    /// Another program holds the file, or there is no permission to read it.
+    pub unreadable: bool,
 }
 
 #[derive(Debug, PartialEq, serde::Serialize)]
@@ -243,6 +245,7 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
                 status: record.status,
                 old_path: record.old_path,
                 diff,
+                unreadable: false,
             },
         );
     }
@@ -251,10 +254,10 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
     let untracked = read(root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
     for path in untracked.split_terminator('\0') {
         let new = match read_new(&root.join(path)) {
-            Ok(new) => new,
             // Gone since Git listed it.
             Err(error) if error.kind() == ErrorKind::NotFound => continue,
-            Err(error) => return Err(OpenError::Git(format!("could not read {path}: {error}"))),
+            // One file that cannot be read must not hide the others.
+            new => new,
         };
         let file = files
             .entry(path.to_string())
@@ -263,13 +266,15 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
                 status: Status::New,
                 old_path: None,
                 diff: None,
+                unreadable: false,
             });
         // Also in the diff: taken out of the index but still on disk.
         if file.status == Status::Deleted {
             file.status = Status::Changed;
         }
         let old = file.diff.take().map(|diff| diff.old).unwrap_or_default();
-        file.diff = new.map(|new| FileDiff {
+        file.unreadable = new.is_err();
+        file.diff = new.ok().flatten().map(|new| FileDiff {
             patch: replacing(&old, &new),
             old,
         });
@@ -1108,5 +1113,27 @@ mod tests {
         let file = (&[0u8; 8000][..]).chain(Rest);
 
         assert_eq!(read_text(file).map_err(|e| e.to_string()), Ok(None));
+    }
+
+    #[test]
+    fn an_untracked_file_that_cannot_be_read_does_not_stop_the_others() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = branched(&[]);
+        write(&dir.0, "held.log", "x\n");
+        write(&dir.0, "other.txt", "y\n");
+        // As another program that shares it with no one would.
+        let _held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(dir.0.join("held.log"))
+            .unwrap();
+
+        assert_eq!(listed(&dir.0), ["New held.log", "New other.txt"]);
+        let opened = dir.0.to_str().unwrap().to_string();
+        let files = tauri::async_runtime::block_on(crate::open_repository(opened))
+            .unwrap()
+            .files;
+        assert!(files[0].unreadable && files[0].diff.is_none());
+        assert!(!files[1].unreadable && files[1].diff.is_some());
     }
 }
