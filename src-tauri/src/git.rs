@@ -21,6 +21,7 @@ pub enum OpenError {
     GitNotInstalled,
     NotARepository,
     NoMainBranch,
+    NoWorkTree,
     NoCommits,
     /// Any other failure, with Git's own message.
     Git(String),
@@ -35,6 +36,10 @@ impl fmt::Display for OpenError {
                 f.write_str("This repository has no main branch: no origin/HEAD, main or master.")
             }
             Self::NoCommits => f.write_str("This repository has no commits yet."),
+            Self::NoWorkTree => f.write_str(
+                "This folder has no working files: it is a .git folder or a bare repository. \
+                 Open the project folder instead.",
+            ),
             Self::Git(message) => write!(f, "Git failed: {message}"),
         }
     }
@@ -68,6 +73,8 @@ pub fn read_repository(folder: &Path) -> Result<Repository, OpenError> {
         let message = text(&top.stderr);
         return Err(if message.contains("not a git repository") {
             OpenError::NotARepository
+        } else if message.contains("must be run in a work tree") {
+            OpenError::NoWorkTree
         } else {
             OpenError::Git(message)
         });
@@ -291,6 +298,23 @@ mod tests {
         assert_eq!(
             open(&dir.0),
             Err("This repository has no commits yet.".to_string())
+        );
+    }
+
+    #[test]
+    fn a_folder_without_working_files_says_so() {
+        let dir = repository("main");
+        let bare = TempDir::new();
+        run(&bare.0, &["init", "-q", "--bare"]);
+        let message: Result<String, String> = Err(
+            "This folder has no working files: it is a .git folder or a bare repository. \
+             Open the project folder instead."
+                .to_string(),
+        );
+
+        assert_eq!(
+            [open(&dir.0.join(".git")), open(&bare.0)],
+            [message.clone(), message]
         );
     }
 }
