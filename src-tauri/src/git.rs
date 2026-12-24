@@ -332,6 +332,11 @@ fn set_versions(root: &Path, files: &mut [ChangedFile]) -> Result<(), OpenError>
     Ok(())
 }
 
+/// The text of one file of `root`, as it is on disk. `None` when it is binary.
+pub fn read_file(root: &Path, path: &str) -> Result<Option<String>, String> {
+    read_new(&root.join(path)).map_err(|error| error.to_string())
+}
+
 /// What a file Git does not track has on disk. `None` when it is binary.
 fn read_new(path: &Path) -> std::io::Result<Option<String>> {
     // A repository inside this one is listed as a folder.
@@ -1746,5 +1751,23 @@ mod tests {
         assert_eq!(hits.len(), 1, "the binary file is left out");
         assert!(hits[0].text.contains("needle"));
         assert!(hits[0].text.len() <= 240, "{}", hits[0].text.len());
+    }
+
+    fn read_in(folder: &Path, path: &str) -> Result<Option<String>, String> {
+        let folder = folder.to_str().unwrap().to_string();
+        tauri::async_runtime::block_on(crate::read_file(folder, path.into()))
+    }
+
+    #[test]
+    fn a_file_of_the_repository_is_read_and_a_binary_one_has_no_text() {
+        let dir = branched(&[]);
+        write(&dir.0, "uma pasta/são três.txt", "one\r\ntwo\n");
+        write(&dir.0, "a.bin", "a\0b");
+
+        assert_eq!(
+            read_in(&dir.0, "uma pasta/são três.txt"),
+            Ok(Some("one\r\ntwo\n".into()))
+        );
+        assert_eq!(read_in(&dir.0, "a.bin"), Ok(None));
     }
 }
