@@ -51,8 +51,9 @@ fn git(folder: &Path, args: &[&str]) -> Result<Output, OpenError> {
         .arg("-C")
         .arg(folder)
         .args(args)
-        // GIT_DIR would replace the chosen folder with another repository.
+        // These two would replace the chosen folder with another repository.
         .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
         // Error messages in English, so they can be recognised.
         .env("LC_ALL", "C")
         .creation_flags(CREATE_NO_WINDOW)
@@ -368,5 +369,33 @@ mod tests {
         commit(&folder);
 
         assert_eq!(open(&folder), Ok("main".to_string()));
+    }
+
+    #[test]
+    fn git_work_tree_in_the_environment_is_ignored() {
+        // GIT_WORK_TREE counts for a whole process, so the test runs itself again in a child.
+        if let Ok(chosen) = std::env::var("CHOSEN") {
+            assert_eq!(open(Path::new(&chosen)), Ok("main".to_string()));
+            return;
+        }
+        let other = repository("main");
+        run(&other.0, &["checkout", "-q", "-b", "other"]);
+        let chosen = repository("main");
+
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "git::tests::git_work_tree_in_the_environment_is_ignored",
+            ])
+            .env("GIT_WORK_TREE", &other.0)
+            .env("CHOSEN", &chosen.0)
+            .output()
+            .unwrap();
+
+        let output = String::from_utf8_lossy(&child.stdout);
+        assert!(
+            child.status.success() && output.contains("1 passed"),
+            "{output}"
+        );
     }
 }
