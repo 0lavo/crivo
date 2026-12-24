@@ -7,6 +7,8 @@ export type ChangedFile = {
   unreadable: boolean;
   /** Changes whenever the content does. */
   version: string;
+  /** What tells its blocks apart; none for a file that is not in the diff. */
+  blocks?: string[];
 };
 
 /** Alphabetical, the way people read it: case and accents do not push a name to the end. */

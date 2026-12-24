@@ -20,8 +20,11 @@
     onmark: (reviewed: boolean) => void;
     /** Read once, when the file is drawn after a refresh. */
     kept?: Kept;
+    /** Which of the file's blocks are reviewed. */
+    blocks?: boolean[];
+    onblock?: (index: number, reviewed: boolean) => void;
   };
-  let { file, reason, reviewed, onmark, kept }: Props = $props();
+  let { file, reason, reviewed, onmark, kept, blocks, onblock }: Props = $props();
 
   const diff = $derived(file.diff && readDiff(file.diff.old, file.diff.patch));
   const added = $derived(diff?.changes.reduce((sum, c) => sum + c.toB - c.fromB, 0));
@@ -44,6 +47,19 @@
   export function selectAll() {
     shown?.selectAll();
   }
+
+  export function stepBlock(by: 1 | -1) {
+    shown?.step(by);
+  }
+
+  export function markBlock() {
+    shown?.markBlock();
+  }
+
+  // The marks also change from outside the editor: the file's own box, or R.
+  $effect(() => {
+    if (blocks) shown?.setReviewed(blocks);
+  });
 
   export async function find() {
     if (!diff) return;
@@ -97,6 +113,7 @@
   function start(text: string) {
     const at = kept?.at;
     return {
+      blocks: blocks?.length ? { reviewed: blocks, onmark: onblock! } : undefined,
       whole: unchanged || whole,
       at: at && "line" in at ? { line: sameLine(kept!.text, text, at.line), offset: at.offset } : at,
     };
