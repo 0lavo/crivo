@@ -133,3 +133,10 @@ test("when a block changes, its mark does not pass to an identical one never rea
 
   assert.deepEqual(reviewedBlocks(marks, twins("v2", "z")), [false, false]);
 });
+
+test("with both identical blocks read, the one that did not change stays reviewed", () => {
+  const store = storage();
+  const marks = saveMark(store, "C:/repo", "work", twins("v1", "y"), true);
+
+  assert.deepEqual(reviewedBlocks(marks, twins("v2", "z")), [false, true]);
+});

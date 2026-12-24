@@ -28,7 +28,16 @@ export function saveMark(store: Store, root: string, branch: string, file: File,
 /** Which of the file's blocks are reviewed, in their order. */
 export function reviewedBlocks(marks: Marks, file: File): boolean[] {
   const mark = Object.hasOwn(marks, file.path) ? marks[file.path] : undefined;
-  return (file.blocks ?? []).map((block) => typeof mark === "object" && mark.blocks.includes(block));
+  const held = typeof mark === "object" ? mark.blocks : [];
+  return (file.blocks ?? []).map((block) => held.includes(block) || allTwinsWere(held, block));
+}
+
+/** There were more blocks like this one and all were read: whichever are left, they were. */
+function allTwinsWere(held: string[], block: string) {
+  const [content, place] = block.split(":");
+  const then = held.filter((other) => other.startsWith(`${content}:`));
+  const count = Number(then[0]?.split("/")[1]);
+  return count === then.length && count > Number(place.split("/")[1]);
 }
 
 export function saveBlockMark(
