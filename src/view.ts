@@ -25,6 +25,9 @@ const look = EditorView.theme({
   ".cm-content": { caretColor: "var(--text)" },
   ".cm-gutters": { backgroundColor: "var(--background)", color: "var(--dimmed)", border: "none" },
   ".cm-gutterElement": { whiteSpace: "pre", textAlign: "right", paddingLeft: "8px" },
+  // Fixed widths, so that the code always starts at the same place, whatever a column holds.
+  ".cm-old-numbers, .cm-lineNumbers": { width: "calc(var(--digits) * 1ch + 8px)" },
+  ".cm-signs": { width: "2ch" },
   // The coloured background starts at the sign; the line numbers have none.
   ".cm-signs .cm-gutterElement": { width: "2ch", paddingLeft: "4px", borderLeft: "3px solid transparent" },
   ".cm-signs .cm-gutterElement.added": {
@@ -42,7 +45,33 @@ const look = EditorView.theme({
   "&.cm-merge-b .cm-deletedChunk del": { textDecoration: "none" },
   ".cm-collapsedLines": { background: "var(--open-file)", color: "var(--secondary)" },
   ".cm-content > .cm-line.cm-phantom": { height: "0", lineHeight: "0", overflow: "hidden", padding: "0" },
+  // With everything selected, we light the file's lines. The browser would also light the removed
+  // ones, which are not copied, and stops short of the last line before a folded bar.
+  "&.cm-all ::selection": { backgroundColor: "transparent" },
+  "&.cm-all .cm-content > .cm-line:not(.cm-phantom)": { backgroundColor: "var(--selected)" },
 });
+
+/** Ctrl+A, or a "Select all": the whole of the file's text. */
+const wholeFile = (state: EditorState) => {
+  const { from, to } = state.selection.main;
+  return from === 0 && to === state.doc.length;
+};
+
+const selecting = [
+  EditorView.editorAttributes.compute(["selection", "doc"], (state) => ({
+    class: state.doc.length && wholeFile(state) ? "cm-all" : "",
+  })),
+  // The browser's own "Select all", from the right-click menu, selects nothing next to a folded
+  // bar. It alone announces itself on the content itself: the mouse is handled by CodeMirror.
+  EditorView.domEventHandlers({
+    selectstart(event, view) {
+      if (event.target !== view.contentDOM) return false;
+      event.preventDefault();
+      selectAll(view);
+      return true;
+    },
+  }),
+];
 
 class Mark extends GutterMarker {
   constructor(
@@ -130,6 +159,9 @@ export function showDiff(parent: HTMLElement, path: string, diff: Diff) {
   const language = new Compartment();
   const merged = new Compartment();
   let whole = false;
+  // Both number columns have room for the longest number of either version, four digits at least.
+  const longest = Math.max(original.lines, current.lines) - (diff.tail ? 1 : 0);
+  parent.style.setProperty("--digits", String(Math.max(4, String(longest).length)));
 
   const merge = () => {
     const extensions = unifiedMergeView({
@@ -155,6 +187,7 @@ export function showDiff(parent: HTMLElement, path: string, diff: Diff) {
       EditorState.lineSeparator.of("\n"),
       EditorState.readOnly.of(true),
       look,
+      selecting,
       oldNumbers(original, phantom),
       lineNumbers({
         formatNumber: (n, state) => (phantom && n === state.doc.lines ? "" : String(n)),
@@ -177,10 +210,8 @@ export function showDiff(parent: HTMLElement, path: string, diff: Diff) {
     const selection = getSelection()!;
     // Something selected elsewhere in the app is not the file's.
     if (!selection.isCollapsed && !view.dom.contains(selection.anchorNode)) return;
-    const { from, to } = view.state.selection.main;
-    const all = from === 0 && to === view.state.doc.length;
     // Part of a file: the editor's own copy.
-    if (!all && diff.newText !== "") return;
+    if (!wholeFile(view.state) && diff.newText !== "") return;
     event.preventDefault();
     event.stopPropagation();
     // The whole file as it is. A deleted one has nothing, and leaves the clipboard alone.
@@ -188,6 +219,17 @@ export function showDiff(parent: HTMLElement, path: string, diff: Diff) {
   }
   document.addEventListener("copy", copy, true);
   document.addEventListener("cut", copy, true);
+
+  // Something else is selected: the file stops being lit, so that only what gets copied is.
+  function elsewhere() {
+    const selection = getSelection()!;
+    if (selection.isCollapsed || view.dom.contains(selection.anchorNode)) return;
+    if (!wholeFile(view.state)) return;
+    // Left focused, the editor would take the selection back.
+    view.contentDOM.blur();
+    view.dispatch({ selection: { anchor: 0 } });
+  }
+  document.addEventListener("selectionchange", elsewhere);
 
   // The language loads afterwards, so the text shows first.
   const name = path.split("/").at(-1)!.replace(/\.lock$/, ".toml").replace(/\.svelte$/, ".html");
@@ -212,6 +254,7 @@ export function showDiff(parent: HTMLElement, path: string, diff: Diff) {
     destroy() {
       document.removeEventListener("copy", copy, true);
       document.removeEventListener("cut", copy, true);
+      document.removeEventListener("selectionchange", elsewhere);
       view.destroy();
     },
   };
