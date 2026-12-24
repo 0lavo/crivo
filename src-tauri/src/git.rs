@@ -14,6 +14,24 @@ pub struct Repository {
     pub root: PathBuf,
     /// Branch name, or "detached at <short hash>".
     pub branch: String,
+    /// Everything that changed since the branch left the main branch.
+    pub files: Vec<ChangedFile>,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct ChangedFile {
+    /// Relative to the root, with `/`.
+    pub path: String,
+    pub status: Status,
+}
+
+#[derive(Debug, Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    New,
+    Changed,
+    Deleted,
+    Renamed,
 }
 
 #[derive(Debug)]
@@ -48,6 +66,8 @@ impl fmt::Display for OpenError {
 /// Runs `git -C folder args`. A command that fails is still `Ok`: check `output.status`.
 fn git(folder: &Path, args: &[&str]) -> Result<Output, OpenError> {
     Command::new("git")
+        // Reading must never lock the index the agent is writing to.
+        .arg("--no-optional-locks")
         .arg("-C")
         .arg(folder)
         .args(args)
@@ -70,6 +90,32 @@ fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes)
         .trim_end_matches(['\r', '\n'])
         .to_string()
+}
+
+/// What a command that must succeed printed.
+fn read(folder: &Path, args: &[&str]) -> Result<String, OpenError> {
+    let output = git(folder, args)?;
+    if !output.status.success() {
+        return Err(OpenError::Git(text(&output.stderr)));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// Everything that differs between the main branch and the working files.
+pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenError> {
+    // `-z`: paths come whole, separated by NUL, with no quoting.
+    let diff = read(root, &["diff", "--name-status", "-z", main, "--"])?;
+    let mut files = Vec::new();
+    let mut fields = diff.split_terminator('\0');
+    while let Some(code) = fields.next() {
+        let status = match code {
+            "A" => Status::New,
+            _ => Status::Changed,
+        };
+        let path = fields.next().unwrap_or_default().to_string();
+        files.push(ChangedFile { path, status });
+    }
+    Ok(files)
 }
 
 /// The repository that contains `folder`: its root and current branch.
@@ -102,7 +148,11 @@ pub fn read_repository(folder: &Path) -> Result<Repository, OpenError> {
         }
         format!("detached at {}", text(&hash.stdout))
     };
-    Ok(Repository { root, branch })
+    Ok(Repository {
+        root,
+        branch,
+        files: Vec::new(),
+    })
 }
 
 /// Full name of the main branch: where `origin/HEAD` points, else `main`, else `master`.
@@ -194,6 +244,39 @@ mod tests {
         run(&dir.0, &["init", "-q", "-b", branch]);
         commit(&dir.0);
         dir
+    }
+
+    fn write(folder: &Path, name: &str, content: &str) {
+        let path = folder.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+
+    fn commit_all(folder: &Path) {
+        run(folder, &["add", "-A"]);
+        commit(folder);
+    }
+
+    /// A repository on a branch "work" that left "main" with `files` in it.
+    fn branched(files: &[&str]) -> TempDir {
+        let dir = repository("main");
+        for name in files {
+            write(&dir.0, name, &format!("content of {name}\n"));
+        }
+        commit_all(&dir.0);
+        run(&dir.0, &["checkout", "-q", "-b", "work"]);
+        dir
+    }
+
+    /// The list the app shows when it opens `folder`, one "status path" per file.
+    fn listed(folder: &Path) -> Vec<String> {
+        let folder = folder.to_str().unwrap().to_string();
+        tauri::async_runtime::block_on(crate::open_repository(folder))
+            .unwrap()
+            .files
+            .iter()
+            .map(|file| format!("{:?} {}", file.status, file.path))
+            .collect()
     }
 
     #[test]
@@ -397,5 +480,14 @@ mod tests {
             child.status.success() && output.contains("1 passed"),
             "{output}"
         );
+    }
+
+    #[test]
+    fn a_file_committed_on_the_branch_is_listed_as_new() {
+        let dir = branched(&[]);
+        write(&dir.0, "added.txt", "one\n");
+        commit_all(&dir.0);
+
+        assert_eq!(listed(&dir.0), ["New added.txt"]);
     }
 }
