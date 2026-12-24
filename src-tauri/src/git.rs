@@ -1,0 +1,259 @@
+//! Everything Crivo asks Git.
+
+use std::fmt;
+use std::io::ErrorKind;
+use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+/// Windows flag: do not flash a console window for each `git` call.
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+#[derive(Debug, serde::Serialize)]
+pub struct Repository {
+    pub root: PathBuf,
+    /// Branch name, or "detached at <short hash>".
+    pub branch: String,
+}
+
+#[derive(Debug)]
+pub enum OpenError {
+    GitNotInstalled,
+    NotARepository,
+    NoMainBranch,
+    /// Any other failure, with Git's own message.
+    Git(String),
+}
+
+impl fmt::Display for OpenError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Self::GitNotInstalled => f.write_str("Git is not installed or is not in the PATH."),
+            Self::NotARepository => f.write_str("This folder is not a Git repository."),
+            Self::NoMainBranch => {
+                f.write_str("This repository has no main branch: no origin/HEAD, main or master.")
+            }
+            Self::Git(message) => write!(f, "Git failed: {message}"),
+        }
+    }
+}
+
+/// Runs `git -C folder args`. A command that fails is still `Ok`: check `output.status`.
+fn git(folder: &Path, args: &[&str]) -> Result<Output, OpenError> {
+    Command::new("git")
+        .arg("-C")
+        .arg(folder)
+        .args(args)
+        // Error messages in English, so they can be recognised.
+        .env("LC_ALL", "C")
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|error| match error.kind() {
+            ErrorKind::NotFound => OpenError::GitNotInstalled,
+            _ => OpenError::Git(error.to_string()),
+        })
+}
+
+/// What Git printed, without the final line break.
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).trim_end().to_string()
+}
+
+/// The repository that contains `folder`: its root and current branch.
+pub fn read_repository(folder: &Path) -> Result<Repository, OpenError> {
+    let top = git(folder, &["rev-parse", "--show-toplevel"])?;
+    if !top.status.success() {
+        let message = text(&top.stderr);
+        return Err(if message.contains("not a git repository") {
+            OpenError::NotARepository
+        } else {
+            OpenError::Git(message)
+        });
+    }
+    let root = PathBuf::from(text(&top.stdout));
+
+    let symbolic = git(&root, &["symbolic-ref", "--short", "-q", "HEAD"])?;
+    let branch = if symbolic.status.success() {
+        text(&symbolic.stdout)
+    } else {
+        // No branch: HEAD points straight at a commit.
+        let hash = git(&root, &["rev-parse", "--short", "HEAD"])?;
+        if !hash.status.success() {
+            return Err(OpenError::Git(text(&hash.stderr)));
+        }
+        format!("detached at {}", text(&hash.stdout))
+    };
+    Ok(Repository { root, branch })
+}
+
+/// Full name of the main branch: where `origin/HEAD` points, else `main`, else `master`.
+pub fn main_branch(root: &Path) -> Result<String, OpenError> {
+    let origin = git(root, &["symbolic-ref", "-q", "refs/remotes/origin/HEAD"])?;
+    let origin = origin.status.success().then(|| text(&origin.stdout));
+
+    let candidates = origin
+        .into_iter()
+        .chain(["refs/heads/main".into(), "refs/heads/master".into()]);
+    for name in candidates {
+        // The branch `origin/HEAD` points to may no longer exist.
+        if git(root, &["rev-parse", "--verify", "-q", &name])?
+            .status
+            .success()
+        {
+            return Ok(name);
+        }
+    }
+    Err(OpenError::NoMainBranch)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// A folder in %TEMP%, removed when the test ends.
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new() -> Self {
+            static NEXT: AtomicUsize = AtomicUsize::new(0);
+            let name = format!(
+                "crivo test ção {} {}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            );
+            let path = std::env::temp_dir().join(name);
+            fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            // Git objects are read-only, which can leave files behind; not worth failing a test.
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn run(folder: &Path, args: &[&str]) {
+        let output = git(folder, args).unwrap();
+        assert!(
+            output.status.success(),
+            "{args:?}: {}",
+            text(&output.stderr)
+        );
+    }
+
+    fn commit(folder: &Path) {
+        run(
+            folder,
+            &[
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.com",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "--allow-empty",
+                "--no-verify",
+                "-m",
+                "test",
+            ],
+        );
+    }
+
+    /// A repository with one commit on `branch`.
+    fn repository(branch: &str) -> TempDir {
+        let dir = TempDir::new();
+        run(&dir.0, &["init", "-q", "-b", branch]);
+        commit(&dir.0);
+        dir
+    }
+
+    #[test]
+    fn main_branch_follows_origin_head() {
+        let dir = repository("main");
+        run(&dir.0, &["update-ref", "refs/remotes/origin/trunk", "HEAD"]);
+        run(
+            &dir.0,
+            &[
+                "symbolic-ref",
+                "refs/remotes/origin/HEAD",
+                "refs/remotes/origin/trunk",
+            ],
+        );
+        assert_eq!(main_branch(&dir.0).unwrap(), "refs/remotes/origin/trunk");
+
+        run(&dir.0, &["update-ref", "-d", "refs/remotes/origin/trunk"]);
+        assert_eq!(main_branch(&dir.0).unwrap(), "refs/heads/main");
+    }
+
+    #[test]
+    fn main_branch_falls_back_to_main() {
+        let dir = repository("main");
+        assert_eq!(main_branch(&dir.0).unwrap(), "refs/heads/main");
+    }
+
+    #[test]
+    fn main_branch_falls_back_to_master() {
+        let dir = repository("master");
+        assert_eq!(main_branch(&dir.0).unwrap(), "refs/heads/master");
+    }
+
+    #[test]
+    fn main_branch_missing() {
+        let dir = repository("work");
+        assert!(matches!(main_branch(&dir.0), Err(OpenError::NoMainBranch)));
+    }
+
+    fn assert_same_folder(a: &Path, b: &Path) {
+        assert_eq!(fs::canonicalize(a).unwrap(), fs::canonicalize(b).unwrap());
+    }
+
+    #[test]
+    fn read_repository_resolves_a_subfolder_to_the_root() {
+        let dir = repository("feat/name");
+        let sub = dir.0.join("sub folder");
+        fs::create_dir(&sub).unwrap();
+
+        let found = read_repository(&sub).unwrap();
+
+        assert_eq!(found.branch, "feat/name");
+        assert_same_folder(&found.root, &dir.0);
+    }
+
+    #[test]
+    fn read_repository_with_a_detached_head() {
+        let dir = repository("main");
+        run(&dir.0, &["checkout", "-q", "--detach"]);
+        let hash = text(
+            &git(&dir.0, &["rev-parse", "--short", "HEAD"])
+                .unwrap()
+                .stdout,
+        );
+
+        let found = read_repository(&dir.0).unwrap();
+
+        assert_eq!(found.branch, format!("detached at {hash}"));
+    }
+
+    #[test]
+    fn read_repository_without_commits() {
+        let dir = TempDir::new();
+        run(&dir.0, &["init", "-q", "-b", "main"]);
+
+        assert_eq!(read_repository(&dir.0).unwrap().branch, "main");
+    }
+
+    #[test]
+    fn read_repository_outside_a_repository() {
+        let dir = TempDir::new();
+
+        assert!(matches!(
+            read_repository(&dir.0),
+            Err(OpenError::NotARepository)
+        ));
+    }
+}
