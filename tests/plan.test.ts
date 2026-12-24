@@ -72,3 +72,9 @@ test("gives the reason of an entry that names several files to each of them", ()
     { path: "d.ts", reason: "the pair" },
   ]);
 });
+
+test("shows a plan whose diff map is not written yet", () => {
+  const plan = readPlan("---\nbranch: feat/x\n---\n## Request\nIt.\n\n## Diff map\n", "feat/x");
+
+  assert.deepEqual(plan, { sections: [{ title: "Request", body: "It." }], entries: [] });
+});
