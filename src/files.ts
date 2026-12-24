@@ -5,6 +5,8 @@ export type ChangedFile = {
   /** `null` for a binary file. */
   diff: { old: string; patch: string } | null;
   unreadable: boolean;
+  /** Changes whenever the content does. */
+  version: string;
 };
 
 /** Alphabetical, the way people read it: case and accents do not push a name to the end. */

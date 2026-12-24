@@ -36,6 +36,8 @@ pub struct ChangedFile {
     pub diff: Option<FileDiff>,
     /// Another program holds the file, or there is no permission to read it.
     pub unreadable: bool,
+    /// Changes whenever the content does: what a "reviewed" mark is kept against.
+    pub version: String,
 }
 
 #[derive(Debug, PartialEq, serde::Serialize)]
@@ -251,6 +253,7 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
                 old_path: record.old_path,
                 diff,
                 unreadable: false,
+                version: record.new_blob.unwrap_or_default(),
             },
         );
     }
@@ -272,6 +275,7 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
                 old_path: None,
                 diff: None,
                 unreadable: false,
+                version: String::new(),
             });
         // Also in the diff: taken out of the index but still on disk.
         if file.status == Status::Deleted {
@@ -284,7 +288,42 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
             old,
         });
     }
-    Ok(files.into_values().collect())
+    let mut files: Vec<ChangedFile> = files.into_values().collect();
+    set_versions(root, &mut files)?;
+    Ok(files)
+}
+
+/// Git's id of each file as it is now. It only computes them: nothing is stored.
+fn set_versions(root: &Path, files: &mut [ChangedFile]) -> Result<(), OpenError> {
+    let mut to_hash = Vec::new();
+    for file in files {
+        if file.status == Status::Deleted {
+            file.version = "deleted".into();
+        } else if !file.unreadable && root.join(&file.path).is_file() {
+            to_hash.push(file);
+        } else if let Some(diff) = &file.diff {
+            // A submodule or a repository inside this one: its patch says where it points.
+            file.version = diff.patch.clone();
+        }
+    }
+    let mut next = 0;
+    while next < to_hash.len() {
+        let rest = &mut to_hash[next..];
+        let paths = rest.iter().map(|file| format!("{}\n", file.path)).collect();
+        let ids = piped(root, &["hash-object", "--stdin-paths"], paths)?;
+        let mut hashed = 0;
+        for (file, id) in rest
+            .iter_mut()
+            .zip(str::from_utf8(&ids).unwrap_or_default().lines())
+        {
+            file.version = id.to_string();
+            hashed += 1;
+        }
+        // Git stops at the first file it cannot read, such as one another program holds: that one
+        // keeps the id the diff gave it, and the others are asked for again.
+        next += hashed + 1;
+    }
+    Ok(())
 }
 
 /// What a file Git does not track has on disk. `None` when it is binary.
@@ -342,6 +381,8 @@ struct Record {
     old_blob: Option<String>,
     /// What a submodule pointed to at the merge-base: it has no file to read.
     old_commit: Option<String>,
+    /// The id of the file as it is now, which Git only knows when it is the one in the index.
+    new_blob: Option<String>,
     binary: bool,
 }
 
@@ -367,6 +408,9 @@ fn records(raw: &str) -> Vec<Record> {
         }
         let parts: Vec<&str> = record.split(' ').collect();
         let (old_mode, old_id, code) = (parts[0], parts[2], parts[4]);
+        let (new_mode, new_id) = (parts[1], parts[3]);
+        // All zeros stands for "not known": the file on disk differs from the index, or is gone.
+        let known = new_mode != "160000" && new_id.bytes().any(|digit| digit != b'0');
         let submodule = old_mode == ":160000";
         let status = match code {
             "A" => Status::New,
@@ -387,6 +431,7 @@ fn records(raw: &str) -> Vec<Record> {
             old_path,
             old_blob: (status != Status::New && !submodule).then(|| old_id.to_string()),
             old_commit: submodule.then(|| format!("Subproject commit {old_id}\n")),
+            new_blob: known.then(|| new_id.to_string()),
             binary: false,
         });
     }
@@ -421,18 +466,11 @@ fn chunks(patch: &str) -> Vec<String> {
 
 /// The content of each blob, all from one `git cat-file`.
 fn blobs(root: &Path, ids: &[&str]) -> Result<Vec<String>, OpenError> {
-    let mut command = command(root, &["cat-file", "--batch"]);
-    command.stdin(Stdio::piped()).stdout(Stdio::piped());
-    let mut child = command.spawn().map_err(cannot_run)?;
-    let mut stdin = child.stdin.take().expect("stdin is piped");
     let input: String = ids.iter().map(|id| format!("{id}\n")).collect();
-    // From another thread: Git answers while it reads, and a full pipe would stall both sides.
-    let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
-    let output = child.wait_with_output().map_err(cannot_run)?;
-    let _ = writer.join();
+    let output = piped(root, &["cat-file", "--batch"], input)?;
 
     // Each answer is `id blob size`, a line break, the content and another line break.
-    let mut rest = output.stdout.as_slice();
+    let mut rest = output.as_slice();
     let mut next = || {
         let end = rest.iter().position(|&byte| byte == b'\n')?;
         let header = std::str::from_utf8(&rest[..end]).ok()?;
@@ -445,6 +483,19 @@ fn blobs(root: &Path, ids: &[&str]) -> Result<Vec<String>, OpenError> {
     ids.iter()
         .map(|_| next().ok_or_else(|| OpenError::Git("could not read the old files".into())))
         .collect()
+}
+
+/// What Git answers to `input`, given on its standard input.
+fn piped(root: &Path, args: &[&str], input: String) -> Result<Vec<u8>, OpenError> {
+    let mut command = command(root, args);
+    command.stdin(Stdio::piped()).stdout(Stdio::piped());
+    let mut child = command.spawn().map_err(cannot_run)?;
+    let mut stdin = child.stdin.take().expect("stdin is piped");
+    // From another thread: Git answers while it reads, and a full pipe would stall both sides.
+    let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
+    let output = child.wait_with_output().map_err(cannot_run)?;
+    let _ = writer.join();
+    Ok(output.stdout)
 }
 
 /// The repository that contains `folder`: its root and current branch.
@@ -1242,5 +1293,97 @@ mod tests {
         // The repository still opens.
         write(&dir.0, ".crivo/.gitignore", "*\n");
         assert_eq!(plan(&dir.0), (None, true));
+    }
+
+    #[test]
+    fn each_file_carries_the_version_of_its_content() {
+        // The ids Git gives to "one\n" and "two\n".
+        const ONE: &str = "5626abf0f72e58d7a153368ba57db4c673c0e171";
+        const TWO: &str = "f719efd430d52bcfc8566a43b2eb655688d38871";
+        let dir = branched(&["changed.txt", "gone.txt"]);
+        let versions = || {
+            let folder = dir.0.to_str().unwrap().to_string();
+            tauri::async_runtime::block_on(crate::open_repository(folder))
+                .unwrap()
+                .files
+                .into_iter()
+                .map(|file| (file.path, file.version))
+                .collect::<BTreeMap<_, _>>()
+        };
+        write(&dir.0, "changed.txt", "one\n");
+        fs::remove_file(dir.0.join("gone.txt")).unwrap();
+        write(&dir.0, "new dir/é.txt", "two\n");
+        write(&dir.0, "image.bin", "a\0b");
+
+        let before = versions();
+        assert_eq!(before["changed.txt"], ONE);
+        assert_eq!(before["new dir/é.txt"], TWO);
+        assert_eq!(before["gone.txt"], "deleted");
+
+        // A binary file is told apart too, though its content is never loaded.
+        write(&dir.0, "image.bin", "a\0c");
+        assert_ne!(versions()["image.bin"], before["image.bin"]);
+
+        // Committing changes no content.
+        write(&dir.0, "image.bin", "a\0b");
+        commit_all(&dir.0);
+        assert_eq!(versions(), before);
+    }
+
+    #[test]
+    fn a_held_file_with_nothing_to_commit_opens_with_its_diff() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = branched(&["a.txt", "b.txt"]);
+        write(&dir.0, "a.txt", "one\n");
+        write(&dir.0, "b.txt", "two\n");
+        // Older than the index, or Git would read the file again to be sure of it.
+        fs::File::options()
+            .write(true)
+            .open(dir.0.join("a.txt"))
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3600))
+            .unwrap();
+        commit_all(&dir.0);
+        let _held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(dir.0.join("a.txt"))
+            .unwrap();
+
+        let folder = dir.0.to_str().unwrap().to_string();
+        let opened = tauri::async_runtime::block_on(crate::open_repository(folder));
+        let files = opened.unwrap().files;
+
+        assert_eq!(
+            files[0].diff,
+            text_diff(
+                "content of a.txt\n",
+                "@@ -1 +1 @@\n-content of a.txt\n+one\n"
+            )
+        );
+        assert!(!files[0].unreadable);
+        // The ids Git gives to "one\n" and "two\n": marks kept against them stay.
+        assert_eq!(files[0].version, "5626abf0f72e58d7a153368ba57db4c673c0e171");
+        assert_eq!(files[1].version, "f719efd430d52bcfc8566a43b2eb655688d38871");
+    }
+
+    #[test]
+    fn committing_a_file_git_keeps_with_crlf_does_not_change_its_version() {
+        let dir = branched(&[]);
+        run(&dir.0, &["config", "core.autocrlf", "false"]);
+        write(&dir.0, "a.txt", "one\r\n");
+        commit_all(&dir.0);
+        // Git for Windows' default, on a repository that already holds CRLF.
+        run(&dir.0, &["config", "core.autocrlf", "true"]);
+        write(&dir.0, "a.txt", "two\r\n");
+        let version = || {
+            let folder = dir.0.to_str().unwrap().to_string();
+            let opened = tauri::async_runtime::block_on(crate::open_repository(folder));
+            opened.unwrap().files[0].version.clone()
+        };
+
+        let before = version();
+        commit_all(&dir.0);
+        assert_eq!(version(), before);
     }
 }
