@@ -1529,4 +1529,16 @@ mod tests {
         run(&dir.0, &["checkout", "-q", "-b", "other"]);
         assert_ne!(state(&dir.0), opened);
     }
+
+    #[test]
+    fn checking_the_state_does_not_rewrite_the_index() {
+        let dir = branched(&["a.txt"]);
+        // Written again with the same content: Git would like to record the new date.
+        write(&dir.0, "a.txt", "content of a.txt\n");
+        let index = dir.0.join(".git/index");
+        let before = fs::read(&index).unwrap();
+
+        state(&dir.0);
+        assert_eq!(fs::read(&index).unwrap(), before);
+    }
 }
