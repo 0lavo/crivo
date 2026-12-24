@@ -509,7 +509,11 @@ fn piped(root: &Path, args: &[&str], input: String) -> Result<Vec<u8>, OpenError
 pub fn state(folder: &Path) -> Result<String, OpenError> {
     let repository = read_repository(folder)?;
     let root = &repository.root;
-    let base = merge_base(root, &main_branch(root)?)?;
+    // A repository that cannot be shown is news too: Refresh then says why.
+    let base = match main_branch(root).and_then(|main| merge_base(root, &main)) {
+        Ok(base) => base,
+        Err(error) => return Ok(format!("{}\0{error}", repository.branch)),
+    };
     let head = read(root, &["rev-parse", "HEAD"])?;
     let index = IndexCopy::new(root)?;
     let mut diff = command(
@@ -1545,5 +1549,16 @@ mod tests {
 
         state(&dir.0);
         assert_eq!(fs::read(&index).unwrap(), before);
+    }
+
+    #[test]
+    fn a_branch_the_app_cannot_show_still_changes_the_state() {
+        let dir = branched(&["a.txt"]);
+        let opened = state_at_open(&dir.0);
+
+        // No history in common with "main": opening fails, and Refresh has to be there to say so.
+        run(&dir.0, &["checkout", "-q", "--orphan", "alone"]);
+        commit(&dir.0);
+        assert_ne!(state(&dir.0), opened);
     }
 }
