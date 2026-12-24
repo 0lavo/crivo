@@ -3,6 +3,7 @@
   import { open } from "@tauri-apps/plugin-dialog";
   import { sortByPath, type ChangedFile } from "./files";
   import FileView from "./FileView.svelte";
+  import { loadMarks, reviewState, saveMark, type Marks } from "./marks";
   import { orderByMap, readPlan } from "./plan";
   import PlanView from "./PlanView.svelte";
 
@@ -19,6 +20,7 @@
   let repository = $state.raw<Repository>();
   let selected = $state.raw<ChangedFile | "plan">();
   let view = $state<FileView | PlanView>();
+  let marks = $state.raw<Marks>({});
   let error = $state("");
   let busy = $state(false);
   const name = $derived(repository?.root.split("/").filter(Boolean).at(-1));
@@ -34,6 +36,11 @@
   const mapped = $derived(listed.filter((item) => item.reason !== null));
   const off = $derived(listed.filter((item) => item.reason === null));
   const reason = $derived(listed.find((item) => item.file === selected)?.reason);
+  const done = $derived(listed.filter(({ file }) => reviewState(marks, file) === "reviewed").length);
+
+  function mark(file: ChangedFile, reviewed: boolean) {
+    marks = saveMark(localStorage, repository!.root, repository!.branch, file, reviewed);
+  }
 
   async function openFolder() {
     busy = true;
@@ -45,6 +52,7 @@
       error = "";
       const opened = await invoke<Repository>("open_repository", { folder });
       repository = { ...opened, files: sortByPath(opened.files) };
+      marks = loadMarks(localStorage, opened.root, opened.branch);
       selected = plan ? "plan" : listed[0]?.file;
     } catch (reason) {
       error = String(reason);
@@ -69,11 +77,18 @@
 
 {#snippet item(file: ChangedFile, why: string | null)}
   {const slash = $derived(file.path.lastIndexOf("/") + 1)}
-  <li>
+  {const review = $derived(reviewState(marks, file))}
+  <li class={[review, file === selected && "open"]}>
     <button aria-current={file === selected} onclick={() => (selected = file)}>
       <span class="folder">{file.path.slice(0, slash)}</span>{file.path.slice(slash)}
       {#if file.status !== "changed"}<span class="status">{file.status}</span>{/if}
-      {#if why}<span class="reason">{why}</span>{/if}
+      {#if review === "reviewed"}
+        <!-- The dot and the dimming say it to the eye; this says it to a screen reader. -->
+        <span class="unseen">reviewed</span>
+      {:else}
+        {#if why}<span class="reason">{why}</span>{/if}
+        {#if review === "changed"}<span class="since">changed since you reviewed it</span>{/if}
+      {/if}
     </button>
   </li>
 {/snippet}
@@ -98,7 +113,10 @@
           onclick={() => (selected = "plan")}>Plan <kbd>P</kbd></button
         >
       {/if}
-      <h2 id="files-title">{route ? "Diff map" : "Files"}</h2>
+      <h2 id="files-title">
+        {route ? "Diff map" : "Files"}
+        {#if repository.files.length}<span class="count">{done} of {repository.files.length}</span>{/if}
+      </h2>
       {#if read && "problem" in read}
         <p class="note">No plan. {read.problem}</p>
       {:else if !route}
@@ -132,7 +150,14 @@
       <PlanView bind:this={view} sections={plan.sections} />
     {:else if selected && selected !== "plan"}
       {#key selected}
-        <FileView bind:this={view} file={selected} {reason} />
+        {const file = $derived(selected)}
+        <FileView
+          bind:this={view}
+          {file}
+          {reason}
+          reviewed={reviewState(marks, file) === "reviewed"}
+          onmark={(reviewed) => mark(file, reviewed)}
+        />
       {/key}
     {/if}
   {:else if error}
@@ -203,11 +228,11 @@
     font: 15.5px/1.45 "Source Serif 4", serif;
   }
 
-  /* The route: one line down the files of the map, in the order to read them. */
-  .route li {
+  li {
     position: relative;
   }
 
+  /* The route: one line down the files of the map, in the order to read them. */
   .route li::before {
     content: "";
     position: absolute;
@@ -218,8 +243,63 @@
     background: var(--route);
   }
 
-  .route li button {
-    padding-left: 34px;
+  .route li.reviewed::before {
+    background: var(--text);
+  }
+
+  /* One dot per file, centred on its first line: empty to review, a ring when open, full when
+     reviewed. */
+  li::after {
+    content: "";
+    position: absolute;
+    top: 11px;
+    left: 13px;
+    box-sizing: border-box;
+    width: 10px;
+    height: 10px;
+    border: 2px solid var(--route);
+    border-radius: 50%;
+    background: var(--background);
+    pointer-events: none;
+  }
+
+  li.open::after {
+    border-color: var(--text);
+    background: var(--open-file);
+  }
+
+  li.reviewed::after {
+    border-color: var(--text);
+    background: var(--text);
+  }
+
+  li.reviewed.open::after {
+    box-shadow: inset 0 0 0 1.5px var(--open-file);
+  }
+
+  li.reviewed button,
+  li.reviewed .folder,
+  li.reviewed .status {
+    color: var(--dimmed);
+  }
+
+  .count {
+    margin-left: 8px;
+    color: var(--secondary);
+  }
+
+  .since {
+    display: block;
+    color: var(--secondary);
+    font: 13px "IBM Plex Sans", sans-serif;
+  }
+
+  .unseen {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
   }
 
   .root {
@@ -261,7 +341,7 @@
   li button {
     display: block;
     width: 100%;
-    padding: 4px 12px;
+    padding: 4px 12px 4px 34px;
     border: none;
     background: none;
     color: inherit;

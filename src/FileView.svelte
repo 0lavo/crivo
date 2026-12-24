@@ -3,7 +3,13 @@
   import { startsClosed, type ChangedFile } from "./files";
   import { showDiff } from "./view";
 
-  let { file, reason }: { file: ChangedFile; reason?: string | null } = $props();
+  type Props = {
+    file: ChangedFile;
+    reason?: string | null;
+    reviewed: boolean;
+    onmark: (reviewed: boolean) => void;
+  };
+  let { file, reason, reviewed, onmark }: Props = $props();
 
   const diff = $derived(file.diff && readDiff(file.diff.old, file.diff.patch));
   const added = $derived(diff?.changes.reduce((sum, c) => sum + c.toB - c.fromB, 0));
@@ -26,16 +32,21 @@
       <span class="added">+{added}</span>
       <span class="removed">−{removed}</span>
     {/if}
-    {#if diff && !closed}
-      <button
-        class="whole"
-        aria-pressed={whole}
-        onclick={() => {
-          whole = !whole;
-          shown?.setWhole(whole);
-        }}>Whole file</button
-      >
-    {/if}
+    <div class="actions">
+      {#if diff && !closed}
+        <button
+          aria-pressed={whole}
+          onclick={() => {
+            whole = !whole;
+            shown?.setWhole(whole);
+          }}>Whole file</button
+        >
+      {/if}
+      <label>
+        <input type="checkbox" checked={reviewed} onchange={(event) => onmark(event.currentTarget.checked)} />
+        Mark file reviewed
+      </label>
+    </div>
     {#if reason}<p class="reason">{reason}</p>{/if}
   </header>
   {#if closed}
@@ -90,8 +101,21 @@
     color: var(--removed-sign);
   }
 
-  .whole {
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 16px;
     margin-left: auto;
+  }
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  input {
+    accent-color: var(--text);
   }
 
   .reason {
