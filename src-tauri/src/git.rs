@@ -210,24 +210,30 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
 
     let ids: Vec<&str> = records
         .iter()
-        .filter_map(|record| record.old_blob.as_deref())
+        .zip(&chunks)
+        // The content of binary files is never loaded.
+        .filter(|(_, hunks)| hunks.is_some())
+        .filter_map(|(record, _)| record.old_blob.as_deref())
         .collect();
     let mut blobs = blobs(root, &ids)?.into_iter();
 
     // By path, so that no file is listed twice.
     let mut files = BTreeMap::new();
     for (record, hunks) in records.into_iter().zip(chunks) {
-        let old = match record.old_blob {
-            Some(_) => blobs.next().unwrap_or_default(),
-            None => String::new(),
-        };
+        let diff = hunks.map(|patch| {
+            let old = match record.old_blob {
+                Some(_) => blobs.next().unwrap_or_default(),
+                None => String::new(),
+            };
+            FileDiff { old, patch }
+        });
         files.insert(
             record.path.clone(),
             ChangedFile {
                 path: record.path,
                 status: record.status,
                 old_path: record.old_path,
-                diff: Some(FileDiff { old, patch: hunks }),
+                diff,
             },
         );
     }
@@ -254,7 +260,7 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
             file.status = Status::Changed;
         }
         let old = file.diff.take().map(|diff| diff.old).unwrap_or_default();
-        file.diff = Some(FileDiff {
+        file.diff = new.map(|new| FileDiff {
             patch: replacing(&old, &new),
             old,
         });
@@ -262,13 +268,16 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
     Ok(files.into_values().collect())
 }
 
-/// What a file Git does not track has on disk.
-fn read_new(path: &Path) -> std::io::Result<String> {
+/// What a file Git does not track has on disk. `None` when it is binary.
+fn read_new(path: &Path) -> std::io::Result<Option<String>> {
     // A repository inside this one is listed as a folder.
     if path.is_dir() {
-        return Ok(String::new());
+        return Ok(Some(String::new()));
     }
-    Ok(String::from_utf8_lossy(&std::fs::read(path)?).into_owned())
+    let bytes = std::fs::read(path)?;
+    // Git's own rule: a NUL byte near the start means binary.
+    let binary = bytes.iter().take(8000).any(|&byte| byte == 0);
+    Ok((!binary).then(|| String::from_utf8_lossy(&bytes).into_owned()))
 }
 
 /// A hunk that takes out every line of `old` and puts in every line of `new`, as Git writes it.
@@ -336,19 +345,24 @@ fn records(raw: &str) -> Vec<Record> {
     records
 }
 
-/// The hunks of each file of a patch, in the order of the records.
-fn chunks(patch: &str) -> Vec<String> {
-    let mut chunks: Vec<String> = Vec::new();
+/// The hunks of each file of a patch, in the order of the records. `None` for a binary file.
+fn chunks(patch: &str) -> Vec<Option<String>> {
+    let mut chunks: Vec<Option<String>> = Vec::new();
     let mut in_hunks = false;
     for line in patch.split_inclusive('\n') {
         if line.starts_with("diff --git ") {
-            chunks.push(String::new());
+            chunks.push(Some(String::new()));
             in_hunks = false;
             continue;
         }
         in_hunks |= line.starts_with("@@ ");
-        if let (true, Some(chunk)) = (in_hunks, chunks.last_mut()) {
-            chunk.push_str(line);
+        let Some(chunk) = chunks.last_mut() else {
+            continue;
+        };
+        if !in_hunks && line.starts_with("Binary files ") {
+            *chunk = None;
+        } else if let (true, Some(hunks)) = (in_hunks, chunk) {
+            hunks.push_str(line);
         }
     }
     chunks
@@ -958,6 +972,21 @@ mod tests {
                 ),
                 text_diff("", "")
             ]
+        );
+    }
+
+    #[test]
+    fn a_binary_file_carries_no_content() {
+        let dir = branched(&["tracked.bin"]);
+        write(&dir.0, "tracked.bin", "bin\0ary");
+        write(&dir.0, "untracked.bin", "bin\0ary");
+
+        assert_eq!(
+            [
+                diff_of(&dir.0, "tracked.bin"),
+                diff_of(&dir.0, "untracked.bin")
+            ],
+            [None, None]
         );
     }
 }
