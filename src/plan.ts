@@ -6,6 +6,8 @@ const wrongFormat = { problem: ".crivo/revisao.md is not in the expected format.
 
 export function readPlan(text: string | null, branch: string): Plan | { problem: string } {
   if (text === null) return { problem: "There is no .crivo/revisao.md." };
+  // As Windows editors save it: with a byte order mark and CRLF.
+  text = text.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
   const front = text.match(/^---\n([\s\S]*?)\n---\n/);
   const written = front?.[1].match(/^branch:\s*["']?(.+?)["']?\s*$/m)?.[1];
   if (!written) return wrongFormat;
@@ -25,7 +27,8 @@ export function readPlan(text: string | null, branch: string): Plan | { problem:
     for (const line of body.split("\n")) {
       const entry = line.match(/^\d+\.\s+`([^`]+)`\s*:\s*(.*)$/);
       const last = plan.entries.at(-1);
-      if (entry) plan.entries.push({ path: entry[1], reason: entry[2].trim() });
+      const path = entry?.[1].replaceAll("\\", "/").replace(/^\.\//, "");
+      if (entry) plan.entries.push({ path: path!, reason: entry[2].trim() });
       // An indented line carries on the reason above it.
       else if (last && /^\s+\S/.test(line)) last.reason += ` ${line.trim()}`;
     }

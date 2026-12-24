@@ -48,3 +48,15 @@ test("says why there is no plan: no file, another branch, or not the expected fo
     ".crivo/revisao.md is not in the expected format.",
   ]);
 });
+
+test("reads a map saved on Windows, and paths written the Windows way", () => {
+  const text = "\uFEFF---\r\nbranch: feat/x\r\n---\r\n## Diff map\r\n1. `src\\a.ts`: one\r\n2. `./b.ts`: two\r\n";
+
+  assert.deepEqual(readPlan(text, "feat/x"), {
+    sections: [],
+    entries: [
+      { path: "src/a.ts", reason: "one" },
+      { path: "b.ts", reason: "two" },
+    ],
+  });
+});
