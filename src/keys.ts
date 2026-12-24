@@ -17,3 +17,10 @@ export function neighbour<T>(files: T[], current: T | undefined, step: 1 | -1): 
   if (at < 0) return step > 0 ? files[0] : undefined;
   return files[at + step] ?? current;
 }
+
+/** The first file after `current` still to review, going round to the start; never `current`. */
+export function nextPending<T>(files: T[], current: T | undefined, reviewed: (file: T) => boolean): T | undefined {
+  const at = current === undefined ? -1 : files.indexOf(current);
+  const after = [...files.slice(at + 1), ...files.slice(0, Math.max(at, 0))];
+  return after.find((file) => !reviewed(file));
+}
