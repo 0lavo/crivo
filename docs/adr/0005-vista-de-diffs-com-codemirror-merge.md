@@ -2,7 +2,7 @@
 
 A vista de diffs usa o `@codemirror/merge` 6.13.0 (MIT), com os blocos calculados pelo Git entregues já feitos. A decisão assenta nas medições do protótipo descartável (branch `prototype/vista-de-diffs`, [#3](https://github.com/0lavo/crivo/issues/3)) nas diffs do claude-config #1 e do tauri #7535. O `prototipo/medicao/cm.js` dessa branch é a referência.
 
-Os blocos não podem ser calculados pela biblioteca: ela muda o sítio a inserções repetidas e junta alterações separadas por linhas curtas, e a diff deixa de ser a do Git. Com os blocos do Git, 87 ficheiros reais e 18 casos-limite não mostram nenhuma linha a mais, a menos ou trocada (verificado no PC). Os dois números de linha, o botão por bloco, o Ctrl+A e repor a posição funcionam sem alterar o código da biblioteca.
+Os blocos não podem ser calculados pela biblioteca: ela muda o sítio a inserções repetidas e junta alterações separadas por linhas curtas, e a diff deixa de ser a do Git. Com os blocos do Git, 87 ficheiros reais e 18 casos-limite não mostram nenhuma linha a mais, a menos ou trocada (verificado no PC). Os dois números de linha, o botão por bloco, o Ctrl+A e repor a posição funcionam sem alterar o código da biblioteca. Expandir o contexto ao clicar também mantém as linhas e os dois números certos: 409 cliques, no início, no meio e no fim, em 87 ficheiros reais e 11 casos (verificado no PC).
 
 ## Metas
 
@@ -42,6 +42,8 @@ A primeira medição desta issue estava distorcida (o protótipo deixava a bibli
 
 ## Limites conhecidos
 
+- A barra de linhas escondidas no fim do ficheiro conta uma linha a mais: inclui a linha vazia que o `cm.js` esconde. Corrigir na [#6](https://github.com/0lavo/crivo/issues/6).
+- Cada clique numa barra abre a região escondida toda, não por partes.
 - Os blocos removidos com mais de 3000 caracteres não têm cores.
 - As linhas removidas são coloridas sem o ficheiro à volta: podem ter menos cores do que a mesma linha no ficheiro novo.
 - As linhas removidas não fazem parte do documento do editor: o Ctrl+A e copiar não as levam, e a pesquisa ([#12](https://github.com/0lavo/crivo/issues/12)) tem de as procurar à parte.
