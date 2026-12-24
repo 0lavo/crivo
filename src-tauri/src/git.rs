@@ -1,5 +1,6 @@
 //! Everything Crivo asks Git.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::io::ErrorKind;
 use std::os::windows::process::CommandExt;
@@ -129,7 +130,8 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
         root,
         &["diff", "--name-status", "--find-renames", "-z", &base, "--"],
     )?;
-    let mut files = Vec::new();
+    // By path, so that no file is listed twice.
+    let mut files = BTreeMap::new();
     let mut fields = diff.split_terminator('\0');
     while let Some(code) = fields.next() {
         let status = match code {
@@ -145,21 +147,30 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
             let new = fields.next().unwrap_or_default().to_string();
             old_path = Some(std::mem::replace(&mut path, new));
         }
-        files.push(ChangedFile {
-            path,
-            status,
-            old_path,
-        });
+        files.insert(
+            path.clone(),
+            ChangedFile {
+                path,
+                status,
+                old_path,
+            },
+        );
     }
 
     // Files Git does not track yet are not in the diff.
     let untracked = read(root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
-    files.extend(untracked.split_terminator('\0').map(|path| ChangedFile {
-        path: path.to_string(),
-        status: Status::New,
-        old_path: None,
-    }));
-    Ok(files)
+    for path in untracked.split_terminator('\0') {
+        files
+            .entry(path.to_string())
+            // Also in the diff: taken out of the index but still on disk.
+            .and_modify(|file| file.status = Status::Changed)
+            .or_insert_with(|| ChangedFile {
+                path: path.to_string(),
+                status: Status::New,
+                old_path: None,
+            });
+    }
+    Ok(files.into_values().collect())
 }
 
 /// The repository that contains `folder`: its root and current branch.
@@ -602,5 +613,13 @@ mod tests {
         write(&dir.0, "own.txt", "own\n");
         commit_all(&dir.0);
         assert_eq!(open(&dir.0), message);
+    }
+
+    #[test]
+    fn a_file_removed_from_the_index_but_kept_on_disk_is_listed_once() {
+        let dir = branched(&["kept.txt"]);
+        run(&dir.0, &["rm", "-q", "--cached", "kept.txt"]);
+
+        assert_eq!(listed(&dir.0), ["Changed kept.txt"]);
     }
 }
