@@ -3,6 +3,7 @@
 
 mod git;
 
+use std::io::ErrorKind;
 use std::path::Path;
 
 // `async` plus `spawn_blocking` keeps `git` off the interface thread.
@@ -16,6 +17,12 @@ async fn open_repository(folder: String) -> Result<git::Repository, String> {
             .trim_start_matches("refs/remotes/")
             .trim_start_matches("refs/heads/")
             .to_string();
+        match std::fs::read(repository.root.join(".crivo/revisao.md")) {
+            Ok(bytes) => repository.plan = Some(String::from_utf8_lossy(&bytes).into_owned()),
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            // It is there and cannot be read: the diff is shown all the same.
+            Err(_) => repository.plan_unreadable = true,
+        }
         Ok(repository)
     })
     .await

@@ -20,6 +20,9 @@ pub struct Repository {
     pub main: String,
     /// Everything that changed since the branch left the main branch.
     pub files: Vec<ChangedFile>,
+    /// What the Agent wrote in `.crivo/revisao.md`, if the file is there.
+    pub plan: Option<String>,
+    pub plan_unreadable: bool,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -479,6 +482,8 @@ pub fn read_repository(folder: &Path) -> Result<Repository, OpenError> {
         branch,
         main: String::new(),
         files: Vec::new(),
+        plan: None,
+        plan_unreadable: false,
     })
 }
 
@@ -1213,5 +1218,29 @@ mod tests {
                 text_diff("old\n", "@@ -1 +1 @@\n-old\n+new\n"),
             ]
         );
+    }
+
+    #[test]
+    fn the_plan_the_agent_wrote_is_read_with_the_repository() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let plan = |folder: &Path| {
+            let folder = folder.to_str().unwrap().to_string();
+            let opened = tauri::async_runtime::block_on(crate::open_repository(folder)).unwrap();
+            (opened.plan, opened.plan_unreadable)
+        };
+        let dir = branched(&[]);
+        assert_eq!(plan(&dir.0), (None, false));
+
+        write(&dir.0, ".crivo/revisao.md", "the plan\n");
+        assert_eq!(plan(&dir.0), (Some("the plan\n".to_string()), false));
+
+        let _held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(dir.0.join(".crivo/revisao.md"))
+            .unwrap();
+        // The repository still opens.
+        write(&dir.0, ".crivo/.gitignore", "*\n");
+        assert_eq!(plan(&dir.0), (None, true));
     }
 }
