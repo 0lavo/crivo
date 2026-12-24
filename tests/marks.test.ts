@@ -21,3 +21,12 @@ test("a mark is still there after the app is closed and opened again", () => {
   assert.equal(reviewState(marks, file), "reviewed");
   assert.equal(reviewState(loadMarks(store, "C:/repo", "work"), file), "reviewed");
 });
+
+test("a file whose content changed is no longer reviewed", () => {
+  const store = storage();
+  const marks = saveMark(store, "C:/repo", "work", file, true);
+  const edited = { ...file, version: "v2" };
+
+  assert.equal(reviewState(marks, edited), "changed");
+  assert.equal(reviewState(saveMark(store, "C:/repo", "work", edited, true), edited), "reviewed");
+});

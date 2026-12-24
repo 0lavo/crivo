@@ -17,5 +17,6 @@ export function saveMark(store: Store, root: string, branch: string, file: File,
 }
 
 export function reviewState(marks: Marks, file: File): "reviewed" | "changed" | "pending" {
-  return file.path in marks ? "reviewed" : "pending";
+  if (!Object.hasOwn(marks, file.path)) return "pending";
+  return marks[file.path] === file.version ? "reviewed" : "changed";
 }
