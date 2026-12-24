@@ -4,7 +4,7 @@ Read and understand the diffs of the code an agent writes, in a desktop app. Win
 
 ## Setup
 
-1. [Node.js](https://nodejs.org) 22.12 or later and [Git](https://git-scm.com/downloads/win).
+1. [Node.js](https://nodejs.org) 22.18 or later and [Git](https://git-scm.com/downloads/win).
 2. [Build Tools for Visual Studio](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with the "Desktop development with C++" workload (MSVC and the Windows SDK).
 3. Rust: run `rustup-init.exe` from [rustup.rs](https://rustup.rs) with the default options (`stable-x86_64-pc-windows-msvc`). Open a new terminal and check with `cargo --version`.
 4. [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/): already part of Windows 11 and of an updated Windows 10.
