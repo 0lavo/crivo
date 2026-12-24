@@ -989,4 +989,13 @@ mod tests {
             [None, None]
         );
     }
+
+    #[test]
+    fn line_endings_changed_by_git_are_not_a_change() {
+        let dir = branched(&["a.txt"]);
+        run(&dir.0, &["config", "core.autocrlf", "true"]);
+        write(&dir.0, "a.txt", "content of a.txt\r\n");
+
+        assert_eq!(listed(&dir.0), [""; 0]);
+    }
 }
