@@ -504,8 +504,10 @@ fn piped(root: &Path, args: &[&str], input: String) -> Result<Vec<u8>, OpenError
 /// states are only ever compared: equal means there is nothing new.
 pub fn state(folder: &Path) -> Result<String, OpenError> {
     let repository = read_repository(folder)?;
-    let head = read(&repository.root, &["rev-parse", "HEAD"])?;
-    Ok(format!("{}\0{head}", repository.branch))
+    let root = &repository.root;
+    let head = read(root, &["rev-parse", "HEAD"])?;
+    let untracked = read(root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+    Ok(format!("{}\0{head}\0{untracked}", repository.branch))
 }
 
 /// The repository that contains `folder`: its root and current branch.
@@ -1418,6 +1420,15 @@ mod tests {
         assert_eq!(state(&dir.0), opened);
 
         commit(&dir.0);
+        assert_ne!(state(&dir.0), opened);
+    }
+
+    #[test]
+    fn a_new_file_changes_the_state() {
+        let dir = branched(&["a.txt"]);
+        let opened = state_at_open(&dir.0);
+
+        write(&dir.0, "new.txt", "new\n");
         assert_ne!(state(&dir.0), opened);
     }
 }
