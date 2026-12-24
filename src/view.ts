@@ -21,6 +21,17 @@ const colours = HighlightStyle.define([
 
 const look = EditorView.theme({
   "&": { height: "100%" },
+  // The caret alone does not do: at the start of a file it can be folded away.
+  // Over the numbers and the scrollbar, which would paint over an outline.
+  "&.cm-focused": { outline: "none" },
+  "&.cm-focused::after": {
+    content: '""',
+    position: "absolute",
+    inset: "0",
+    border: "2px solid var(--text)",
+    pointerEvents: "none",
+    zIndex: "300",
+  },
   ".cm-scroller": { fontFamily: '"IBM Plex Mono", monospace', fontSize: "14.5px", lineHeight: "24px" },
   ".cm-content": { caretColor: "var(--text)" },
   ".cm-gutters": { backgroundColor: "var(--background)", color: "var(--dimmed)", border: "none" },

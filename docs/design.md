@@ -31,7 +31,9 @@ O desenho dos ecrãs. O âmbito está no [mvp.md](mvp.md) e os termos no [gloss�
 - Quando há alterações, aparece um aviso com o botão "Refresh" no canto superior direito, por cima do topo, sem empurrar o texto. Nada muda até carregar, para o texto não saltar durante a leitura.
 - A app verifica a cada 5 segundos, só a ler, e pára com a janela minimizada. Contam os commits, os ficheiros novos, novas edições a um ficheiro já alterado, a troca de branch, a mudança do merge-base e o `.crivo/revisao.md`.
 - Ao atualizar, mantêm-se o ficheiro aberto, a vista (inteiro ou dobrado) e a linha do ficheiro novo que estava no topo, mesmo que tenham entrado linhas acima; se foi apagada, a mais próxima. Se o ficheiro aberto deixou de ter alterações, a app diz. Se a atualização falhar, fica o ecrã anterior e o aviso mostra o erro.
-- A review faz-se toda pelo teclado. A lista de atalhos vê-se na app e o foco é visível.
+- A review faz-se toda pelo teclado. A lista de atalhos vê-se na app ("?" ou o botão "Shortcuts", no topo) e o foco é visível: o código em foco tem uma moldura.
+- J e K: ficheiro seguinte e anterior, pela ordem da lista, parando nas pontas. N: próximo por rever, dando a volta ao fim da lista; se não houver nenhum, fica onde está. R: marca como revisto e vai para o próximo por rever. P: Plan.
+- Os atalhos funcionam com o foco no código, que é só de leitura, e não disparam numa caixa de texto nem com Ctrl ou Alt. Ao mudar de ficheiro pelo teclado, o foco vai para o código (ou para o "show" de um ficheiro fechado).
 - Ctrl+F procura no ficheiro e Ctrl+Shift+F no repositório. Um resultado abre o ficheiro nessa linha, só para leitura.
 
 ### Marca

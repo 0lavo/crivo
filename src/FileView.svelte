@@ -6,7 +6,7 @@
 </script>
 
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import { readDiff } from "./diff";
   import { startsClosed, type ChangedFile } from "./files";
   import { sameLine } from "./position";
@@ -82,7 +82,16 @@
     {#if reason}<p class="reason">{reason}</p>{/if}
   </header>
   {#if closed}
-    <p><button bind:this={show} onclick={() => (opened = true)}>show</button></p>
+    <p>
+      <button
+        bind:this={show}
+        onclick={() => {
+          opened = true;
+          // The button goes away, and the focus would go with it.
+          tick().then(focus);
+        }}>show</button
+      >
+    </p>
   {:else if diff}
     <div
       class="editor"

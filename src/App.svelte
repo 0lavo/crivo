@@ -513,6 +513,10 @@
     background: var(--open-file);
   }
 
+  .shortcuts h2 {
+    padding: 0;
+  }
+
   .shortcuts {
     padding: 16px 24px;
     border: 1px solid var(--text);
