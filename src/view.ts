@@ -168,20 +168,26 @@ export function showDiff(parent: HTMLElement, path: string, diff: Diff) {
             Decoration.set(Decoration.line({ class: "cm-phantom" }).range(current.line(current.lines).from)),
           )
         : [],
-      EditorView.domEventHandlers({ copy, cut: copy }),
     ],
   });
 
+  // On the document, and ahead of the editor: with every line folded away nothing is highlighted,
+  // and a copy then goes to the page, not to the editor.
   function copy(event: ClipboardEvent) {
+    const selection = getSelection()!;
+    // Something selected elsewhere in the app is not the file's.
+    if (!selection.isCollapsed && !view.dom.contains(selection.anchorNode)) return;
     const { from, to } = view.state.selection.main;
     const all = from === 0 && to === view.state.doc.length;
     // Part of a file: the editor's own copy.
-    if (!all && diff.newText !== "") return false;
+    if (!all && diff.newText !== "") return;
     event.preventDefault();
+    event.stopPropagation();
     // The whole file as it is. A deleted one has nothing, and leaves the clipboard alone.
     if (diff.newText !== "") event.clipboardData?.setData("text/plain", diff.newText);
-    return true;
   }
+  document.addEventListener("copy", copy, true);
+  document.addEventListener("cut", copy, true);
 
   // The language loads afterwards, so the text shows first.
   const name = path.split("/").at(-1)!.replace(/\.lock$/, ".toml").replace(/\.svelte$/, ".html");
@@ -203,6 +209,10 @@ export function showDiff(parent: HTMLElement, path: string, diff: Diff) {
       view.focus();
       selectAll(view);
     },
-    destroy: () => view.destroy(),
+    destroy() {
+      document.removeEventListener("copy", copy, true);
+      document.removeEventListener("cut", copy, true);
+      view.destroy();
+    },
   };
 }
