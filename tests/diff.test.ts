@@ -11,3 +11,16 @@ test("applies Git's hunks to the old file and says which lines changed", () => {
     { fromA: 4, toA: 5, fromB: 5, toB: 5 },
   ]);
 });
+
+test("keeps or drops the final line break as the hunks say", () => {
+  const added = readDiff("", "@@ -0,0 +1,2 @@\n+a\n+b\n\\ No newline at end of file\n");
+  const deleted = readDiff("a\nb\n", "@@ -1,2 +0,0 @@\n-a\n-b\n");
+  const gained = readDiff("a\nb", "@@ -1,2 +1,2 @@\n a\n-b\n\\ No newline at end of file\n+b\n");
+  const lost = readDiff("a\n", "@@ -1 +1 @@\n-a\n+a\n\\ No newline at end of file\n");
+  const untouched = readDiff("1\n2\n3", "@@ -1 +1 @@\n-1\n+one\n");
+
+  assert.deepEqual(
+    [added, deleted, gained, lost, untouched].map((diff) => diff.newText),
+    ["a\nb", "", "a\nb\n", "a", "one\n2\n3"],
+  );
+});

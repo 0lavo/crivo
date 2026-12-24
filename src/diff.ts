@@ -10,6 +10,9 @@ export function readDiff(old: string, patch: string) {
   const changes: Change[] = [];
   // The next line of the old file not yet dealt with.
   let next = 0;
+  // Git marks a line that has no line break after it; only the new file's matters.
+  let marked = false;
+  let previous = "";
   const change = () => {
     const last = changes.at(-1);
     if (last && last.toA === next && last.toB === after.length) return last;
@@ -33,10 +36,16 @@ export function readDiff(old: string, patch: string) {
       current.toB = after.length;
     } else if (line.startsWith(" ")) {
       after.push(before[next++]);
+    } else if (line.startsWith("\\")) {
+      marked ||= previous !== "-";
     }
+    previous = line.charAt(0);
   }
+  // Hunks that stop before the end leave the last line as it was in the old file.
+  const reachedEnd = patch !== "" && next === before.length;
+  const ends = reachedEnd ? !marked : old.endsWith("\n");
   while (next < before.length) after.push(before[next++]);
 
-  const newText = after.join("\n") + (old.endsWith("\n") || old === "" ? "\n" : "");
-  return { newText: after.length ? newText : "", changes };
+  const newText = after.join("\n") + (ends && after.length ? "\n" : "");
+  return { newText, changes };
 }
