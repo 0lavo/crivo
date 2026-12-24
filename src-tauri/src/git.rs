@@ -195,6 +195,7 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
         "diff.suppressBlankEmpty=false",
         "diff",
         "--raw",
+        "--numstat",
         "--patch",
         "-z",
         "--no-abbrev",
@@ -223,22 +224,21 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
 
     let ids: Vec<&str> = records
         .iter()
-        .zip(&chunks)
         // The content of binary files is never loaded.
-        .filter(|(_, hunks)| hunks.is_some())
-        .filter_map(|(record, _)| record.old_blob.as_deref())
+        .filter(|record| !record.binary)
+        .filter_map(|record| record.old_blob.as_deref())
         .collect();
     let mut blobs = blobs(root, &ids)?.into_iter();
 
     // By path, so that no file is listed twice.
     let mut files = BTreeMap::new();
     for (record, hunks) in records.into_iter().zip(chunks) {
-        let diff = hunks.map(|patch| {
+        let diff = (!record.binary).then(|| {
             let old = match record.old_blob {
                 Some(_) => blobs.next().unwrap_or_default(),
                 None => record.old_commit.unwrap_or_default(),
             };
-            FileDiff { old, patch }
+            FileDiff { old, patch: hunks }
         });
         files.insert(
             record.path.clone(),
@@ -339,13 +339,29 @@ struct Record {
     old_blob: Option<String>,
     /// What a submodule pointed to at the merge-base: it has no file to read.
     old_commit: Option<String>,
+    binary: bool,
 }
 
 /// Each record is `:oldmode newmode oldid newid status`, then the path, or both paths of a rename.
+/// After them comes `--numstat`: `added\tdeleted\tpath`, with `-` for the counts of a binary file.
+/// Only that says it of a file whose content did not change: the patch has no "Binary files" line.
 fn records(raw: &str) -> Vec<Record> {
-    let mut records = Vec::new();
+    let mut records: Vec<Record> = Vec::new();
     let mut fields = raw.split_terminator('\0');
     while let Some(record) = fields.next() {
+        if let [added, _, path] = record.splitn(3, '\t').collect::<Vec<_>>()[..] {
+            // A rename has no path here: the old and the new one follow.
+            let path = match path {
+                "" => fields.nth(1).unwrap_or_default(),
+                path => path,
+            };
+            if added == "-" {
+                if let Some(found) = records.iter_mut().find(|r| r.path == path) {
+                    found.binary = true;
+                }
+            }
+            continue;
+        }
         let parts: Vec<&str> = record.split(' ').collect();
         let (old_mode, old_id, code) = (parts[0], parts[2], parts[4]);
         let submodule = old_mode == ":160000";
@@ -368,21 +384,22 @@ fn records(raw: &str) -> Vec<Record> {
             old_path,
             old_blob: (status != Status::New && !submodule).then(|| old_id.to_string()),
             old_commit: submodule.then(|| format!("Subproject commit {old_id}\n")),
+            binary: false,
         });
     }
     records
 }
 
-/// The hunks of each file of a patch, in the order of the records. `None` for a binary file.
-fn chunks(patch: &str) -> Vec<Option<String>> {
-    let mut chunks: Vec<Option<String>> = Vec::new();
+/// The hunks of each file of a patch, in the order of the records.
+fn chunks(patch: &str) -> Vec<String> {
+    let mut chunks: Vec<String> = Vec::new();
     let mut in_hunks = false;
     let mut header = "";
     for line in patch.split_inclusive('\n') {
         if line.starts_with("diff --git ") {
             // A file that changed type comes in two parts, under the same header.
             if line != header {
-                chunks.push(Some(String::new()));
+                chunks.push(String::new());
                 header = line;
             }
             in_hunks = false;
@@ -392,10 +409,8 @@ fn chunks(patch: &str) -> Vec<Option<String>> {
         let Some(chunk) = chunks.last_mut() else {
             continue;
         };
-        if !in_hunks && line.starts_with("Binary files ") {
-            *chunk = None;
-        } else if let (true, Some(hunks)) = (in_hunks, chunk) {
-            hunks.push_str(line);
+        if in_hunks {
+            chunk.push_str(line);
         }
     }
     chunks
@@ -1155,5 +1170,48 @@ mod tests {
         let head = "refs/remotes/origin/HEAD";
         run(&dir.0, &["symbolic-ref", head, "refs/remotes/origin/trunk"]);
         assert_eq!(compared(&dir.0), "origin/trunk");
+    }
+
+    #[test]
+    fn a_binary_file_only_moved_or_with_its_mode_changed_carries_no_content() {
+        let dir = repository("main");
+        for (name, content) in [
+            ("moved.bin", "bin\0ary"),
+            ("mode.bin", "bin\0mode"),
+            ("changed.bin", "bin\0old"),
+            ("moved.txt", "moved\n"),
+            ("mode.txt", "mode\n"),
+            ("z.txt", "old\n"),
+        ] {
+            write(&dir.0, name, content);
+        }
+        commit_all(&dir.0);
+        run(&dir.0, &["checkout", "-q", "-b", "work"]);
+        run(&dir.0, &["mv", "moved.bin", "renamed.bin"]);
+        run(&dir.0, &["mv", "moved.txt", "renamed.txt"]);
+        run(
+            &dir.0,
+            &["update-index", "--chmod=+x", "mode.bin", "mode.txt"],
+        );
+        write(&dir.0, "changed.bin", "bin\0new");
+        write(&dir.0, "z.txt", "new\n");
+
+        assert_eq!(
+            [
+                diff_of(&dir.0, "renamed.bin"),
+                diff_of(&dir.0, "mode.bin"),
+                diff_of(&dir.0, "renamed.txt"),
+                diff_of(&dir.0, "mode.txt"),
+                // Its own old content, not that of the binary listed before it.
+                diff_of(&dir.0, "z.txt"),
+            ],
+            [
+                None,
+                None,
+                text_diff("moved\n", ""),
+                text_diff("mode\n", ""),
+                text_diff("old\n", "@@ -1 +1 @@\n-old\n+new\n"),
+            ]
+        );
     }
 }
