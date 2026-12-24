@@ -1,5 +1,5 @@
 /** A file without blocks is marked by the version of its content; one with blocks, block by block. */
-type Mark = string | { blocks: string[] };
+type Mark = string | { blocks: string[]; /** All of them were, when this was saved. */ whole: boolean };
 /** What was reviewed. Kept in the app's own storage, outside the repository. */
 export type Marks = Record<string, Mark>;
 type Store = Pick<Storage, "getItem" | "setItem">;
@@ -19,8 +19,8 @@ export function loadMarks(store: Store, root: string, branch: string): Marks {
 
 export function saveMark(store: Store, root: string, branch: string, file: File, reviewed: boolean): Marks {
   const marks = loadMarks(store, root, branch);
-  if (reviewed) marks[file.path] = file.version;
-  else delete marks[file.path];
+  if (!reviewed) delete marks[file.path];
+  else marks[file.path] = file.blocks?.length ? { blocks: file.blocks, whole: true } : file.version;
   store.setItem(key(root, branch), JSON.stringify(marks));
   return marks;
 }
@@ -43,7 +43,7 @@ export function saveBlockMark(
   const done = reviewedBlocks(marks, file);
   done[index] = reviewed;
   const blocks = file.blocks!.filter((_, i) => done[i]);
-  if (blocks.length) marks[file.path] = { blocks };
+  if (blocks.length) marks[file.path] = { blocks, whole: blocks.length === file.blocks!.length };
   else delete marks[file.path];
   store.setItem(key(root, branch), JSON.stringify(marks));
   return marks;
@@ -51,6 +51,10 @@ export function saveBlockMark(
 
 export function reviewState(marks: Marks, file: File): "reviewed" | "changed" | "pending" {
   if (!Object.hasOwn(marks, file.path)) return "pending";
-  if (file.blocks?.length) return reviewedBlocks(marks, file).every(Boolean) ? "reviewed" : "pending";
-  return marks[file.path] === file.version ? "reviewed" : "changed";
+  const mark = marks[file.path];
+  if (!file.blocks?.length) return mark === file.version ? "reviewed" : "changed";
+  if (reviewedBlocks(marks, file).every(Boolean)) return "reviewed";
+  // It was all read once, or a block that was read is no longer there as it was.
+  const stale = typeof mark !== "object" || mark.whole || mark.blocks.some((block) => !file.blocks!.includes(block));
+  return stale ? "changed" : "pending";
 }

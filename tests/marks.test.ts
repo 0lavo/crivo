@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { loadMarks, reviewState, saveBlockMark, saveMark } from "../src/marks.ts";
+import { loadMarks, reviewedBlocks, reviewState, saveBlockMark, saveMark } from "../src/marks.ts";
 
 /** The part of the browser's `localStorage` that the marks use. */
 function storage() {
@@ -66,4 +66,32 @@ test("a file is reviewed when all of its blocks are", () => {
   assert.equal(reviewState(saveBlockMark(store, "C:/repo", "work", two, 1, true), two), "reviewed");
   // Taking one back is not a change of the file.
   assert.equal(reviewState(saveBlockMark(store, "C:/repo", "work", two, 1, false), two), "pending");
+});
+
+test("only the block that changed is unmarked, and the file says it changed", () => {
+  const store = storage();
+  const before = withBlocks("v1", "one:0", "two:0");
+  const marks = saveMark(store, "C:/repo", "work", before, true);
+  assert.equal(reviewState(marks, before), "reviewed");
+
+  const edited = withBlocks("v2", "one:0", "other:0");
+  assert.deepEqual(reviewedBlocks(marks, edited), [true, false]);
+  assert.equal(reviewState(marks, edited), "changed");
+});
+
+test("what comes from main outside the blocks leaves the file reviewed", () => {
+  const store = storage();
+  const marks = saveMark(store, "C:/repo", "work", withBlocks("v1", "one:0"), true);
+
+  assert.equal(reviewState(marks, withBlocks("v2", "one:0")), "reviewed");
+});
+
+test("a new block in a reviewed file says it changed", () => {
+  const store = storage();
+  const marks = saveMark(store, "C:/repo", "work", withBlocks("v1", "one:0"), true);
+
+  assert.equal(reviewState(marks, withBlocks("v2", "one:0", "new:0")), "changed");
+  // Looking at the new one settles it.
+  const after = saveBlockMark(store, "C:/repo", "work", withBlocks("v2", "one:0", "new:0"), 1, true);
+  assert.equal(reviewState(after, withBlocks("v2", "one:0", "new:0")), "reviewed");
 });
