@@ -4,7 +4,7 @@
   import { sortByPath, type ChangedFile } from "./files";
   import FileView from "./FileView.svelte";
 
-  type Repository = { root: string; branch: string; files: ChangedFile[] };
+  type Repository = { root: string; branch: string; main: string; files: ChangedFile[] };
 
   // `raw`: file contents are only read, never changed.
   let repository = $state.raw<Repository>();
@@ -12,6 +12,7 @@
   let view = $state<FileView>();
   let error = $state("");
   let busy = $state(false);
+  const name = $derived(repository?.root.split("/").filter(Boolean).at(-1));
 
   async function openFolder() {
     busy = true;
@@ -46,7 +47,9 @@
   <header>
     <button onclick={openFolder} disabled={busy}>Open folder</button>
     {#if repository}
+      <span class="name">{name}</span>
       <h1>{repository.branch}</h1>
+      <span>compared with {repository.main}</span>
       <span class="root">{repository.root}</span>
     {/if}
   </header>
@@ -103,14 +106,30 @@
     font-weight: normal;
   }
 
+  h1 {
+    padding: 0 8px;
+    background: var(--open-file);
+    font-size: 17px;
+  }
+
+  .name {
+    font-size: 14px;
+  }
+
+  .root {
+    margin-left: auto;
+    color: var(--dimmed);
+    font-size: 12px;
+  }
+
   h1,
+  .name,
   .root,
   li button {
     font-family: "IBM Plex Mono", monospace;
     overflow-wrap: anywhere;
   }
 
-  .root,
   .folder,
   .status {
     color: var(--secondary);
