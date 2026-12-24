@@ -355,10 +355,10 @@ fn records(raw: &str) -> Vec<Record> {
                 "" => fields.nth(1).unwrap_or_default(),
                 path => path,
             };
-            if added == "-" {
-                if let Some(found) = records.iter_mut().find(|r| r.path == path) {
-                    found.binary = true;
-                }
+            if added == "-"
+                && let Some(found) = records.iter_mut().find(|r| r.path == path)
+            {
+                found.binary = true;
             }
             continue;
         }
