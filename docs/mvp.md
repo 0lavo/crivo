@@ -40,7 +40,7 @@ Vários agentes em paralelo, telemóvel, acesso remoto e worktrees.
 
 ## Riscos
 
-1. **Vista de diffs:** o [`@git-diff-view/svelte`](https://github.com/MrWangJustToDo/git-diff-view) (MIT, Svelte 5) tem, pela leitura do código da versão 0.1.8, uma coluna, os dois números de linha, `+` e `−`, cores de sintaxe, contexto expansível e espaço para conteúdo próprio por linha. Os blocos e as marcas são feitos por nós. Está numa versão inicial, depende de um só autor e desenha todas as linhas de uma vez. Confirmado com um protótipo: ver o [ADR 0005](adr/0005-vista-de-diffs-com-git-diff-view.md).
+1. **Vista de diffs:** o [`@codemirror/merge`](https://github.com/codemirror/merge) (MIT) mostrou num protótipo uma coluna, os dois números de linha, `+` e `−`, cores de sintaxe, ficheiro inteiro e um botão por bloco. Os blocos vêm do Git e as marcas são feitas por nós. Depende de dois pormenores internos da versão 6.13.0: ver o [ADR 0005](adr/0005-vista-de-diffs-com-codemirror-merge.md).
 2. **Tamanho:** Rust e Svelte novos ao mesmo tempo. Ordem: diff e lista; plano e mapa; marcas por ficheiro; aviso, teclado e pesquisa; marcas por bloco.
 3. **Depende do Agente:** se saltar a regra, não há Plano nem Mapa da diff; e quem escreveu o código escolhe por onde se revê.
 4. **Compilar no portátil de 8 GB:** só afeta o desenvolvimento, não quem usa o Crivo. É quase certo que não se desenvolve no portátil.

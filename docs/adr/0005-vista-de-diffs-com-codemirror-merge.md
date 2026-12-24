@@ -1,0 +1,53 @@
+# Vista de diffs com o @codemirror/merge
+
+A vista de diffs usa o `@codemirror/merge` 6.13.0 (MIT), com os blocos calculados pelo Git entregues já feitos. A decisão assenta nas medições do protótipo descartável (branch `prototype/vista-de-diffs`, [#3](https://github.com/0lavo/crivo/issues/3)) nas diffs do claude-config #1 e do tauri #7535. O `prototipo/medicao/cm.js` dessa branch é a referência.
+
+Os blocos não podem ser calculados pela biblioteca: ela muda o sítio a inserções repetidas e junta alterações separadas por linhas curtas, e a diff deixa de ser a do Git. Com os blocos do Git, 87 ficheiros reais e 18 casos-limite não mostram nenhuma linha a mais, a menos ou trocada (verificado no PC). Os dois números de linha, o botão por bloco, o Ctrl+A e repor a posição funcionam sem alterar o código da biblioteca.
+
+## Metas
+
+As originais da [#3](https://github.com/0lavo/crivo/issues/3), sem ajustes. Antes de medir no portátil fixaram-se as que faltavam (501 a 1000 linhas e o que é bloquear a app). Para os ficheiros que começam abertos:
+
+- Abrir até 500 linhas alteradas: menos de 200 ms. De 501 a 1000: menos de 1 s.
+- Scroll: p95 abaixo de 33 ms e sem paragens acima de 100 ms.
+- O tempo de abrir conta até o texto estar legível, se as cores chegarem depois sem paragens acima de 100 ms; senão, até às cores.
+
+Os ficheiros maiores e o ficheiro inteiro contam à parte: podem ser mais lentos, mas sem paragens acima de 500 ms.
+
+## Resultados
+
+Edge 159, uma medição por ficheiro em cada corrida. PC: Ryzen 7 5700G, 15 GB. Portátil: i5-1135G7, 8 GB, ligado à corrente. Tempos em ms.
+
+| | PC | Portátil, 1.ª | Portátil, 2.ª |
+|---|---|---|---|
+| Abrir, até 500 alteradas (14 ficheiros): mediana / pior | 34 / 122 | 85 / **245** | 79 / 165 |
+| Abrir, 501 a 1000 (3 ficheiros): mediana / pior | 52 / 54 | 99 / 197 | 130 / 158 |
+| Scroll, só blocos: pior p95 / pior paragem | 6 / 18 | 17 / 67 | 17 / 67 |
+| Scroll, ficheiro inteiro: pior p95 / pior paragem | 12 / 36 | 17 / 100 | 17 / 83 |
+| Pior paragem ao abrir, qualquer ficheiro | 101 | 147 | 166 |
+| Pior paragem ao passar a ficheiro inteiro | 16 | 91 | 34 |
+
+No portátil, o `.gitignore` e um ficheiro da série sintética têm um p95 de 33 ou 34 ms no scroll só com blocos. São medições de um único frame, sem nada para percorrer, e não contam.
+
+## Exceção
+
+O `core/tauri/src/test/mock_runtime.rs` (142 linhas alteradas) demorou 245 ms a abrir na 1.ª corrida do portátil e 91 ms na 2.ª: falha a meta de 200 ms numa delas. Fica como exceção e a meta não muda. Volta a ser medido na app ([#6](https://github.com/0lavo/crivo/issues/6)).
+
+## Porque saíram as outras
+
+- **`@git-diff-view/svelte`:** falha a meta de abrir em dois ficheiros que começam abertos, `window.rs` (456 alteradas: 436 a 602 ms no portátil) e `manager.rs` (221: 295 a 362 ms). Passar a ficheiro inteiro parou a app 509 a 902 ms nesses dois e 981 a 1161 ms no `lib.rs` (1270). Desenha todas as linhas de uma vez. No portátil só correu nestes três ficheiros.
+- **`@pierre/diffs`:** mostra um só número de linha e o MVP pede os dois. Saiu antes de ir ao portátil.
+
+A primeira medição desta issue estava distorcida (o protótipo deixava a biblioteca adivinhar a linguagem) e não conta.
+
+## Limites conhecidos
+
+- Os blocos removidos com mais de 3000 caracteres não têm cores.
+- As linhas removidas são coloridas sem o ficheiro à volta: podem ter menos cores do que a mesma linha no ficheiro novo.
+- As linhas removidas não fazem parte do documento do editor: o Ctrl+A e copiar não as levam, e a pesquisa ([#12](https://github.com/0lavo/crivo/issues/12)) tem de as procurar à parte.
+- O editor só desenha as linhas visíveis: o que precisar de todas as linhas usa o estado do editor, não o HTML.
+
+## Consequências
+
+- Os totais de `+` e `−` e as marcas por bloco vêm sempre dos blocos do Git, mesmo que a biblioteca junte alterações.
+- A solução depende de dois pormenores internos da 6.13.0: substituir o valor inicial do campo dos blocos e levantar o limite de 2000 linhas removidas, acima do qual mostra texto errado. A versão fica fixa; ao atualizar, repetir a verificação linha a linha (`verificar-cm.cjs`).
