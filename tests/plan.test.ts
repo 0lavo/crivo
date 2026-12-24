@@ -30,3 +30,21 @@ test("reads the sections of the plan and the entries of the diff map", () => {
     ],
   });
 });
+
+test("says why there is no plan: no file, another branch, or not the expected format", () => {
+  const problems = [
+    readPlan(null, "feat/x"),
+    readPlan(written, "feat/other"),
+    readPlan("# Notes\n\nSomething else.\n", "feat/x"),
+    readPlan("---\nbranch: feat/x\n---\nNo sections.\n", "feat/x"),
+    readPlan("---\nbranch: feat/x\n---\n## Diff map\n- src/a.ts: a bullet\n", "feat/x"),
+  ].map((plan) => "problem" in plan && plan.problem);
+
+  assert.deepEqual(problems, [
+    "There is no .crivo/revisao.md.",
+    'The plan in .crivo/revisao.md is for the branch "feat/x".',
+    ".crivo/revisao.md is not in the expected format.",
+    ".crivo/revisao.md is not in the expected format.",
+    ".crivo/revisao.md is not in the expected format.",
+  ]);
+});

@@ -2,7 +2,16 @@
 export type Entry = { path: string; reason: string };
 export type Plan = { sections: { title: string; body: string }[]; entries: Entry[] };
 
-export function readPlan(text: string, branch: string): Plan {
+const wrongFormat = { problem: ".crivo/revisao.md is not in the expected format." };
+
+export function readPlan(text: string | null, branch: string): Plan | { problem: string } {
+  if (text === null) return { problem: "There is no .crivo/revisao.md." };
+  const front = text.match(/^---\n([\s\S]*?)\n---\n/);
+  const written = front?.[1].match(/^branch:\s*["']?(.+?)["']?\s*$/m)?.[1];
+  if (!written) return wrongFormat;
+  if (written !== branch) {
+    return { problem: `The plan in .crivo/revisao.md is for the branch "${written}".` };
+  }
   const plan: Plan = { sections: [], entries: [] };
   // The text before the first "## " is the front matter.
   for (const part of text.split(/^## /m).slice(1)) {
@@ -20,6 +29,8 @@ export function readPlan(text: string, branch: string): Plan {
       // An indented line carries on the reason above it.
       else if (last && /^\s+\S/.test(line)) last.reason += ` ${line.trim()}`;
     }
+    // A map with text but not one entry: better said than shown as "off the map".
+    if (body && plan.entries.length === 0) return wrongFormat;
   }
-  return plan;
+  return plan.sections.length || plan.entries.length ? plan : wrongFormat;
 }
