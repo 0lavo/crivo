@@ -210,12 +210,16 @@ export function showDiff(parent: HTMLElement, path: string, diff: Diff) {
     const selection = getSelection()!;
     // Something selected elsewhere in the app is not the file's.
     if (!selection.isCollapsed && !view.dom.contains(selection.anchorNode)) return;
+    const nothing = selection.isCollapsed && view.state.selection.main.empty;
     // Part of a file: the editor's own copy.
-    if (!wholeFile(view.state) && diff.newText !== "") return;
+    if (!wholeFile(view.state) && diff.newText !== "" && !nothing) return;
+    // With nothing selected the editor would take the caret's line, or empty the clipboard.
     event.preventDefault();
     event.stopPropagation();
     // The whole file as it is. A deleted one has nothing, and leaves the clipboard alone.
-    if (diff.newText !== "") event.clipboardData?.setData("text/plain", diff.newText);
+    if (diff.newText !== "" && wholeFile(view.state)) {
+      event.clipboardData?.setData("text/plain", diff.newText);
+    }
   }
   document.addEventListener("copy", copy, true);
   document.addEventListener("cut", copy, true);
