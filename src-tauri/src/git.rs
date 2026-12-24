@@ -622,4 +622,22 @@ mod tests {
 
         assert_eq!(listed(&dir.0), ["Changed kept.txt"]);
     }
+
+    #[test]
+    fn names_with_accents_and_spaces_are_listed_whole() {
+        let dir = branched(&["relatório antigo.txt"]);
+        run(
+            &dir.0,
+            &["mv", "relatório antigo.txt", "relatório novo.txt"],
+        );
+        write(&dir.0, "uma pasta/são três.txt", "new\n");
+
+        assert_eq!(
+            listed(&dir.0),
+            [
+                "Renamed relatório antigo.txt -> relatório novo.txt",
+                "New uma pasta/são três.txt"
+            ]
+        );
+    }
 }
