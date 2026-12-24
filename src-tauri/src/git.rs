@@ -51,6 +51,8 @@ fn git(folder: &Path, args: &[&str]) -> Result<Output, OpenError> {
         .arg("-C")
         .arg(folder)
         .args(args)
+        // GIT_DIR would replace the chosen folder with another repository.
+        .env_remove("GIT_DIR")
         // Error messages in English, so they can be recognised.
         .env("LC_ALL", "C")
         .creation_flags(CREATE_NO_WINDOW)
@@ -315,6 +317,42 @@ mod tests {
         assert_eq!(
             [open(&dir.0.join(".git")), open(&bare.0)],
             [message.clone(), message]
+        );
+    }
+
+    #[test]
+    fn git_dir_in_the_environment_is_ignored() {
+        // GIT_DIR counts for a whole process, so the test runs itself again in a child.
+        if let (Ok(plain), Ok(chosen)) = (std::env::var("PLAIN"), std::env::var("CHOSEN")) {
+            assert_eq!(
+                [open(Path::new(&plain)), open(Path::new(&chosen))],
+                [
+                    Err("This folder is not a Git repository.".to_string()),
+                    Ok("main".to_string())
+                ]
+            );
+            return;
+        }
+        let other = repository("main");
+        run(&other.0, &["checkout", "-q", "-b", "other"]);
+        let chosen = repository("main");
+        let plain = TempDir::new();
+
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "git::tests::git_dir_in_the_environment_is_ignored",
+            ])
+            .env("GIT_DIR", other.0.join(".git"))
+            .env("PLAIN", &plain.0)
+            .env("CHOSEN", &chosen.0)
+            .output()
+            .unwrap();
+
+        let output = String::from_utf8_lossy(&child.stdout);
+        assert!(
+            child.status.success() && output.contains("1 passed"),
+            "{output}"
         );
     }
 }
