@@ -9,8 +9,9 @@ use std::path::Path;
 #[tauri::command]
 async fn open_repository(folder: String) -> Result<git::Repository, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let repository = git::read_repository(Path::new(&folder))?;
-        git::main_branch(&repository.root)?;
+        let mut repository = git::read_repository(Path::new(&folder))?;
+        let main = git::main_branch(&repository.root)?;
+        repository.files = git::changed_files(&repository.root, &main)?;
         Ok(repository)
     })
     .await

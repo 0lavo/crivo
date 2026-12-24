@@ -1,10 +1,12 @@
 //! Everything Crivo asks Git.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::io::ErrorKind;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Windows flag: do not flash a console window for each `git` call.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -14,6 +16,26 @@ pub struct Repository {
     pub root: PathBuf,
     /// Branch name, or "detached at <short hash>".
     pub branch: String,
+    /// Everything that changed since the branch left the main branch.
+    pub files: Vec<ChangedFile>,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct ChangedFile {
+    /// Relative to the root, with `/`.
+    pub path: String,
+    pub status: Status,
+    /// Where a renamed file was before.
+    pub old_path: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    New,
+    Changed,
+    Deleted,
+    Renamed,
 }
 
 #[derive(Debug)]
@@ -23,6 +45,7 @@ pub enum OpenError {
     NoMainBranch,
     NoWorkTree,
     NoCommits,
+    NoCommonHistory,
     /// Any other failure, with Git's own message.
     Git(String),
 }
@@ -36,6 +59,9 @@ impl fmt::Display for OpenError {
                 f.write_str("This repository has no main branch: no origin/HEAD, main or master.")
             }
             Self::NoCommits => f.write_str("This repository has no commits yet."),
+            Self::NoCommonHistory => {
+                f.write_str("This branch has no history in common with the main branch.")
+            }
             Self::NoWorkTree => f.write_str(
                 "This folder has no working files: it is a .git folder or a bare repository. \
                  Open the project folder instead.",
@@ -45,9 +71,12 @@ impl fmt::Display for OpenError {
     }
 }
 
-/// Runs `git -C folder args`. A command that fails is still `Ok`: check `output.status`.
-fn git(folder: &Path, args: &[&str]) -> Result<Output, OpenError> {
-    Command::new("git")
+/// `git -C folder args`, ready to run.
+fn command(folder: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new("git");
+    command
+        // Reading must never lock the index the agent is writing to.
+        .arg("--no-optional-locks")
         .arg("-C")
         .arg(folder)
         .args(args)
@@ -56,12 +85,51 @@ fn git(folder: &Path, args: &[&str]) -> Result<Output, OpenError> {
         .env_remove("GIT_WORK_TREE")
         // Error messages in English, so they can be recognised.
         .env("LC_ALL", "C")
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .map_err(|error| match error.kind() {
-            ErrorKind::NotFound => OpenError::GitNotInstalled,
-            _ => OpenError::Git(error.to_string()),
-        })
+        .creation_flags(CREATE_NO_WINDOW);
+    command
+}
+
+/// Runs it. A command that fails is still `Ok`: check `output.status`.
+fn output(mut command: Command) -> Result<Output, OpenError> {
+    command.output().map_err(|error| match error.kind() {
+        ErrorKind::NotFound => OpenError::GitNotInstalled,
+        _ => OpenError::Git(error.to_string()),
+    })
+}
+
+fn git(folder: &Path, args: &[&str]) -> Result<Output, OpenError> {
+    output(command(folder, args))
+}
+
+/// A copy of the index for `git diff` to use: it rewrites the index it reads, even with
+/// `--no-optional-locks`. Removed when dropped.
+struct IndexCopy(PathBuf);
+
+impl IndexCopy {
+    fn new(root: &Path) -> Result<Self, OpenError> {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let args = ["rev-parse", "--path-format=absolute", "--git-path", "index"];
+        let index = read(root, &args)?;
+        let copy = Self(std::env::temp_dir().join(format!(
+            "crivo-index-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        )));
+        // `fs::copy` keeps the file's date, which Git uses to spot changes made in the same instant.
+        match std::fs::copy(index.trim_end_matches(['\r', '\n']), &copy.0) {
+            // No index yet is the same for Git with the copy as without it.
+            Err(error) if error.kind() != ErrorKind::NotFound => {
+                Err(OpenError::Git(error.to_string()))
+            }
+            _ => Ok(copy),
+        }
+    }
+}
+
+impl Drop for IndexCopy {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
 }
 
 /// What Git printed, without the final line break.
@@ -70,6 +138,85 @@ fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes)
         .trim_end_matches(['\r', '\n'])
         .to_string()
+}
+
+/// What a command that must succeed printed.
+fn read(folder: &Path, args: &[&str]) -> Result<String, OpenError> {
+    succeeded(command(folder, args))
+}
+
+fn succeeded(command: Command) -> Result<String, OpenError> {
+    let output = output(command)?;
+    if !output.status.success() {
+        return Err(OpenError::Git(text(&output.stderr)));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// Everything that changed since the branch left `main`: committed, not committed and new.
+pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenError> {
+    // The merge-base: the last commit the branch and the main branch share.
+    let found = git(root, &["merge-base", main, "HEAD"])?;
+    if !found.status.success() {
+        let message = text(&found.stderr);
+        // Git says nothing when there is none; a branch with no commit yet has no HEAD.
+        return Err(
+            if message.is_empty() || message.contains("Not a valid object name HEAD") {
+                OpenError::NoCommonHistory
+            } else {
+                OpenError::Git(message)
+            },
+        );
+    }
+    let base = text(&found.stdout);
+    // `-z`: paths come whole, separated by NUL, with no quoting.
+    // `--find-renames`: whatever `diff.renames` says in the user's settings.
+    let index = IndexCopy::new(root)?;
+    let args = ["diff", "--name-status", "--find-renames", "-z", &base, "--"];
+    let mut diff = command(root, &args);
+    diff.env("GIT_INDEX_FILE", &index.0);
+    let diff = succeeded(diff)?;
+    // By path, so that no file is listed twice.
+    let mut files = BTreeMap::new();
+    let mut fields = diff.split_terminator('\0');
+    while let Some(code) = fields.next() {
+        let status = match code {
+            "A" => Status::New,
+            "D" => Status::Deleted,
+            // R, then how similar the two files are.
+            _ if code.starts_with('R') => Status::Renamed,
+            _ => Status::Changed,
+        };
+        let mut path = fields.next().unwrap_or_default().to_string();
+        let mut old_path = None;
+        if status == Status::Renamed {
+            let new = fields.next().unwrap_or_default().to_string();
+            old_path = Some(std::mem::replace(&mut path, new));
+        }
+        files.insert(
+            path.clone(),
+            ChangedFile {
+                path,
+                status,
+                old_path,
+            },
+        );
+    }
+
+    // Files Git does not track yet are not in the diff.
+    let untracked = read(root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+    for path in untracked.split_terminator('\0') {
+        files
+            .entry(path.to_string())
+            // Also in the diff: taken out of the index but still on disk.
+            .and_modify(|file| file.status = Status::Changed)
+            .or_insert_with(|| ChangedFile {
+                path: path.to_string(),
+                status: Status::New,
+                old_path: None,
+            });
+    }
+    Ok(files.into_values().collect())
 }
 
 /// The repository that contains `folder`: its root and current branch.
@@ -102,7 +249,11 @@ pub fn read_repository(folder: &Path) -> Result<Repository, OpenError> {
         }
         format!("detached at {}", text(&hash.stdout))
     };
-    Ok(Repository { root, branch })
+    Ok(Repository {
+        root,
+        branch,
+        files: Vec::new(),
+    })
 }
 
 /// Full name of the main branch: where `origin/HEAD` points, else `main`, else `master`.
@@ -134,7 +285,6 @@ pub fn main_branch(root: &Path) -> Result<String, OpenError> {
 mod tests {
     use super::*;
     use std::fs;
-    use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// A folder in %TEMP%, removed when the test ends.
     struct TempDir(PathBuf);
@@ -194,6 +344,42 @@ mod tests {
         run(&dir.0, &["init", "-q", "-b", branch]);
         commit(&dir.0);
         dir
+    }
+
+    fn write(folder: &Path, name: &str, content: &str) {
+        let path = folder.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+
+    fn commit_all(folder: &Path) {
+        run(folder, &["add", "-A"]);
+        commit(folder);
+    }
+
+    /// A repository on a branch "work" that left "main" with `files` in it.
+    fn branched(files: &[&str]) -> TempDir {
+        let dir = repository("main");
+        for name in files {
+            write(&dir.0, name, &format!("content of {name}\n"));
+        }
+        commit_all(&dir.0);
+        run(&dir.0, &["checkout", "-q", "-b", "work"]);
+        dir
+    }
+
+    /// The list the app shows when it opens `folder`, one "status path" per file.
+    fn listed(folder: &Path) -> Vec<String> {
+        let folder = folder.to_str().unwrap().to_string();
+        tauri::async_runtime::block_on(crate::open_repository(folder))
+            .unwrap()
+            .files
+            .iter()
+            .map(|file| match &file.old_path {
+                Some(old) => format!("{:?} {old} -> {}", file.status, file.path),
+                None => format!("{:?} {}", file.status, file.path),
+            })
+            .collect()
     }
 
     #[test]
@@ -396,6 +582,148 @@ mod tests {
         assert!(
             child.status.success() && output.contains("1 passed"),
             "{output}"
+        );
+    }
+
+    #[test]
+    fn a_file_committed_on_the_branch_is_listed_as_new() {
+        let dir = branched(&[]);
+        write(&dir.0, "added.txt", "one\n");
+        commit_all(&dir.0);
+
+        assert_eq!(listed(&dir.0), ["New added.txt"]);
+    }
+
+    #[test]
+    fn uncommitted_changes_and_deletions_are_listed() {
+        let dir = branched(&["edited.txt", "removed.txt", "staged.txt"]);
+        write(&dir.0, "edited.txt", "another\n");
+        fs::remove_file(dir.0.join("removed.txt")).unwrap();
+        write(&dir.0, "staged.txt", "another\n");
+        run(&dir.0, &["add", "staged.txt"]);
+
+        assert_eq!(
+            listed(&dir.0),
+            [
+                "Changed edited.txt",
+                "Deleted removed.txt",
+                "Changed staged.txt"
+            ]
+        );
+    }
+
+    #[test]
+    fn new_files_not_yet_added_are_listed_and_ignored_ones_are_not() {
+        let dir = branched(&[]);
+        write(&dir.0, ".gitignore", "secret.txt\n");
+        commit_all(&dir.0);
+        write(&dir.0, "secret.txt", "ignored\n");
+        write(&dir.0, "folder/fresh.txt", "new\n");
+
+        assert_eq!(listed(&dir.0), ["New .gitignore", "New folder/fresh.txt"]);
+    }
+
+    #[test]
+    fn a_renamed_file_keeps_its_old_path() {
+        let dir = branched(&["old.txt"]);
+        // The user's Git may have rename detection turned off.
+        run(&dir.0, &["config", "diff.renames", "false"]);
+        run(&dir.0, &["mv", "old.txt", "renamed.txt"]);
+
+        assert_eq!(listed(&dir.0), ["Renamed old.txt -> renamed.txt"]);
+    }
+
+    #[test]
+    fn what_landed_on_the_main_branch_afterwards_is_not_listed() {
+        let dir = branched(&[]);
+        write(&dir.0, "mine.txt", "mine\n");
+        commit_all(&dir.0);
+        run(&dir.0, &["checkout", "-q", "main"]);
+        write(&dir.0, "theirs.txt", "theirs\n");
+        commit_all(&dir.0);
+        run(&dir.0, &["checkout", "-q", "work"]);
+
+        assert_eq!(listed(&dir.0), ["New mine.txt"]);
+    }
+
+    #[test]
+    fn a_branch_with_no_history_in_common_says_so() {
+        let dir = repository("main");
+        run(&dir.0, &["checkout", "-q", "--orphan", "apart"]);
+        let message = Err("This branch has no history in common with the main branch.".to_string());
+
+        // Before and after its first commit.
+        assert_eq!(open(&dir.0), message);
+        // A file of its own: an empty commit made in the same second would equal main's.
+        write(&dir.0, "own.txt", "own\n");
+        commit_all(&dir.0);
+        assert_eq!(open(&dir.0), message);
+    }
+
+    #[test]
+    fn a_file_removed_from_the_index_but_kept_on_disk_is_listed_once() {
+        let dir = branched(&["kept.txt"]);
+        run(&dir.0, &["rm", "-q", "--cached", "kept.txt"]);
+
+        assert_eq!(listed(&dir.0), ["Changed kept.txt"]);
+    }
+
+    #[test]
+    fn names_with_accents_and_spaces_are_listed_whole() {
+        let dir = branched(&["relatório antigo.txt"]);
+        run(
+            &dir.0,
+            &["mv", "relatório antigo.txt", "relatório novo.txt"],
+        );
+        write(&dir.0, "uma pasta/são três.txt", "new\n");
+
+        assert_eq!(
+            listed(&dir.0),
+            [
+                "Renamed relatório antigo.txt -> relatório novo.txt",
+                "New uma pasta/são três.txt"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_list_is_compared_with_the_branch_origin_head_points_to() {
+        let dir = branched(&[]);
+        write(&dir.0, "pushed.txt", "pushed\n");
+        commit_all(&dir.0);
+        run(&dir.0, &["update-ref", "refs/remotes/origin/trunk", "HEAD"]);
+        run(
+            &dir.0,
+            &[
+                "symbolic-ref",
+                "refs/remotes/origin/HEAD",
+                "refs/remotes/origin/trunk",
+            ],
+        );
+        write(&dir.0, "later.txt", "later\n");
+        commit_all(&dir.0);
+
+        assert_eq!(listed(&dir.0), ["New later.txt"]);
+    }
+
+    #[test]
+    fn opening_a_repository_does_not_write_its_index() {
+        let dir = branched(&["touched.txt"]);
+        // Same content, another date: `git diff` would rewrite the index to record it.
+        let file = fs::File::options()
+            .write(true)
+            .open(dir.0.join("touched.txt"))
+            .unwrap();
+        file.set_modified(std::time::SystemTime::UNIX_EPOCH)
+            .unwrap();
+        drop(file);
+        let index = dir.0.join(".git/index");
+        let before = fs::read(&index).unwrap();
+
+        assert_eq!(listed(&dir.0), [""; 0]);
+        assert!(
+            fs::read(&index).unwrap() == before,
+            "the index was rewritten"
         );
     }
 }

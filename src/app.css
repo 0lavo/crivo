@@ -1,0 +1,35 @@
+/* Official IBM files, unmodified: "Plex" is a reserved name. Licence in public/OFL-IBM-Plex.txt. */
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("./fonts/IBMPlexSans-Regular.woff2") format("woff2");
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("./fonts/IBMPlexMono-Regular.woff2") format("woff2");
+}
+
+/* light-dark() follows the Windows theme. Colours from docs/design.md. */
+:root {
+  color-scheme: light dark;
+  --background: light-dark(#ffffff, #0f1012);
+  --text: light-dark(#1b1d20, #dcdee1);
+  --secondary: light-dark(#565b62, #a3a8af);
+  --separator: light-dark(#d9dce0, #2b2e33);
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--text);
+  font: 13px/1.5 "IBM Plex Sans", sans-serif;
+}
+
+/* No ligatures, so that "!==" shows as written. Every `font` shorthand turns them back on,
+   and the build reorders declarations, hence the !important. */
+* {
+  font-variant-ligatures: none !important;
+}
+
+button {
+  font: inherit;
+}
