@@ -43,6 +43,7 @@ pub enum OpenError {
     NoMainBranch,
     NoWorkTree,
     NoCommits,
+    NoCommonHistory,
     /// Any other failure, with Git's own message.
     Git(String),
 }
@@ -56,6 +57,9 @@ impl fmt::Display for OpenError {
                 f.write_str("This repository has no main branch: no origin/HEAD, main or master.")
             }
             Self::NoCommits => f.write_str("This repository has no commits yet."),
+            Self::NoCommonHistory => {
+                f.write_str("This branch has no history in common with the main branch.")
+            }
             Self::NoWorkTree => f.write_str(
                 "This folder has no working files: it is a .git folder or a bare repository. \
                  Open the project folder instead.",
@@ -106,13 +110,24 @@ fn read(folder: &Path, args: &[&str]) -> Result<String, OpenError> {
 /// Everything that changed since the branch left `main`: committed, not committed and new.
 pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenError> {
     // The merge-base: the last commit the branch and the main branch share.
-    let base = read(root, &["merge-base", main, "HEAD"])?;
-    let base = base.trim_end();
+    let found = git(root, &["merge-base", main, "HEAD"])?;
+    if !found.status.success() {
+        let message = text(&found.stderr);
+        // Git says nothing when there is none; a branch with no commit yet has no HEAD.
+        return Err(
+            if message.is_empty() || message.contains("Not a valid object name HEAD") {
+                OpenError::NoCommonHistory
+            } else {
+                OpenError::Git(message)
+            },
+        );
+    }
+    let base = text(&found.stdout);
     // `-z`: paths come whole, separated by NUL, with no quoting.
     // `--find-renames`: whatever `diff.renames` says in the user's settings.
     let diff = read(
         root,
-        &["diff", "--name-status", "--find-renames", "-z", base, "--"],
+        &["diff", "--name-status", "--find-renames", "-z", &base, "--"],
     )?;
     let mut files = Vec::new();
     let mut fields = diff.split_terminator('\0');
@@ -573,5 +588,19 @@ mod tests {
         run(&dir.0, &["checkout", "-q", "work"]);
 
         assert_eq!(listed(&dir.0), ["New mine.txt"]);
+    }
+
+    #[test]
+    fn a_branch_with_no_history_in_common_says_so() {
+        let dir = repository("main");
+        run(&dir.0, &["checkout", "-q", "--orphan", "apart"]);
+        let message = Err("This branch has no history in common with the main branch.".to_string());
+
+        // Before and after its first commit.
+        assert_eq!(open(&dir.0), message);
+        // A file of its own: an empty commit made in the same second would equal main's.
+        write(&dir.0, "own.txt", "own\n");
+        commit_all(&dir.0);
+        assert_eq!(open(&dir.0), message);
     }
 }
