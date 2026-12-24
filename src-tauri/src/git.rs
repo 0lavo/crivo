@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::io::{ErrorKind, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -283,10 +283,18 @@ fn read_new(path: &Path) -> std::io::Result<Option<String>> {
     if path.is_dir() {
         return Ok(Some(String::new()));
     }
-    let bytes = std::fs::read(path)?;
-    // Git's own rule: a NUL byte near the start means binary.
-    let binary = bytes.iter().take(8000).any(|&byte| byte == 0);
-    Ok((!binary).then(|| String::from_utf8_lossy(&bytes).into_owned()))
+    read_text(std::fs::File::open(path)?)
+}
+
+fn read_text(mut file: impl Read) -> std::io::Result<Option<String>> {
+    // Git's own rule: a NUL byte near the start means binary. The rest of one is never read.
+    let mut bytes = Vec::new();
+    file.by_ref().take(8000).read_to_end(&mut bytes)?;
+    if bytes.contains(&0) {
+        return Ok(None);
+    }
+    file.read_to_end(&mut bytes)?;
+    Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
 }
 
 /// A hunk that takes out every line of `old` and puts in every line of `new`, as Git writes it.
@@ -1087,5 +1095,18 @@ mod tests {
             diff_of(&dir.0, "sub").unwrap().old,
             format!("Subproject commit {first}")
         );
+    }
+
+    #[test]
+    fn a_binary_file_is_only_read_at_the_start() {
+        struct Rest;
+        impl Read for Rest {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::other("read past the start"))
+            }
+        }
+        let file = (&[0u8; 8000][..]).chain(Rest);
+
+        assert_eq!(read_text(file).map_err(|e| e.to_string()), Ok(None));
     }
 }
