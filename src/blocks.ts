@@ -18,11 +18,16 @@ function fingerprint(text: string) {
 export function blockKeys(diff: ReturnType<typeof readDiff>): string[] {
   const old = diff.oldDoc.split("\n");
   const current = diff.newDoc.split("\n");
+  const contents = diff.changes.map((c) =>
+    fingerprint(JSON.stringify([old.slice(c.fromA, c.toA), current.slice(c.fromB, c.toB)])),
+  );
+  const count = new Map<string, number>();
+  for (const content of contents) count.set(content, (count.get(content) ?? 0) + 1);
+  // How many there are is part of the key: with one more or one less, the order says nothing.
   const seen = new Map<string, number>();
-  return diff.changes.map((c) => {
-    const content = fingerprint(JSON.stringify([old.slice(c.fromA, c.toA), current.slice(c.fromB, c.toB)]));
+  return contents.map((content) => {
     const before = seen.get(content) ?? 0;
     seen.set(content, before + 1);
-    return `${content}:${before}`;
+    return `${content}:${before}/${count.get(content)}`;
   });
 }

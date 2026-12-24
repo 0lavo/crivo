@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { blockKeys } from "../src/blocks.ts";
+import { readDiff } from "../src/diff.ts";
 import { loadMarks, migrateMarks, reviewedBlocks, reviewState, saveBlockMark, saveMark } from "../src/marks.ts";
 
 /** The part of the browser's `localStorage` that the marks use. */
@@ -119,4 +121,15 @@ test("a file with no blocks is marked by its content, as a whole", () => {
 
   assert.equal(reviewState(marks, binary), "reviewed");
   assert.equal(reviewState(marks, { ...binary, version: "v2" }), "changed");
+});
+
+/** A file that changed "x" in two places, the first of them into `first`. */
+const twins = (version: string, first: string) =>
+  withBlocks(version, ...blockKeys(readDiff("x\nm\nx\n", `@@ -1,3 +1,3 @@\n-x\n+${first}\n m\n-x\n+y\n`)));
+
+test("when a block changes, its mark does not pass to an identical one never read", () => {
+  const store = storage();
+  const marks = saveBlockMark(store, "C:/repo", "work", twins("v1", "y"), 0, true);
+
+  assert.deepEqual(reviewedBlocks(marks, twins("v2", "z")), [false, false]);
 });
