@@ -577,6 +577,10 @@ pub fn search(root: &Path, text: &str) -> Result<Search, OpenError> {
         ],
     );
     grep.arg(text);
+    // Every line holds nothing.
+    if text.is_empty() {
+        return Ok(Search { hits: Vec::new() });
+    }
     let found = output(grep)?;
     let hits = found
         .stdout
@@ -1651,5 +1655,17 @@ mod tests {
             found(&dir.0, "água FRIA"),
             ["uma pasta/são três.txt:1 ÁGUA fria"]
         );
+    }
+
+    #[test]
+    fn a_search_takes_the_text_as_it_is() {
+        let dir = branched(&[]);
+        write(&dir.0, "a.txt", "git log -x\ncall[a.b]*\ncall axb\n");
+
+        assert_eq!(found(&dir.0, "-x"), ["a.txt:1 git log -x"]);
+        assert_eq!(found(&dir.0, "a.b]*"), ["a.txt:2 call[a.b]*"]);
+        // Nothing typed, and nothing there.
+        assert_eq!(found(&dir.0, ""), [""; 0]);
+        assert_eq!(found(&dir.0, "absent"), [""; 0]);
     }
 }
