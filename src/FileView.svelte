@@ -40,6 +40,8 @@
         return () => shown?.destroy();
       }}
     ></div>
+  {:else if file.unreadable}
+    <p>This file could not be read. Another program may be using it, or you may not have permission.</p>
   {:else}
     <p>binary</p>
   {/if}
