@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readPlan } from "../src/plan.ts";
+import { orderByMap, readPlan } from "../src/plan.ts";
 
 const written = `---
 branch: feat/x
@@ -77,4 +77,24 @@ test("shows a plan whose diff map is not written yet", () => {
   const plan = readPlan("---\nbranch: feat/x\n---\n## Request\nIt.\n\n## Diff map\n", "feat/x");
 
   assert.deepEqual(plan, { sections: [{ title: "Request", body: "It." }], entries: [] });
+});
+
+test("puts the files in the order of the map, and the ones it leaves out at the end", () => {
+  const files = ["a.ts", "b.ts", "c.ts", "z.ts"].map((path) => ({ path }));
+  const entries = [
+    { path: "z.ts", reason: "first" },
+    { path: "gone.ts", reason: "has no change" },
+    { path: "a.ts", reason: "second" },
+    { path: "z.ts", reason: "named again" },
+  ];
+
+  assert.deepEqual(
+    orderByMap(files, entries).map(({ file, reason }) => [file.path, reason]),
+    [
+      ["z.ts", "first"],
+      ["a.ts", "second"],
+      ["b.ts", null],
+      ["c.ts", null],
+    ],
+  );
 });

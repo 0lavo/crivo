@@ -44,3 +44,17 @@ export function readPlan(text: string | null, branch: string): Plan | { problem:
   }
   return plan.sections.length || plan.entries.length ? plan : wrongFormat;
 }
+
+/** The files in the order to read them. Those the map leaves out keep their order, with no reason. */
+export function orderByMap<T extends { path: string }>(files: T[], entries: Entry[]) {
+  const left = new Map(files.map((file) => [file.path, file]));
+  const mapped: { file: T; reason: string | null }[] = [];
+  for (const { path, reason } of entries) {
+    const file = left.get(path);
+    // No change there, or already listed.
+    if (!file) continue;
+    mapped.push({ file, reason });
+    left.delete(path);
+  }
+  return [...mapped, ...[...left.values()].map((file) => ({ file, reason: null }))];
+}
