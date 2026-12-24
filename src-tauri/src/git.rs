@@ -558,7 +558,7 @@ pub struct Search {
     pub hits: Vec<Hit>,
 }
 
-/// The lines with `text`, as typed, in every file of `root` that Git does not ignore.
+/// The lines with `text`, as typed but in any case, in every file of `root` that Git does not ignore.
 pub fn search(root: &Path, text: &str) -> Result<Search, OpenError> {
     let mut grep = command(
         root,
@@ -567,6 +567,7 @@ pub fn search(root: &Path, text: &str) -> Result<Search, OpenError> {
             "-n",
             "-z",
             "-F",
+            "-i",
             "--untracked",
             "--no-color",
             // The user's settings must not bring in what `--untracked` cannot search.
@@ -1639,5 +1640,16 @@ mod tests {
             ["kept.txt:1 content of kept.txt"]
         );
         assert_eq!(found(&dir.0, "needle"), ["new.txt:1 a needle here"]);
+    }
+
+    #[test]
+    fn a_search_ignores_case_and_keeps_names_with_accents_and_spaces() {
+        let dir = branched(&[]);
+        write(&dir.0, "uma pasta/são três.txt", "ÁGUA fria\n");
+
+        assert_eq!(
+            found(&dir.0, "água FRIA"),
+            ["uma pasta/são três.txt:1 ÁGUA fria"]
+        );
     }
 }
