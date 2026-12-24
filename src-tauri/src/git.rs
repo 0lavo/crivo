@@ -21,6 +21,8 @@ pub enum OpenError {
     GitNotInstalled,
     NotARepository,
     NoMainBranch,
+    NoWorkTree,
+    NoCommits,
     /// Any other failure, with Git's own message.
     Git(String),
 }
@@ -33,6 +35,11 @@ impl fmt::Display for OpenError {
             Self::NoMainBranch => {
                 f.write_str("This repository has no main branch: no origin/HEAD, main or master.")
             }
+            Self::NoCommits => f.write_str("This repository has no commits yet."),
+            Self::NoWorkTree => f.write_str(
+                "This folder has no working files: it is a .git folder or a bare repository. \
+                 Open the project folder instead.",
+            ),
             Self::Git(message) => write!(f, "Git failed: {message}"),
         }
     }
@@ -44,6 +51,9 @@ fn git(folder: &Path, args: &[&str]) -> Result<Output, OpenError> {
         .arg("-C")
         .arg(folder)
         .args(args)
+        // These two would replace the chosen folder with another repository.
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
         // Error messages in English, so they can be recognised.
         .env("LC_ALL", "C")
         .creation_flags(CREATE_NO_WINDOW)
@@ -56,7 +66,10 @@ fn git(folder: &Path, args: &[&str]) -> Result<Output, OpenError> {
 
 /// What Git printed, without the final line break.
 fn text(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).trim_end().to_string()
+    // Only line breaks: a folder name can end in a non-breaking space, which is also whitespace.
+    String::from_utf8_lossy(bytes)
+        .trim_end_matches(['\r', '\n'])
+        .to_string()
 }
 
 /// The repository that contains `folder`: its root and current branch.
@@ -66,15 +79,21 @@ pub fn read_repository(folder: &Path) -> Result<Repository, OpenError> {
         let message = text(&top.stderr);
         return Err(if message.contains("not a git repository") {
             OpenError::NotARepository
+        } else if message.contains("must be run in a work tree") {
+            OpenError::NoWorkTree
         } else {
             OpenError::Git(message)
         });
     }
     let root = PathBuf::from(text(&top.stdout));
 
-    let symbolic = git(&root, &["symbolic-ref", "--short", "-q", "HEAD"])?;
+    let symbolic = git(&root, &["symbolic-ref", "-q", "HEAD"])?;
     let branch = if symbolic.status.success() {
-        text(&symbolic.stdout)
+        // Not `--short`: it answers "heads/main" when a tag is also called "main".
+        let full = text(&symbolic.stdout);
+        full.strip_prefix("refs/heads/")
+            .unwrap_or(&full)
+            .to_string()
     } else {
         // No branch: HEAD points straight at a commit.
         let hash = git(&root, &["rev-parse", "--short", "HEAD"])?;
@@ -102,6 +121,11 @@ pub fn main_branch(root: &Path) -> Result<String, OpenError> {
         {
             return Ok(name);
         }
+    }
+    // Without a single commit there cannot be a main branch yet: say that instead.
+    let commits = git(root, &["rev-list", "-n", "1", "--all"])?;
+    if commits.status.success() && commits.stdout.is_empty() {
+        return Err(OpenError::NoCommits);
     }
     Err(OpenError::NoMainBranch)
 }
@@ -255,5 +279,123 @@ mod tests {
             read_repository(&dir.0),
             Err(OpenError::NotARepository)
         ));
+    }
+
+    /// What the app gets when it opens `folder`: the branch, or the message on screen.
+    fn open(folder: &Path) -> Result<String, String> {
+        let folder = folder.to_str().unwrap().to_string();
+        tauri::async_runtime::block_on(crate::open_repository(folder))
+            .map(|repository| repository.branch)
+    }
+
+    #[test]
+    fn a_tag_with_the_branch_name_does_not_change_it() {
+        let dir = repository("main");
+        run(&dir.0, &["tag", "--no-sign", "main"]);
+
+        assert_eq!(open(&dir.0), Ok("main".to_string()));
+    }
+
+    #[test]
+    fn a_repository_without_commits_says_so() {
+        let dir = TempDir::new();
+        run(&dir.0, &["init", "-q", "-b", "main"]);
+
+        assert_eq!(
+            open(&dir.0),
+            Err("This repository has no commits yet.".to_string())
+        );
+    }
+
+    #[test]
+    fn a_folder_without_working_files_says_so() {
+        let dir = repository("main");
+        let bare = TempDir::new();
+        run(&bare.0, &["init", "-q", "--bare"]);
+        let message: Result<String, String> = Err(
+            "This folder has no working files: it is a .git folder or a bare repository. \
+             Open the project folder instead."
+                .to_string(),
+        );
+
+        assert_eq!(
+            [open(&dir.0.join(".git")), open(&bare.0)],
+            [message.clone(), message]
+        );
+    }
+
+    #[test]
+    fn git_dir_in_the_environment_is_ignored() {
+        // GIT_DIR counts for a whole process, so the test runs itself again in a child.
+        if let (Ok(plain), Ok(chosen)) = (std::env::var("PLAIN"), std::env::var("CHOSEN")) {
+            assert_eq!(
+                [open(Path::new(&plain)), open(Path::new(&chosen))],
+                [
+                    Err("This folder is not a Git repository.".to_string()),
+                    Ok("main".to_string())
+                ]
+            );
+            return;
+        }
+        let other = repository("main");
+        run(&other.0, &["checkout", "-q", "-b", "other"]);
+        let chosen = repository("main");
+        let plain = TempDir::new();
+
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "git::tests::git_dir_in_the_environment_is_ignored",
+            ])
+            .env("GIT_DIR", other.0.join(".git"))
+            .env("PLAIN", &plain.0)
+            .env("CHOSEN", &chosen.0)
+            .output()
+            .unwrap();
+
+        let output = String::from_utf8_lossy(&child.stdout);
+        assert!(
+            child.status.success() && output.contains("1 passed"),
+            "{output}"
+        );
+    }
+
+    #[test]
+    fn a_folder_name_ending_in_a_non_breaking_space_opens() {
+        let dir = TempDir::new();
+        let folder = dir.0.join("name\u{a0}");
+        fs::create_dir(&folder).unwrap();
+        run(&folder, &["init", "-q", "-b", "main"]);
+        commit(&folder);
+
+        assert_eq!(open(&folder), Ok("main".to_string()));
+    }
+
+    #[test]
+    fn git_work_tree_in_the_environment_is_ignored() {
+        // GIT_WORK_TREE counts for a whole process, so the test runs itself again in a child.
+        if let Ok(chosen) = std::env::var("CHOSEN") {
+            assert_eq!(open(Path::new(&chosen)), Ok("main".to_string()));
+            return;
+        }
+        let other = repository("main");
+        run(&other.0, &["checkout", "-q", "-b", "other"]);
+        let chosen = repository("main");
+
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "git::tests::git_work_tree_in_the_environment_is_ignored",
+            ])
+            .env("GIT_WORK_TREE", &other.0)
+            .env("CHOSEN", &chosen.0)
+            .output()
+            .unwrap();
+
+        let output = String::from_utf8_lossy(&child.stdout);
+        assert!(
+            child.status.success() && output.contains("1 passed"),
+            "{output}"
+        );
     }
 }

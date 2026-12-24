@@ -25,7 +25,7 @@ Fase 1: a app abre um repositório e mostra a branch. A [#4](https://github.com/
 
 ## Bloqueios e dúvidas
 - Ctrl+A e copiar ([#6](https://github.com/0lavo/crivo/issues/6)): falta decidir se vão as linhas removidas (com o CodeMirror, só com código nosso), os números e os sinais.
-- Medir a memória da app vazia no portátil (falta para fechar a [#4](https://github.com/0lavo/crivo/issues/4)): copiar a pasta `.crivo/medicao-portatil/` do PC (não vai no Git) e correr lá `powershell -ExecutionPolicy Bypass -File measure-memory.ps1 -Exe .\crivo.exe`. No PC: 67–69 MB privados e 318–324 MB de working set. A meta de 300 MB da [#6](https://github.com/0lavo/crivo/issues/6) precisa de dizer qual das duas medidas conta.
+- Medir a memória da app vazia no portátil (falta para fechar a [#4](https://github.com/0lavo/crivo/issues/4)): copiar a pasta `.crivo/medicao-portatil/` do PC (não vai no Git) e correr lá `powershell -ExecutionPolicy Bypass -File measure-memory.ps1 -Exe .\crivo.exe` três vezes, e escrever o resultado num comentário na [#4](https://github.com/0lavo/crivo/issues/4). No PC: 67–69 MB privados e 318–324 MB de working set. A meta de 300 MB da [#6](https://github.com/0lavo/crivo/issues/6) precisa de dizer qual das duas medidas conta.
 - O aspeto decidido no [design.md](docs/design.md) (percurso, fontes, temas) ainda não está em nenhuma issue: decidir antes da [#5](https://github.com/0lavo/crivo/issues/5).
 
 ## O que já fizemos
@@ -34,7 +34,9 @@ Fase 1: a app abre um repositório e mostra a branch. A [#4](https://github.com/
 - 2026-12-23: protótipo da #3 medido no PC (`4fb3204`, `8608654`, `66af83d`) e issues #3 a #13 traduzidas para inglês.
 - 2026-12-24: #3 fechada: medições no portátil e `@codemirror/merge` escolhido ([PR #16](https://github.com/0lavo/crivo/pull/16)).
 - 2026-12-24: primeiro PR da #4: app Tauri vazia, comando de testes e lint e memória medida no PC ([PR #19](https://github.com/0lavo/crivo/pull/19)).
-- 2026-12-24: segundo PR da #4: escolher uma pasta, ver a branch e mensagens de erro.
+- 2026-12-24: segundo PR da #4: escolher uma pasta, ver a branch e mensagens de erro ([PR #20](https://github.com/0lavo/crivo/pull/20)).
+- 2026-12-24: agente verificador no fim de cada issue e TDD obrigatório na lógica nova ([PR #21](https://github.com/0lavo/crivo/pull/21)).
+- 2026-12-24: corrigidos, com TDD, os erros que o verificador encontrou na #4. Um caminho muito longo (295 caracteres) continua a mostrar o erro do Git.
 
 ## O que mudou no plano
 - 2026-12-23: a atualização automática saiu do MVP; fica um aviso com botão, para o ecrã não mudar durante a leitura.
