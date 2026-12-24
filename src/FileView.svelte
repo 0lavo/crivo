@@ -1,6 +1,6 @@
 <script lang="ts">
   import { readDiff } from "./diff";
-  import type { ChangedFile } from "./files";
+  import { startsClosed, type ChangedFile } from "./files";
   import { showDiff } from "./view";
 
   let { file, reason }: { file: ChangedFile; reason?: string | null } = $props();
@@ -8,6 +8,8 @@
   const diff = $derived(file.diff && readDiff(file.diff.old, file.diff.patch));
   const added = $derived(diff?.changes.reduce((sum, c) => sum + c.toB - c.fromB, 0));
   const removed = $derived(diff?.changes.reduce((sum, c) => sum + c.toA - c.fromA, 0));
+  let opened = $state(false);
+  const closed = $derived(diff && !opened && startsClosed(file.path, added! + removed!));
   let whole = $state(false);
   let shown: ReturnType<typeof showDiff> | undefined;
 
@@ -23,7 +25,10 @@
     {#if diff}
       <span class="added">+{added}</span>
       <span class="removed">−{removed}</span>
+    {/if}
+    {#if diff && !closed}
       <button
+        class="whole"
         aria-pressed={whole}
         onclick={() => {
           whole = !whole;
@@ -33,7 +38,9 @@
     {/if}
     {#if reason}<p class="reason">{reason}</p>{/if}
   </header>
-  {#if diff}
+  {#if closed}
+    <p><button onclick={() => (opened = true)}>show</button></p>
+  {:else if diff}
     <div
       class="editor"
       {@attach (node) => {
@@ -83,7 +90,7 @@
     color: var(--removed-sign);
   }
 
-  button {
+  .whole {
     margin-left: auto;
   }
 
