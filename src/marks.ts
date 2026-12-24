@@ -6,7 +6,13 @@ type File = { path: string; version: string };
 const key = (root: string, branch: string) => `reviewed:${JSON.stringify([root, branch])}`;
 
 export function loadMarks(store: Store, root: string, branch: string): Marks {
-  return JSON.parse(store.getItem(key(root, branch)) ?? "{}");
+  try {
+    const held = JSON.parse(store.getItem(key(root, branch)) ?? "{}");
+    if (held && typeof held === "object" && !Array.isArray(held)) return held;
+  } catch {
+    // Damaged: the files are simply to review again.
+  }
+  return {};
 }
 
 export function saveMark(store: Store, root: string, branch: string, file: File, reviewed: boolean): Marks {

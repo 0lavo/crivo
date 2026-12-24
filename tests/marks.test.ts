@@ -46,3 +46,11 @@ test("each repository and each branch has its own marks", () => {
   assert.equal(reviewState(loadMarks(store, "C:/repo", "other"), file), "pending");
   assert.equal(reviewState(loadMarks(store, "C:/repo2", "work"), file), "pending");
 });
+
+test("a storage that holds something else counts as nothing reviewed", () => {
+  for (const held of ["not json", "null", "[1]", '"text"']) {
+    const store = { getItem: () => held, setItem: () => {} };
+
+    assert.deepEqual(loadMarks(store, "C:/repo", "work"), {}, held);
+  }
+});
