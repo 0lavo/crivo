@@ -46,6 +46,27 @@ branch: feat/nome
 1. `caminho/do/ficheiro`: o que mudou e porquê
 ```
 
+## Prints e gravações
+
+Para ti e para o verificador, sempre:
+
+- Prints e gravações só da janela do Crivo.
+- Grava só quando uma print não chegar, por exemplo para ver o ecrã a saltar no scroll.
+- Apaga tudo assim que acabares a verificação; nada fica no repositório nem no computador.
+
+## Série #5 a #9
+
+A apagar no fim da #9.
+
+- O plano de cada issue conta como aprovado: escreve-o em `.crivo/revisao.md`, com o que vai ser testado, e avança. No fim da issue, passa à seguinte sem esperar por mim, exceto na #6.
+- Uma branch por issue, criada a partir da anterior (a #5 a partir da main). Sem PR nem merge. O MENTOR.md só muda quando eu aprovar cada review.
+- Faz commit a cada teste que passe e push da branch no fim de cada issue.
+- O verificador recebe também a branch base.
+- Antes de passar à issue seguinte, copia `.crivo/revisao.md` para `.crivo/revisoes/<número>.md`.
+- Mantém `.crivo/progresso.md` com a issue e a branch atuais, o que está feito, o próximo passo, os NOT PROVEN e os casos raros. Se eu disser "continua a série", lê-o, confirma-o com o Git e retoma daí.
+- PARA e mostra-me se: houver FAIL ao fim de 2 rondas; os docs e a issue se contradisserem; for preciso mudar um critério, uma meta ou o âmbito; uma dependência não couber no ADR 0003; ou o resto depender de uma decisão ou prova minha.
+- NOT PROVEN que só eu posso provar, como medições no portátil, não te param: anota e segue. Os casos raros também se anotam, sem os corrigires.
+
 ## Skills
 
 Neste projeto o superpowers está desativado (`.claude/settings.json`). Esta secção substitui todas as referências ao superpowers do CLAUDE.md global; o resto do global mantém-se.

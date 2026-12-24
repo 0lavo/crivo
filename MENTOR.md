@@ -24,9 +24,7 @@ Fase 1: a app abre um repositório e mostra a branch. A [#4](https://github.com/
 - [ ] Mais tarde: atualização automática, tarefas, plugins em falta, outros agentes, distribuição
 
 ## Bloqueios e dúvidas
-- Ctrl+A e copiar ([#6](https://github.com/0lavo/crivo/issues/6)): falta decidir se vão as linhas removidas (com o CodeMirror, só com código nosso), os números e os sinais.
-- Medir a memória da app vazia no portátil (falta para fechar a [#4](https://github.com/0lavo/crivo/issues/4)): copiar a pasta `.crivo/medicao-portatil/` do PC (não vai no Git) e correr lá `powershell -ExecutionPolicy Bypass -File measure-memory.ps1 -Exe .\crivo.exe` três vezes, e escrever o resultado num comentário na [#4](https://github.com/0lavo/crivo/issues/4). No PC: 67–69 MB privados e 318–324 MB de working set. A meta de 300 MB da [#6](https://github.com/0lavo/crivo/issues/6) precisa de dizer qual das duas medidas conta.
-- O aspeto decidido no [design.md](docs/design.md) (percurso, fontes, temas) ainda não está em nenhuma issue: decidir antes da [#5](https://github.com/0lavo/crivo/issues/5).
+- Medir a memória da app vazia no portátil (falta para fechar a [#4](https://github.com/0lavo/crivo/issues/4)): copiar a pasta `.crivo/medicao-portatil/` do PC (não vai no Git) e correr lá `powershell -ExecutionPolicy Bypass -File measure-memory.ps1 -Exe .\crivo.exe` três vezes, e escrever o resultado num comentário na [#4](https://github.com/0lavo/crivo/issues/4). No PC: 67–69 MB privados e 318–324 MB de working set.
 
 ## O que já fizemos
 - 2026-12-23: MVP, glossário e decisões definidos ([PR #2](https://github.com/0lavo/crivo/pull/2)).
@@ -48,3 +46,5 @@ Fase 1: a app abre um repositório e mostra a branch. A [#4](https://github.com/
 - 2026-12-24: a #4 passa a dois PRs, para rever e medir a app vazia antes de abrir repositórios.
 - 2026-12-24: no Rust, passo a só rever; o código é todo escrito pelo Claude.
 - 2026-12-24: o [ADR 0003](docs/adr/0003-so-dependencias-que-permitam-distribuir.md) passa a aceitar MPL-2.0 e Unicode-3.0 no que vai dentro da app, porque nenhuma impõe a licença ao Crivo.
+- 2026-12-24: o aspeto do [design.md](docs/design.md) entra por partes: a lista na #5, o ficheiro aberto na #6, os motivos e a linha na #7, os pontos e o contador na #9. O tema segue o Windows desde a #5; mudá-lo na app fica para depois da #9.
+- 2026-12-24: na #6, copiar leva só o texto do ficheiro novo, e os 300 MB contam a memória privada, com os processos do WebView2; o working set regista-se, mas não conta.

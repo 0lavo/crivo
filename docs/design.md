@@ -18,7 +18,7 @@ O desenho dos ecrãs. O âmbito está no [mvp.md](mvp.md) e os termos no [gloss�
 - Números de linha antigos e novos, com uma barra verde ou vermelha ao lado, para se ver o que foi adicionado e removido. Há também `+` e `−`, para não depender só da cor.
 - Cores de sintaxe, contexto expansível e ficheiro inteiro.
 - Lockfiles, binários e ficheiros com mais de 1000 linhas alteradas começam fechados. Os de texto abrem com "show"; um binário diz "binary".
-- Ctrl+A seleciona só o ficheiro aberto. O que vai na cópia está por decidir ([#6](https://github.com/0lavo/crivo/issues/6)).
+- Ctrl+A seleciona só o ficheiro aberto. Ao copiar vem só o texto do ficheiro novo, sem linhas removidas, números nem sinais; num ficheiro apagado não há nada para copiar ([#6](https://github.com/0lavo/crivo/issues/6)).
 
 ### Marcas de revisto
 - Uma por ficheiro e, mais tarde no MVP, uma por bloco, para uma correção não obrigar a reler o ficheiro inteiro.
@@ -37,6 +37,8 @@ O desenho dos ecrãs. O âmbito está no [mvp.md](mvp.md) e os termos no [gloss�
 ### Aspeto
 
 A direção é a "Route", escolhida entre três: o Mapa da diff é um percurso, uma linha vertical que se preenche à medida que revejo, com o motivo de cada ficheiro por rever. O problema do MVP é perder-me sem saber porque cada ficheiro mudou. A paleta é neutra para a cor ficar no código; verde e vermelho são só da diff.
+
+Entra por partes: a lista na [#5](https://github.com/0lavo/crivo/issues/5) e o ficheiro aberto na [#6](https://github.com/0lavo/crivo/issues/6). Os motivos e a linha do percurso ficam para a [#7](https://github.com/0lavo/crivo/issues/7); os pontos, o contador e a caixa de revisto para a [#9](https://github.com/0lavo/crivo/issues/9). Até à #7 o título é "Files".
 
 #### Lista
 - Cada ficheiro numa entrada: pasta mais discreta e nome, na mesma linha. Nomes compridos partem a linha e nunca são cortados.
@@ -69,7 +71,7 @@ A direção é a "Route", escolhida entre três: o Mapa da diff é um percurso, 
 
 #### Cores
 
-Há tema escuro e claro. Como se escolhe o tema está por decidir.
+Há tema escuro e claro desde a [#5](https://github.com/0lavo/crivo/issues/5), a seguir o Windows. Poder mudá-lo na app fica para depois da [#9](https://github.com/0lavo/crivo/issues/9).
 
 | Uso | Escuro | Claro |
 |---|---|---|
