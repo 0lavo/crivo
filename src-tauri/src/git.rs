@@ -332,9 +332,16 @@ fn set_versions(root: &Path, files: &mut [ChangedFile]) -> Result<(), OpenError>
     Ok(())
 }
 
-/// The text of one file of `root`, as it is on disk. `None` when it is binary.
+/// The text of one file of `root`, as it is on disk. `None` when it is binary. Nothing outside
+/// the repository is read, however the path is written.
 pub fn read_file(root: &Path, path: &str) -> Result<Option<String>, String> {
-    read_new(&root.join(path)).map_err(|error| error.to_string())
+    // The real places: `..`, an absolute path and a junction are all followed first.
+    let real = |path: &Path| path.canonicalize().map_err(|error| error.to_string());
+    let file = real(&root.join(path))?;
+    if !file.starts_with(real(root)?) {
+        return Err(format!("{path} is outside the repository."));
+    }
+    read_new(&file).map_err(|error| error.to_string())
 }
 
 /// What a file Git does not track has on disk. `None` when it is binary.
@@ -1769,5 +1776,34 @@ mod tests {
             Ok(Some("one\r\ntwo\n".into()))
         );
         assert_eq!(read_in(&dir.0, "a.bin"), Ok(None));
+    }
+
+    #[test]
+    fn nothing_outside_the_repository_is_read() {
+        let outside = TempDir::new();
+        write(&outside.0, "secret.txt", "secret\n");
+        let dir = branched(&[]);
+        let absolute = outside.0.join("secret.txt");
+        let name = outside.0.file_name().unwrap().to_str().unwrap();
+        // A junction needs no privileges, unlike a symbolic link.
+        let status = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J", "door"])
+            .arg(&outside.0)
+            .current_dir(&dir.0)
+            .output()
+            .unwrap()
+            .status;
+        assert!(status.success());
+
+        for path in [
+            format!("../{name}/secret.txt"),
+            absolute.to_str().unwrap().to_string(),
+            "door/secret.txt".to_string(),
+        ] {
+            let read = read_in(&dir.0, &path);
+            assert!(read.is_err(), "{path}: {read:?}");
+        }
+        // Only the junction: removing the folder must not reach through it.
+        fs::remove_dir(dir.0.join("door")).unwrap();
     }
 }
