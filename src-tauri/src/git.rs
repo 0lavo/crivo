@@ -232,7 +232,7 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
         let diff = hunks.map(|patch| {
             let old = match record.old_blob {
                 Some(_) => blobs.next().unwrap_or_default(),
-                None => String::new(),
+                None => record.old_commit.unwrap_or_default(),
             };
             FileDiff { old, patch }
         });
@@ -320,8 +320,10 @@ struct Record {
     path: String,
     status: Status,
     old_path: Option<String>,
-    /// The id of the file at the merge-base, when there is one.
+    /// The id of the file at the merge-base, when there is one to read.
     old_blob: Option<String>,
+    /// What a submodule pointed to at the merge-base: it has no file to read.
+    old_commit: Option<String>,
 }
 
 /// Each record is `:oldmode newmode oldid newid status`, then the path, or both paths of a rename.
@@ -330,7 +332,8 @@ fn records(raw: &str) -> Vec<Record> {
     let mut fields = raw.split_terminator('\0');
     while let Some(record) = fields.next() {
         let parts: Vec<&str> = record.split(' ').collect();
-        let (old_id, code) = (parts[2], parts[4]);
+        let (old_mode, old_id, code) = (parts[0], parts[2], parts[4]);
+        let submodule = old_mode == ":160000";
         let status = match code {
             "A" => Status::New,
             "D" => Status::Deleted,
@@ -348,7 +351,8 @@ fn records(raw: &str) -> Vec<Record> {
             path,
             status,
             old_path,
-            old_blob: (status != Status::New).then(|| old_id.to_string()),
+            old_blob: (status != Status::New && !submodule).then(|| old_id.to_string()),
+            old_commit: submodule.then(|| format!("Subproject commit {old_id}\n")),
         });
     }
     records
@@ -1060,6 +1064,28 @@ mod tests {
         assert_eq!(
             diff_of(&dir.0, "a.txt").unwrap().patch,
             "@@ -1,5 +1,5 @@\n 1\n-2\n+two\n \n 4\n 5\n@@ -9,5 +9,5 @@\n 9\n 10\n 11\n-12\n+twelve\n 13\n"
+        );
+    }
+
+    #[test]
+    fn a_submodule_shows_the_commit_it_points_to() {
+        let dir = repository("main");
+        let first = read(&dir.0, &["rev-parse", "HEAD"]).unwrap();
+        let point_to = |id: &str| {
+            let link = format!("160000,{},sub", id.trim_end());
+            run(&dir.0, &["update-index", "--add", "--cacheinfo", &link]);
+        };
+        // An empty folder is a submodule nobody filled in.
+        fs::create_dir(dir.0.join("sub")).unwrap();
+        point_to(&first);
+        commit(&dir.0);
+        run(&dir.0, &["checkout", "-q", "-b", "work"]);
+        let second = read(&dir.0, &["rev-parse", "HEAD"]).unwrap();
+        point_to(&second);
+
+        assert_eq!(
+            diff_of(&dir.0, "sub").unwrap().old,
+            format!("Subproject commit {first}")
         );
     }
 }
