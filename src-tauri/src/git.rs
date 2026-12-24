@@ -178,9 +178,8 @@ fn succeeded(command: Command) -> Result<String, OpenError> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// Everything that changed since the branch left `main`: committed, not committed and new.
-pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenError> {
-    // The merge-base: the last commit the branch and the main branch share.
+/// The last commit the branch and `main` share.
+fn merge_base(root: &Path, main: &str) -> Result<String, OpenError> {
     let found = git(root, &["merge-base", main, "HEAD"])?;
     if !found.status.success() {
         let message = text(&found.stderr);
@@ -193,7 +192,12 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
             },
         );
     }
-    let base = text(&found.stdout);
+    Ok(text(&found.stdout))
+}
+
+/// Everything that changed since the branch left `main`: committed, not committed and new.
+pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenError> {
+    let base = merge_base(root, main)?;
     // One command for the list and the patch, so that the two cannot disagree.
     let index = IndexCopy::new(root)?;
     // The last flags keep Git's hunks the same whatever the user's settings say.
@@ -505,20 +509,20 @@ fn piped(root: &Path, args: &[&str], input: String) -> Result<Vec<u8>, OpenError
 pub fn state(folder: &Path) -> Result<String, OpenError> {
     let repository = read_repository(folder)?;
     let root = &repository.root;
-    let main = main_branch(root)?;
+    let base = merge_base(root, &main_branch(root)?)?;
     let head = read(root, &["rev-parse", "HEAD"])?;
     let index = IndexCopy::new(root)?;
     let mut diff = command(
         root,
         &["diff", "--raw", "-z", "--no-abbrev", "--find-renames"],
     );
-    diff.args([&main, "--"]).env("GIT_INDEX_FILE", &index.0);
+    diff.args([&base, "--"]).env("GIT_INDEX_FILE", &index.0);
     let changed = succeeded(diff)?;
     let untracked = read(root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
 
     // Size and date tell that a file already in the list was written again.
     let mut state = format!(
-        "{}\0{main}\0{head}\0{changed}\0{untracked}",
+        "{}\0{base}\0{head}\0{changed}\0{untracked}",
         repository.branch
     );
     let changed = records(&changed);
@@ -1467,5 +1471,33 @@ mod tests {
 
         write(&dir.0, "new.txt", "new, then edited\n");
         assert_ne!(state(&dir.0), after_tracked);
+    }
+
+    #[test]
+    fn what_lands_on_the_main_branch_later_does_not_change_the_state() {
+        let dir = branched(&["a.txt"]);
+        write(&dir.0, "a.txt", "edited\n");
+        let opened = state_at_open(&dir.0);
+
+        // In another work tree, so that nothing here is touched.
+        let other = TempDir::new();
+        let path = other.0.to_str().unwrap();
+        run(&dir.0, &["worktree", "add", "-q", path, "main"]);
+        write(&other.0, "landed.txt", "on main\n");
+        commit_all(&other.0);
+
+        assert_eq!(state(&dir.0), opened);
+    }
+
+    #[test]
+    fn a_new_merge_base_changes_the_state() {
+        let dir = branched(&["a.txt"]);
+        write(&dir.0, "a.txt", "edited\n");
+        commit_all(&dir.0);
+        let opened = state_at_open(&dir.0);
+
+        // As after the branch is merged: nothing moves but the main branch.
+        run(&dir.0, &["branch", "-q", "-f", "main", "work"]);
+        assert_ne!(state(&dir.0), opened);
     }
 }
