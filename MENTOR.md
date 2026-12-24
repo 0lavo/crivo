@@ -11,10 +11,10 @@ Regras deste ficheiro (mandam sobre /retomar e /fechar):
 Ler e perceber, numa app desktop, as diffs do código que o Claude Code escreve. Detalhe em [docs/mvp.md](docs/mvp.md), [decisões](docs/adr/) e [glossário](GLOSSARY.md).
 
 ## Onde estamos
-Fase 1: a app abre um repositório e mostra a branch. A [#4](https://github.com/0lavo/crivo/issues/4) só espera pela medição no portátil. A vista de diffs usará o `@codemirror/merge` ([ADR 0005](docs/adr/0005-vista-de-diffs-com-codemirror-merge.md)).
+Fase 1: o marco da [#9](https://github.com/0lavo/crivo/issues/9) foi atingido. O Crivo lista os ficheiros alterados, mostra a diff, o plano e o mapa, fecha os ficheiros ruidosos e guarda as marcas por ficheiro. As próximas issues são revistas no próprio Crivo.
 
 ## Próximo passo
-[#5 Listar os ficheiros alterados](https://github.com/0lavo/crivo/issues/5): tudo o que mudou desde o merge-base, incluindo o que está por commitar.
+[#10 Aviso de alterações e botão de atualizar](https://github.com/0lavo/crivo/issues/10).
 
 ## Caminho
 - [ ] Fase 1: rever no Crivo as alterações de uma branch, com plano, ordem e marcas  ← atual
@@ -24,7 +24,7 @@ Fase 1: a app abre um repositório e mostra a branch. A [#4](https://github.com/
 - [ ] Mais tarde: atualização automática, tarefas, plugins em falta, outros agentes, distribuição
 
 ## Bloqueios e dúvidas
-- Medir a memória da app vazia no portátil (falta para fechar a [#4](https://github.com/0lavo/crivo/issues/4)): copiar a pasta `.crivo/medicao-portatil/` do PC (não vai no Git) e correr lá `powershell -ExecutionPolicy Bypass -File measure-memory.ps1 -Exe .\crivo.exe` três vezes, e escrever o resultado num comentário na [#4](https://github.com/0lavo/crivo/issues/4). No PC: 67–69 MB privados e 318–324 MB de working set.
+- Medir no portátil, para fechar a [#4](https://github.com/0lavo/crivo/issues/4) e a [#6](https://github.com/0lavo/crivo/issues/6): copiar a pasta `.crivo/portatil/` do PC (não vai no Git) e correr lá `powershell -ExecutionPolicy Bypass -File medir.ps1`. Precisa do Git, demora cerca de 3 minutos, sem mexer no rato nem no teclado. Os números ficam em `resultados.txt` e vão num comentário em cada uma das duas issues. No PC: app vazia 71 MB privados; 100 ficheiros em 795 ms e 101 MB; `mock_runtime.rs` em 18 ms; lockfile depois do "show" 712 ms e 441 MB.
 
 ## O que já fizemos
 - 2026-12-23: MVP, glossário e decisões definidos ([PR #2](https://github.com/0lavo/crivo/pull/2)).
@@ -35,6 +35,12 @@ Fase 1: a app abre um repositório e mostra a branch. A [#4](https://github.com/
 - 2026-12-24: segundo PR da #4: escolher uma pasta, ver a branch e mensagens de erro ([PR #20](https://github.com/0lavo/crivo/pull/20)).
 - 2026-12-24: agente verificador no fim de cada issue e TDD obrigatório na lógica nova ([PR #21](https://github.com/0lavo/crivo/pull/21)).
 - 2026-12-24: corrigidos, com TDD, os erros que o verificador encontrou na #4. Um caminho muito longo (295 caracteres) continua a mostrar o erro do Git.
+- 2026-12-24: o verificador antigo passa a dois, um rápido no fim de cada issue e um completo quando eu pedir ([PR #24](https://github.com/0lavo/crivo/pull/24)).
+- 2026-12-24: #5, a lista dos ficheiros alterados ([PR #25](https://github.com/0lavo/crivo/pull/25)).
+- 2026-12-24: #6, a diff do ficheiro ([PR #26](https://github.com/0lavo/crivo/pull/26)). A issue fica aberta até à medição no portátil.
+- 2026-12-24: #7, o plano e o mapa da diff ([PR #27](https://github.com/0lavo/crivo/pull/27)).
+- 2026-12-24: #8, os ficheiros ruidosos começam fechados ([PR #28](https://github.com/0lavo/crivo/pull/28)).
+- 2026-12-24: #9, as marcas por ficheiro ([PR #29](https://github.com/0lavo/crivo/pull/29)).
 
 ## O que mudou no plano
 - 2026-12-23: a atualização automática saiu do MVP; fica um aviso com botão, para o ecrã não mudar durante a leitura.
@@ -48,3 +54,4 @@ Fase 1: a app abre um repositório e mostra a branch. A [#4](https://github.com/
 - 2026-12-24: o [ADR 0003](docs/adr/0003-so-dependencias-que-permitam-distribuir.md) passa a aceitar MPL-2.0 e Unicode-3.0 no que vai dentro da app, porque nenhuma impõe a licença ao Crivo.
 - 2026-12-24: o aspeto do [design.md](docs/design.md) entra por partes: a lista na #5, o ficheiro aberto na #6, os motivos e a linha na #7, os pontos e o contador na #9. O tema segue o Windows desde a #5; mudá-lo na app fica para depois da #9.
 - 2026-12-24: na #6, copiar leva só o texto do ficheiro novo, e os 300 MB contam a memória privada, com os processos do WebView2; o working set regista-se, mas não conta.
+- 2026-12-24: um lockfile com 30 000 linhas mudadas passa os 500 ms depois do "show" e em "Whole file". Fica como exceção no [ADR 0005](docs/adr/0005-vista-de-diffs-com-codemirror-merge.md) e a meta não muda.
