@@ -60,3 +60,15 @@ test("reads a map saved on Windows, and paths written the Windows way", () => {
     ],
   });
 });
+
+test("gives the reason of an entry that names several files to each of them", () => {
+  const text = "---\nbranch: feat/x\n---\n## Diff map\n1. `a.ts` and `b.ts`: both: at once\n2. `c.ts`, `d.ts`: the pair\n";
+  const plan = readPlan(text, "feat/x");
+
+  assert.deepEqual("entries" in plan && plan.entries, [
+    { path: "a.ts", reason: "both: at once" },
+    { path: "b.ts", reason: "both: at once" },
+    { path: "c.ts", reason: "the pair" },
+    { path: "d.ts", reason: "the pair" },
+  ]);
+});

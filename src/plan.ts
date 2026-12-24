@@ -24,13 +24,20 @@ export function readPlan(text: string | null, branch: string): Plan | { problem:
       plan.sections.push({ title, body });
       continue;
     }
+    // The entries named by the line being read: an indented line carries their reason on.
+    let named: Entry[] = [];
     for (const line of body.split("\n")) {
-      const entry = line.match(/^\d+\.\s+`([^`]+)`\s*:\s*(.*)$/);
-      const last = plan.entries.at(-1);
-      const path = entry?.[1].replaceAll("\\", "/").replace(/^\.\//, "");
-      if (entry) plan.entries.push({ path: path!, reason: entry[2].trim() });
-      // An indented line carries on the reason above it.
-      else if (last && /^\s+\S/.test(line)) last.reason += ` ${line.trim()}`;
+      // "1. `path`: reason", or several paths before the colon.
+      const entry = line.match(/^\d+\.\s+(`[^`]+`(?:[^`:]*`[^`]+`)*)\s*:\s*(.*)$/);
+      if (entry) {
+        named = [...entry[1].matchAll(/`([^`]+)`/g)].map(([, path]) => ({
+          path: path.replaceAll("\\", "/").replace(/^\.\//, ""),
+          reason: entry[2].trim(),
+        }));
+        plan.entries.push(...named);
+      } else if (/^\s+\S/.test(line)) {
+        for (const above of named) above.reason += ` ${line.trim()}`;
+      }
     }
     // A map with text but not one entry: better said than shown as "off the map".
     if (body && plan.entries.length === 0) return wrongFormat;
