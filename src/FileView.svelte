@@ -29,9 +29,16 @@
   const closed = $derived(diff && !opened && startsClosed(file.path, added! + removed!));
   let whole = $state(untrack(() => kept?.whole ?? false));
   let shown: ReturnType<typeof showDiff> | undefined;
+  let show = $state<HTMLButtonElement>();
 
   export function selectAll() {
     shown?.selectAll();
+  }
+
+  /** So that the keyboard reads on: the code, or the button that shows it. */
+  export function focus() {
+    if (shown) shown.focus();
+    else show?.focus();
   }
 
   export function keep(): Kept {
@@ -75,7 +82,7 @@
     {#if reason}<p class="reason">{reason}</p>{/if}
   </header>
   {#if closed}
-    <p><button onclick={() => (opened = true)}>show</button></p>
+    <p><button bind:this={show} onclick={() => (opened = true)}>show</button></p>
   {:else if diff}
     <div
       class="editor"

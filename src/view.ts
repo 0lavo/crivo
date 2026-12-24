@@ -1,11 +1,11 @@
 // The diff view: @codemirror/merge showing Git's blocks (ADR 0005).
 // Ported from prototipo/medicao/cm.js, on the branch prototype/vista-de-diffs.
-import { selectAll } from "@codemirror/commands";
+import { selectAll, standardKeymap } from "@codemirror/commands";
 import { HighlightStyle, LanguageDescription, syntaxHighlighting } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { Change, Chunk, getChunks, uncollapseUnchanged, unifiedMergeView } from "@codemirror/merge";
 import { Compartment, EditorState, Text, type Extension } from "@codemirror/state";
-import { Decoration, EditorView, gutter, GutterMarker, lineNumbers } from "@codemirror/view";
+import { Decoration, EditorView, gutter, GutterMarker, keymap, lineNumbers } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import type { readDiff } from "./diff";
 
@@ -201,6 +201,8 @@ export function showDiff(
       EditorState.readOnly.of(true),
       look,
       selecting,
+      // The editor moves the caret itself: the browser stops short next to a folded bar.
+      keymap.of(standardKeymap),
       oldNumbers(original, phantom),
       lineNumbers({
         formatNumber: (n, state) => (phantom && n === state.doc.lines ? "" : String(n)),
@@ -302,6 +304,7 @@ export function showDiff(
 
   return {
     position,
+    focus: () => view.focus(),
     setWhole(value: boolean) {
       whole = value;
       view.dispatch({ effects: merged.reconfigure(merge()) });
