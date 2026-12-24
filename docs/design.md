@@ -10,15 +10,16 @@ O desenho dos ecrãs. O âmbito está no [mvp.md](mvp.md) e os termos no [gloss�
 - "Plan" é o primeiro item, aberto ao começar a review, e há um atalho para voltar a ele.
 - Os ficheiros "off the map" vão para o fim, marcados como tal, para nada ficar escondido. Sem mapa, a ordem é alfabética e a app diz porque não há plano.
 - Cada ficheiro mostra se é novo, apagado ou renomeado. Sem indicação, foi alterado; o cabeçalho do ficheiro diz sempre o estado.
-- O repositório e a branch abertos estão à vista.
+- No topo: o nome do repositório, a branch em destaque e "compared with <branch principal>", por exemplo "compared with origin/main". O caminho completo fica mais discreto.
 
 ### Ficheiro aberto
 - Vê-se um de cada vez.
 - Por cima da diff, a linha do mapa que explica porque o ficheiro mudou.
 - Números de linha antigos e novos, com uma barra verde ou vermelha ao lado, para se ver o que foi adicionado e removido. Há também `+` e `−`, para não depender só da cor.
+- As duas colunas de números têm sempre a mesma largura, mesmo quando uma está vazia (ficheiro novo ou apagado): a do maior número de linha das duas versões, com um mínimo de 4 algarismos. O código começa sempre no mesmo sítio.
 - Cores de sintaxe, contexto expansível e ficheiro inteiro.
 - Lockfiles, binários e ficheiros com mais de 1000 linhas alteradas começam fechados. Os de texto abrem com "show"; um binário diz "binary".
-- Ctrl+A seleciona só o ficheiro aberto. Ao copiar vem só o texto do ficheiro novo, sem linhas removidas, números nem sinais; num ficheiro apagado não há nada para copiar ([#6](https://github.com/0lavo/crivo/issues/6)).
+- Ctrl+A seleciona só o ficheiro aberto e destaca só o que vai ser copiado: as linhas removidas não ficam destacadas. Ao copiar vem só o texto do ficheiro novo, sem linhas removidas, números nem sinais; num ficheiro apagado não há nada para copiar ([#6](https://github.com/0lavo/crivo/issues/6)).
 
 ### Marcas de revisto
 - Uma por ficheiro e, mais tarde no MVP, uma por bloco, para uma correção não obrigar a reler o ficheiro inteiro.
@@ -83,6 +84,7 @@ Há tema escuro e claro desde a [#5](https://github.com/0lavo/crivo/issues/5), a
 | Linha por preencher | `#4a4e55` | `#b9bec4` |
 | Separadores | `#2b2e33` | `#d9dce0` |
 | Ficheiro aberto | `#22252a` | `#e9ebee` |
+| Selecionado com Ctrl+A | `#1f3d61` | `#cfe1fb` |
 | Adicionado: fundo | `#13291d` | `#e1f3e6` |
 | Adicionado: barra | `#45b36b` | `#2a8f4c` |
 | Adicionado: sinal | `#7fd69b` | `#1c6b37` |

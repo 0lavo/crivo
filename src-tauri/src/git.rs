@@ -2,10 +2,10 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Read, Write};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Windows flag: do not flash a console window for each `git` call.
@@ -16,6 +16,8 @@ pub struct Repository {
     pub root: PathBuf,
     /// Branch name, or "detached at <short hash>".
     pub branch: String,
+    /// The main branch the changes are measured from, such as "origin/main".
+    pub main: String,
     /// Everything that changed since the branch left the main branch.
     pub files: Vec<ChangedFile>,
 }
@@ -27,6 +29,18 @@ pub struct ChangedFile {
     pub status: Status,
     /// Where a renamed file was before.
     pub old_path: Option<String>,
+    /// `None` for a binary file, whose content is never loaded, and for an unreadable one.
+    pub diff: Option<FileDiff>,
+    /// Another program holds the file, or there is no permission to read it.
+    pub unreadable: bool,
+}
+
+#[derive(Debug, PartialEq, serde::Serialize)]
+pub struct FileDiff {
+    /// The file at the merge-base. Empty for a new file.
+    pub old: String,
+    /// Git's hunks, from the first `@@`.
+    pub patch: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
@@ -91,10 +105,14 @@ fn command(folder: &Path, args: &[&str]) -> Command {
 
 /// Runs it. A command that fails is still `Ok`: check `output.status`.
 fn output(mut command: Command) -> Result<Output, OpenError> {
-    command.output().map_err(|error| match error.kind() {
+    command.output().map_err(cannot_run)
+}
+
+fn cannot_run(error: std::io::Error) -> OpenError {
+    match error.kind() {
         ErrorKind::NotFound => OpenError::GitNotInstalled,
         _ => OpenError::Git(error.to_string()),
-    })
+    }
 }
 
 fn git(folder: &Path, args: &[&str]) -> Result<Output, OpenError> {
@@ -169,17 +187,184 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
         );
     }
     let base = text(&found.stdout);
-    // `-z`: paths come whole, separated by NUL, with no quoting.
-    // `--find-renames`: whatever `diff.renames` says in the user's settings.
+    // One command for the list and the patch, so that the two cannot disagree.
     let index = IndexCopy::new(root)?;
-    let args = ["diff", "--name-status", "--find-renames", "-z", &base, "--"];
+    // The last flags keep Git's hunks the same whatever the user's settings say.
+    let args = [
+        "-c",
+        "diff.suppressBlankEmpty=false",
+        "diff",
+        "--raw",
+        "--numstat",
+        "--patch",
+        "-z",
+        "--no-abbrev",
+        "--find-renames",
+        "--unified=3",
+        "--inter-hunk-context=0",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--submodule=short",
+        &base,
+        "--",
+    ];
     let mut diff = command(root, &args);
     diff.env("GIT_INDEX_FILE", &index.0);
     let diff = succeeded(diff)?;
+    // The records end with an empty field, and the patch follows.
+    let (raw, patch) = diff.split_once("\0\0").unwrap_or_default();
+    let records = records(raw);
+    let chunks = chunks(patch);
+    if records.len() != chunks.len() {
+        return Err(OpenError::Git(
+            "the patch does not match the list of files".into(),
+        ));
+    }
+
+    let ids: Vec<&str> = records
+        .iter()
+        // The content of binary files is never loaded.
+        .filter(|record| !record.binary)
+        .filter_map(|record| record.old_blob.as_deref())
+        .collect();
+    let mut blobs = blobs(root, &ids)?.into_iter();
+
     // By path, so that no file is listed twice.
     let mut files = BTreeMap::new();
-    let mut fields = diff.split_terminator('\0');
-    while let Some(code) = fields.next() {
+    for (record, hunks) in records.into_iter().zip(chunks) {
+        let diff = (!record.binary).then(|| {
+            let old = match record.old_blob {
+                Some(_) => blobs.next().unwrap_or_default(),
+                None => record.old_commit.unwrap_or_default(),
+            };
+            FileDiff { old, patch: hunks }
+        });
+        files.insert(
+            record.path.clone(),
+            ChangedFile {
+                path: record.path,
+                status: record.status,
+                old_path: record.old_path,
+                diff,
+                unreadable: false,
+            },
+        );
+    }
+
+    // Files Git does not track yet are not in the diff.
+    let untracked = read(root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+    for path in untracked.split_terminator('\0') {
+        let new = match read_new(&root.join(path)) {
+            // Gone since Git listed it.
+            Err(error) if error.kind() == ErrorKind::NotFound => continue,
+            // One file that cannot be read must not hide the others.
+            new => new,
+        };
+        let file = files
+            .entry(path.to_string())
+            .or_insert_with(|| ChangedFile {
+                path: path.to_string(),
+                status: Status::New,
+                old_path: None,
+                diff: None,
+                unreadable: false,
+            });
+        // Also in the diff: taken out of the index but still on disk.
+        if file.status == Status::Deleted {
+            file.status = Status::Changed;
+        }
+        let old = file.diff.take().map(|diff| diff.old).unwrap_or_default();
+        file.unreadable = new.is_err();
+        file.diff = new.ok().flatten().map(|new| FileDiff {
+            patch: replacing(&old, &new),
+            old,
+        });
+    }
+    Ok(files.into_values().collect())
+}
+
+/// What a file Git does not track has on disk. `None` when it is binary.
+fn read_new(path: &Path) -> std::io::Result<Option<String>> {
+    // A repository inside this one is listed as a folder.
+    if path.is_dir() {
+        return Ok(Some(String::new()));
+    }
+    read_text(std::fs::File::open(path)?)
+}
+
+fn read_text(mut file: impl Read) -> std::io::Result<Option<String>> {
+    // Git's own rule: a NUL byte near the start means binary. The rest of one is never read.
+    let mut bytes = Vec::new();
+    file.by_ref().take(8000).read_to_end(&mut bytes)?;
+    if bytes.contains(&0) {
+        return Ok(None);
+    }
+    file.read_to_end(&mut bytes)?;
+    Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
+}
+
+/// A hunk that takes out every line of `old` and puts in every line of `new`, as Git writes it.
+fn replacing(old: &str, new: &str) -> String {
+    // shortcut: only for files with no diff from Git, so it does not look for common lines.
+    if old == new.replace("\r\n", "\n") {
+        return String::new();
+    }
+    let range = |count: usize| format!("{},{count}", usize::from(count > 0));
+    let lines = |sign: char, text: &str| {
+        let mut lines: String = text
+            .split_inclusive('\n')
+            .map(|line| format!("{sign}{line}"))
+            .collect();
+        if !text.is_empty() && !text.ends_with('\n') {
+            lines.push_str("\n\\ No newline at end of file\n");
+        }
+        lines
+    };
+    format!(
+        "@@ -{} +{} @@\n{}{}",
+        range(old.split_inclusive('\n').count()),
+        range(new.split_inclusive('\n').count()),
+        lines('-', old),
+        lines('+', new)
+    )
+}
+
+/// One file of `git diff --raw -z`.
+struct Record {
+    path: String,
+    status: Status,
+    old_path: Option<String>,
+    /// The id of the file at the merge-base, when there is one to read.
+    old_blob: Option<String>,
+    /// What a submodule pointed to at the merge-base: it has no file to read.
+    old_commit: Option<String>,
+    binary: bool,
+}
+
+/// Each record is `:oldmode newmode oldid newid status`, then the path, or both paths of a rename.
+/// After them comes `--numstat`: `added\tdeleted\tpath`, with `-` for the counts of a binary file.
+/// Only that says it of a file whose content did not change: the patch has no "Binary files" line.
+fn records(raw: &str) -> Vec<Record> {
+    let mut records: Vec<Record> = Vec::new();
+    let mut fields = raw.split_terminator('\0');
+    while let Some(record) = fields.next() {
+        if let [added, _, path] = record.splitn(3, '\t').collect::<Vec<_>>()[..] {
+            // A rename has no path here: the old and the new one follow.
+            let path = match path {
+                "" => fields.nth(1).unwrap_or_default(),
+                path => path,
+            };
+            if added == "-"
+                && let Some(found) = records.iter_mut().find(|r| r.path == path)
+            {
+                found.binary = true;
+            }
+            continue;
+        }
+        let parts: Vec<&str> = record.split(' ').collect();
+        let (old_mode, old_id, code) = (parts[0], parts[2], parts[4]);
+        let submodule = old_mode == ":160000";
         let status = match code {
             "A" => Status::New,
             "D" => Status::Deleted,
@@ -193,30 +378,70 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
             let new = fields.next().unwrap_or_default().to_string();
             old_path = Some(std::mem::replace(&mut path, new));
         }
-        files.insert(
-            path.clone(),
-            ChangedFile {
-                path,
-                status,
-                old_path,
-            },
-        );
+        records.push(Record {
+            path,
+            status,
+            old_path,
+            old_blob: (status != Status::New && !submodule).then(|| old_id.to_string()),
+            old_commit: submodule.then(|| format!("Subproject commit {old_id}\n")),
+            binary: false,
+        });
     }
+    records
+}
 
-    // Files Git does not track yet are not in the diff.
-    let untracked = read(root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
-    for path in untracked.split_terminator('\0') {
-        files
-            .entry(path.to_string())
-            // Also in the diff: taken out of the index but still on disk.
-            .and_modify(|file| file.status = Status::Changed)
-            .or_insert_with(|| ChangedFile {
-                path: path.to_string(),
-                status: Status::New,
-                old_path: None,
-            });
+/// The hunks of each file of a patch, in the order of the records.
+fn chunks(patch: &str) -> Vec<String> {
+    let mut chunks: Vec<String> = Vec::new();
+    let mut in_hunks = false;
+    let mut header = "";
+    for line in patch.split_inclusive('\n') {
+        if line.starts_with("diff --git ") {
+            // A file that changed type comes in two parts, under the same header.
+            if line != header {
+                chunks.push(String::new());
+                header = line;
+            }
+            in_hunks = false;
+            continue;
+        }
+        in_hunks |= line.starts_with("@@ ");
+        let Some(chunk) = chunks.last_mut() else {
+            continue;
+        };
+        if in_hunks {
+            chunk.push_str(line);
+        }
     }
-    Ok(files.into_values().collect())
+    chunks
+}
+
+/// The content of each blob, all from one `git cat-file`.
+fn blobs(root: &Path, ids: &[&str]) -> Result<Vec<String>, OpenError> {
+    let mut command = command(root, &["cat-file", "--batch"]);
+    command.stdin(Stdio::piped()).stdout(Stdio::piped());
+    let mut child = command.spawn().map_err(cannot_run)?;
+    let mut stdin = child.stdin.take().expect("stdin is piped");
+    let input: String = ids.iter().map(|id| format!("{id}\n")).collect();
+    // From another thread: Git answers while it reads, and a full pipe would stall both sides.
+    let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
+    let output = child.wait_with_output().map_err(cannot_run)?;
+    let _ = writer.join();
+
+    // Each answer is `id blob size`, a line break, the content and another line break.
+    let mut rest = output.stdout.as_slice();
+    let mut next = || {
+        let end = rest.iter().position(|&byte| byte == b'\n')?;
+        let header = std::str::from_utf8(&rest[..end]).ok()?;
+        let size: usize = header.rsplit(' ').next()?.parse().ok()?;
+        let content = rest.get(end + 1..end + 1 + size)?;
+        let content = String::from_utf8_lossy(content).into_owned();
+        rest = rest.get(end + size + 2..)?;
+        Some(content)
+    };
+    ids.iter()
+        .map(|_| next().ok_or_else(|| OpenError::Git("could not read the old files".into())))
+        .collect()
 }
 
 /// The repository that contains `folder`: its root and current branch.
@@ -252,6 +477,7 @@ pub fn read_repository(folder: &Path) -> Result<Repository, OpenError> {
     Ok(Repository {
         root,
         branch,
+        main: String::new(),
         files: Vec::new(),
     })
 }
@@ -380,6 +606,25 @@ mod tests {
                 None => format!("{:?} {}", file.status, file.path),
             })
             .collect()
+    }
+
+    /// What the app gets for `path` when it opens `folder`.
+    fn diff_of(folder: &Path, path: &str) -> Option<FileDiff> {
+        let folder = folder.to_str().unwrap().to_string();
+        tauri::async_runtime::block_on(crate::open_repository(folder))
+            .unwrap()
+            .files
+            .into_iter()
+            .find(|file| file.path == path)
+            .unwrap_or_else(|| panic!("{path} is not listed"))
+            .diff
+    }
+
+    fn text_diff(old: &str, patch: &str) -> Option<FileDiff> {
+        Some(FileDiff {
+            old: old.to_string(),
+            patch: patch.to_string(),
+        })
     }
 
     #[test]
@@ -724,6 +969,249 @@ mod tests {
         assert!(
             fs::read(&index).unwrap() == before,
             "the index was rewritten"
+        );
+    }
+
+    #[test]
+    fn a_changed_file_carries_the_content_at_the_merge_base_and_the_hunks() {
+        let dir = branched(&["a.txt"]);
+        write(&dir.0, "a.txt", "mine\n");
+        commit_all(&dir.0);
+        run(&dir.0, &["checkout", "-q", "main"]);
+        write(&dir.0, "a.txt", "main moved on\n");
+        commit_all(&dir.0);
+        run(&dir.0, &["checkout", "-q", "work"]);
+
+        assert_eq!(
+            diff_of(&dir.0, "a.txt"),
+            text_diff(
+                "content of a.txt\n",
+                "@@ -1 +1 @@\n-content of a.txt\n+mine\n"
+            )
+        );
+    }
+
+    #[test]
+    fn a_renamed_file_carries_the_content_of_its_old_path() {
+        let dir = branched(&["old.txt"]);
+        run(&dir.0, &["mv", "old.txt", "new.txt"]);
+        write(&dir.0, "new.txt", "content of old.txt\nmore\n");
+
+        assert_eq!(
+            diff_of(&dir.0, "new.txt"),
+            text_diff(
+                "content of old.txt\n",
+                "@@ -1 +1,2 @@\n content of old.txt\n+more\n"
+            )
+        );
+    }
+
+    #[test]
+    fn a_file_git_does_not_track_yet_adds_every_line() {
+        let dir = branched(&[]);
+        write(&dir.0, "fresh.txt", "one\ntwo");
+        write(&dir.0, "empty.txt", "");
+
+        assert_eq!(
+            [diff_of(&dir.0, "fresh.txt"), diff_of(&dir.0, "empty.txt")],
+            [
+                text_diff(
+                    "",
+                    "@@ -0,0 +1,2 @@\n+one\n+two\n\\ No newline at end of file\n"
+                ),
+                text_diff("", "")
+            ]
+        );
+    }
+
+    #[test]
+    fn a_binary_file_carries_no_content() {
+        let dir = branched(&["tracked.bin"]);
+        write(&dir.0, "tracked.bin", "bin\0ary");
+        write(&dir.0, "untracked.bin", "bin\0ary");
+
+        assert_eq!(
+            [
+                diff_of(&dir.0, "tracked.bin"),
+                diff_of(&dir.0, "untracked.bin")
+            ],
+            [None, None]
+        );
+    }
+
+    #[test]
+    fn line_endings_changed_by_git_are_not_a_change() {
+        let dir = branched(&["a.txt"]);
+        run(&dir.0, &["config", "core.autocrlf", "true"]);
+        write(&dir.0, "a.txt", "content of a.txt\r\n");
+
+        assert_eq!(listed(&dir.0), [""; 0]);
+    }
+
+    #[test]
+    fn a_file_that_changed_type_is_one_file() {
+        let dir = branched(&["a.txt"]);
+        // A symbolic link written straight into the index: a real one needs rights on Windows.
+        run(&dir.0, &["config", "core.symlinks", "false"]);
+        write(&dir.0, "a.txt", "target");
+        let id = read(&dir.0, &["hash-object", "-w", "a.txt"]).unwrap();
+        let link = format!("120000,{},a.txt", id.trim_end());
+        run(&dir.0, &["update-index", "--cacheinfo", &link]);
+
+        assert_eq!(listed(&dir.0), ["Changed a.txt"]);
+        assert_eq!(
+            diff_of(&dir.0, "a.txt"),
+            text_diff(
+                "content of a.txt\n",
+                "@@ -1 +0,0 @@\n-content of a.txt\n@@ -0,0 +1 @@\n+target\n\\ No newline at end of file\n"
+            )
+        );
+    }
+
+    #[test]
+    fn the_hunks_do_not_depend_on_the_settings_of_the_user() {
+        let dir = repository("main");
+        write(
+            &dir.0,
+            "a.txt",
+            "1\n2\n\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n",
+        );
+        commit_all(&dir.0);
+        run(&dir.0, &["checkout", "-q", "-b", "work"]);
+        write(
+            &dir.0,
+            "a.txt",
+            "1\ntwo\n\n4\n5\n6\n7\n8\n9\n10\n11\ntwelve\n13\n",
+        );
+        for setting in [
+            ["diff.context", "1"],
+            ["diff.interHunkContext", "20"],
+            ["diff.suppressBlankEmpty", "true"],
+            ["color.diff", "always"],
+        ] {
+            run(&dir.0, &["config", setting[0], setting[1]]);
+        }
+
+        assert_eq!(
+            diff_of(&dir.0, "a.txt").unwrap().patch,
+            "@@ -1,5 +1,5 @@\n 1\n-2\n+two\n \n 4\n 5\n@@ -9,5 +9,5 @@\n 9\n 10\n 11\n-12\n+twelve\n 13\n"
+        );
+    }
+
+    #[test]
+    fn a_submodule_shows_the_commit_it_points_to() {
+        let dir = repository("main");
+        let first = read(&dir.0, &["rev-parse", "HEAD"]).unwrap();
+        let point_to = |id: &str| {
+            let link = format!("160000,{},sub", id.trim_end());
+            run(&dir.0, &["update-index", "--add", "--cacheinfo", &link]);
+        };
+        // An empty folder is a submodule nobody filled in.
+        fs::create_dir(dir.0.join("sub")).unwrap();
+        point_to(&first);
+        commit(&dir.0);
+        run(&dir.0, &["checkout", "-q", "-b", "work"]);
+        let second = read(&dir.0, &["rev-parse", "HEAD"]).unwrap();
+        point_to(&second);
+
+        assert_eq!(
+            diff_of(&dir.0, "sub").unwrap().old,
+            format!("Subproject commit {first}")
+        );
+    }
+
+    #[test]
+    fn a_binary_file_is_only_read_at_the_start() {
+        struct Rest;
+        impl Read for Rest {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::other("read past the start"))
+            }
+        }
+        let file = (&[0u8; 8000][..]).chain(Rest);
+
+        assert_eq!(read_text(file).map_err(|e| e.to_string()), Ok(None));
+    }
+
+    #[test]
+    fn an_untracked_file_that_cannot_be_read_does_not_stop_the_others() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = branched(&[]);
+        write(&dir.0, "held.log", "x\n");
+        write(&dir.0, "other.txt", "y\n");
+        // As another program that shares it with no one would.
+        let _held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(dir.0.join("held.log"))
+            .unwrap();
+
+        assert_eq!(listed(&dir.0), ["New held.log", "New other.txt"]);
+        let opened = dir.0.to_str().unwrap().to_string();
+        let files = tauri::async_runtime::block_on(crate::open_repository(opened))
+            .unwrap()
+            .files;
+        assert!(files[0].unreadable && files[0].diff.is_none());
+        assert!(!files[1].unreadable && files[1].diff.is_some());
+    }
+
+    #[test]
+    fn the_repository_says_which_branch_it_is_compared_with() {
+        let compared = |folder: &Path| {
+            let folder = folder.to_str().unwrap().to_string();
+            tauri::async_runtime::block_on(crate::open_repository(folder))
+                .unwrap()
+                .main
+        };
+        let dir = branched(&[]);
+        assert_eq!(compared(&dir.0), "main");
+
+        run(&dir.0, &["update-ref", "refs/remotes/origin/trunk", "main"]);
+        let head = "refs/remotes/origin/HEAD";
+        run(&dir.0, &["symbolic-ref", head, "refs/remotes/origin/trunk"]);
+        assert_eq!(compared(&dir.0), "origin/trunk");
+    }
+
+    #[test]
+    fn a_binary_file_only_moved_or_with_its_mode_changed_carries_no_content() {
+        let dir = repository("main");
+        for (name, content) in [
+            ("moved.bin", "bin\0ary"),
+            ("mode.bin", "bin\0mode"),
+            ("changed.bin", "bin\0old"),
+            ("moved.txt", "moved\n"),
+            ("mode.txt", "mode\n"),
+            ("z.txt", "old\n"),
+        ] {
+            write(&dir.0, name, content);
+        }
+        commit_all(&dir.0);
+        run(&dir.0, &["checkout", "-q", "-b", "work"]);
+        run(&dir.0, &["mv", "moved.bin", "renamed.bin"]);
+        run(&dir.0, &["mv", "moved.txt", "renamed.txt"]);
+        run(
+            &dir.0,
+            &["update-index", "--chmod=+x", "mode.bin", "mode.txt"],
+        );
+        write(&dir.0, "changed.bin", "bin\0new");
+        write(&dir.0, "z.txt", "new\n");
+
+        assert_eq!(
+            [
+                diff_of(&dir.0, "renamed.bin"),
+                diff_of(&dir.0, "mode.bin"),
+                diff_of(&dir.0, "renamed.txt"),
+                diff_of(&dir.0, "mode.txt"),
+                // Its own old content, not that of the binary listed before it.
+                diff_of(&dir.0, "z.txt"),
+            ],
+            [
+                None,
+                None,
+                text_diff("moved\n", ""),
+                text_diff("mode\n", ""),
+                text_diff("old\n", "@@ -1 +1 @@\n-old\n+new\n"),
+            ]
         );
     }
 }
