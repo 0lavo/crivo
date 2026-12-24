@@ -30,3 +30,14 @@ export function findInDiff(diff: ReturnType<typeof readDiff>, text: string): Mat
   }
   return found;
 }
+
+/** The line of `text` that holds `content`, the closest one to `line`: what was searched may be
+    newer than what is on screen. */
+export function nearestLine(text: string, line: number, content: string): number {
+  const all = lines(text.replace(/\r\n/g, "\n"));
+  const at = Math.max(0, Math.min(line, all.length) - 1);
+  for (let distance = 0; distance < all.length; distance++) {
+    for (const i of [at - distance, at + distance]) if (all[i]?.includes(content)) return i + 1;
+  }
+  return at + 1;
+}
