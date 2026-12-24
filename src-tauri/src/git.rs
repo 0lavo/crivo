@@ -6,6 +6,7 @@ use std::io::ErrorKind;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Windows flag: do not flash a console window for each `git` call.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -70,9 +71,10 @@ impl fmt::Display for OpenError {
     }
 }
 
-/// Runs `git -C folder args`. A command that fails is still `Ok`: check `output.status`.
-fn git(folder: &Path, args: &[&str]) -> Result<Output, OpenError> {
-    Command::new("git")
+/// `git -C folder args`, ready to run.
+fn command(folder: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new("git");
+    command
         // Reading must never lock the index the agent is writing to.
         .arg("--no-optional-locks")
         .arg("-C")
@@ -83,12 +85,51 @@ fn git(folder: &Path, args: &[&str]) -> Result<Output, OpenError> {
         .env_remove("GIT_WORK_TREE")
         // Error messages in English, so they can be recognised.
         .env("LC_ALL", "C")
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .map_err(|error| match error.kind() {
-            ErrorKind::NotFound => OpenError::GitNotInstalled,
-            _ => OpenError::Git(error.to_string()),
-        })
+        .creation_flags(CREATE_NO_WINDOW);
+    command
+}
+
+/// Runs it. A command that fails is still `Ok`: check `output.status`.
+fn output(mut command: Command) -> Result<Output, OpenError> {
+    command.output().map_err(|error| match error.kind() {
+        ErrorKind::NotFound => OpenError::GitNotInstalled,
+        _ => OpenError::Git(error.to_string()),
+    })
+}
+
+fn git(folder: &Path, args: &[&str]) -> Result<Output, OpenError> {
+    output(command(folder, args))
+}
+
+/// A copy of the index for `git diff` to use: it rewrites the index it reads, even with
+/// `--no-optional-locks`. Removed when dropped.
+struct IndexCopy(PathBuf);
+
+impl IndexCopy {
+    fn new(root: &Path) -> Result<Self, OpenError> {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let args = ["rev-parse", "--path-format=absolute", "--git-path", "index"];
+        let index = read(root, &args)?;
+        let copy = Self(std::env::temp_dir().join(format!(
+            "crivo-index-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        )));
+        // `fs::copy` keeps the file's date, which Git uses to spot changes made in the same instant.
+        match std::fs::copy(index.trim_end_matches(['\r', '\n']), &copy.0) {
+            // No index yet is the same for Git with the copy as without it.
+            Err(error) if error.kind() != ErrorKind::NotFound => {
+                Err(OpenError::Git(error.to_string()))
+            }
+            _ => Ok(copy),
+        }
+    }
+}
+
+impl Drop for IndexCopy {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
 }
 
 /// What Git printed, without the final line break.
@@ -101,7 +142,11 @@ fn text(bytes: &[u8]) -> String {
 
 /// What a command that must succeed printed.
 fn read(folder: &Path, args: &[&str]) -> Result<String, OpenError> {
-    let output = git(folder, args)?;
+    succeeded(command(folder, args))
+}
+
+fn succeeded(command: Command) -> Result<String, OpenError> {
+    let output = output(command)?;
     if !output.status.success() {
         return Err(OpenError::Git(text(&output.stderr)));
     }
@@ -126,10 +171,11 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
     let base = text(&found.stdout);
     // `-z`: paths come whole, separated by NUL, with no quoting.
     // `--find-renames`: whatever `diff.renames` says in the user's settings.
-    let diff = read(
-        root,
-        &["diff", "--name-status", "--find-renames", "-z", &base, "--"],
-    )?;
+    let index = IndexCopy::new(root)?;
+    let args = ["diff", "--name-status", "--find-renames", "-z", &base, "--"];
+    let mut diff = command(root, &args);
+    diff.env("GIT_INDEX_FILE", &index.0);
+    let diff = succeeded(diff)?;
     // By path, so that no file is listed twice.
     let mut files = BTreeMap::new();
     let mut fields = diff.split_terminator('\0');
@@ -239,7 +285,6 @@ pub fn main_branch(root: &Path) -> Result<String, OpenError> {
 mod tests {
     use super::*;
     use std::fs;
-    use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// A folder in %TEMP%, removed when the test ends.
     struct TempDir(PathBuf);
@@ -659,5 +704,26 @@ mod tests {
         commit_all(&dir.0);
 
         assert_eq!(listed(&dir.0), ["New later.txt"]);
+    }
+
+    #[test]
+    fn opening_a_repository_does_not_write_its_index() {
+        let dir = branched(&["touched.txt"]);
+        // Same content, another date: `git diff` would rewrite the index to record it.
+        let file = fs::File::options()
+            .write(true)
+            .open(dir.0.join("touched.txt"))
+            .unwrap();
+        file.set_modified(std::time::SystemTime::UNIX_EPOCH)
+            .unwrap();
+        drop(file);
+        let index = dir.0.join(".git/index");
+        let before = fs::read(&index).unwrap();
+
+        assert_eq!(listed(&dir.0), [""; 0]);
+        assert!(
+            fs::read(&index).unwrap() == before,
+            "the index was rewritten"
+        );
     }
 }
