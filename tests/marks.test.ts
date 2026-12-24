@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { loadMarks, reviewState, saveMark } from "../src/marks.ts";
+
+/** The part of the browser's `localStorage` that the marks use. */
+function storage() {
+  const items = new Map<string, string>();
+  return {
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => void items.set(key, value),
+  };
+}
+
+const file = { path: "src/a.ts", version: "v1" };
+
+test("a mark is still there after the app is closed and opened again", () => {
+  const store = storage();
+  assert.equal(reviewState(loadMarks(store, "C:/repo", "work"), file), "pending");
+
+  const marks = saveMark(store, "C:/repo", "work", file, true);
+  assert.equal(reviewState(marks, file), "reviewed");
+  assert.equal(reviewState(loadMarks(store, "C:/repo", "work"), file), "reviewed");
+});
