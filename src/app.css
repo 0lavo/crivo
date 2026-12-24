@@ -1,4 +1,5 @@
-/* Official IBM files, unmodified: "Plex" is a reserved name. Licence in public/OFL-IBM-Plex.txt. */
+/* Official IBM and Adobe files, unmodified: "Plex" and "Source" are reserved names.
+   Licences in public/. */
 @font-face {
   font-family: "IBM Plex Sans";
   src: url("./fonts/IBMPlexSans-Regular.woff2") format("woff2");
@@ -6,6 +7,12 @@
 @font-face {
   font-family: "IBM Plex Mono";
   src: url("./fonts/IBMPlexMono-Regular.woff2") format("woff2");
+}
+
+/* The Agent's words, so that they are told apart from code. */
+@font-face {
+  font-family: "Source Serif 4";
+  src: url("./fonts/SourceSerif4-Regular.ttf.woff2") format("woff2");
 }
 
 /* light-dark() follows the Windows theme. Colours from docs/design.md. */
@@ -17,6 +24,8 @@
   --separator: light-dark(#d9dce0, #2b2e33);
   --open-file: light-dark(#e9ebee, #22252a);
   --selected: light-dark(#cfe1fb, #1f3d61);
+  --reason: light-dark(#33373c, #c6c9ce);
+  --route: light-dark(#b9bec4, #4a4e55);
   --dimmed: light-dark(#646971, #8b9098);
   --added: light-dark(#e1f3e6, #13291d);
   --added-bar: light-dark(#2a8f4c, #45b36b);

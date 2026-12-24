@@ -3,7 +3,7 @@
   import type { ChangedFile } from "./files";
   import { showDiff } from "./view";
 
-  let { file }: { file: ChangedFile } = $props();
+  let { file, reason }: { file: ChangedFile; reason?: string | null } = $props();
 
   const diff = $derived(file.diff && readDiff(file.diff.old, file.diff.patch));
   const added = $derived(diff?.changes.reduce((sum, c) => sum + c.toB - c.fromB, 0));
@@ -31,6 +31,7 @@
         }}>Whole file</button
       >
     {/if}
+    {#if reason}<p class="reason">{reason}</p>{/if}
   </header>
   {#if diff}
     <div
@@ -84,6 +85,14 @@
 
   button {
     margin-left: auto;
+  }
+
+  .reason {
+    flex-basis: 100%;
+    margin: 0;
+    padding: 0;
+    color: var(--text);
+    font: 19px/1.45 "Source Serif 4", serif;
   }
 
   .editor {
