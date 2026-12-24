@@ -30,15 +30,16 @@
   let whole = $state(untrack(() => kept?.whole ?? false));
   let shown: ReturnType<typeof showDiff> | undefined;
   let show = $state<HTMLButtonElement>();
+  let panel: HTMLElement;
 
   export function selectAll() {
     shown?.selectAll();
   }
 
-  /** So that the keyboard reads on: the code, or the button that shows it. */
+  /** So that the keyboard reads on: the code, or the button that shows it, or else the file. */
   export function focus() {
     if (shown) shown.focus();
-    else show?.focus();
+    else (show ?? panel).focus();
   }
 
   export function keep(): Kept {
@@ -56,7 +57,7 @@
   }
 </script>
 
-<section aria-label={file.path}>
+<section aria-label={file.path} tabindex="-1" bind:this={panel}>
   <header>
     <h2>{file.path}</h2>
     <span class="status">{file.status}{file.old_path ? ` from ${file.old_path}` : ""}</span>

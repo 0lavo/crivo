@@ -37,3 +37,9 @@ test("the next file not reviewed goes round the end of the list", () => {
   // From the Plan, the first one not reviewed.
   assert.equal(nextPending(files, undefined, reviewed("a")), "b");
 });
+
+test("a key held down does not mark files that were never seen", () => {
+  assert.equal(shortcut(press("r", { repeat: true }), false), undefined);
+  // Moving through the list with the key held is fine.
+  assert.equal(shortcut(press("j", { repeat: true }), false), "next");
+});

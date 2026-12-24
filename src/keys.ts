@@ -4,11 +4,12 @@ const actions: Record<string, Action> = { j: "next", k: "previous", r: "review",
 
 /** What a key press asks for. */
 export function shortcut(
-  press: { key: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean },
+  press: { key: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean; repeat?: boolean },
   typing: boolean,
 ): Action | undefined {
   if (typing || press.ctrlKey || press.altKey || press.metaKey) return;
-  return actions[press.key.toLowerCase()];
+  const action = actions[press.key.toLowerCase()];
+  return press.repeat && action === "review" ? undefined : action;
 }
 
 /** The file `step` places from `current` in the list; from outside the list, only forwards. */
