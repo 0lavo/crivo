@@ -1366,4 +1366,24 @@ mod tests {
         assert_eq!(files[0].version, "5626abf0f72e58d7a153368ba57db4c673c0e171");
         assert_eq!(files[1].version, "f719efd430d52bcfc8566a43b2eb655688d38871");
     }
+
+    #[test]
+    fn committing_a_file_git_keeps_with_crlf_does_not_change_its_version() {
+        let dir = branched(&[]);
+        run(&dir.0, &["config", "core.autocrlf", "false"]);
+        write(&dir.0, "a.txt", "one\r\n");
+        commit_all(&dir.0);
+        // Git for Windows' default, on a repository that already holds CRLF.
+        run(&dir.0, &["config", "core.autocrlf", "true"]);
+        write(&dir.0, "a.txt", "two\r\n");
+        let version = || {
+            let folder = dir.0.to_str().unwrap().to_string();
+            let opened = tauri::async_runtime::block_on(crate::open_repository(folder));
+            opened.unwrap().files[0].version.clone()
+        };
+
+        let before = version();
+        commit_all(&dir.0);
+        assert_eq!(version(), before);
+    }
 }
