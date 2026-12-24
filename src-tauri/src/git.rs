@@ -545,6 +545,55 @@ pub fn state(folder: &Path) -> Result<String, OpenError> {
     Ok(state)
 }
 
+#[derive(Debug, serde::Serialize)]
+pub struct Hit {
+    pub path: String,
+    /// From 1.
+    pub line: u32,
+    pub text: String,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct Search {
+    pub hits: Vec<Hit>,
+}
+
+/// The lines with `text`, as typed, in every file of `root` that Git does not ignore.
+pub fn search(root: &Path, text: &str) -> Result<Search, OpenError> {
+    let mut grep = command(
+        root,
+        &[
+            "grep",
+            "-n",
+            "-z",
+            "-F",
+            "--untracked",
+            "--no-color",
+            // The user's settings must not bring in what `--untracked` cannot search.
+            "--no-recurse-submodules",
+            "--full-name",
+            "-e",
+        ],
+    );
+    grep.arg(text);
+    let found = output(grep)?;
+    let hits = found
+        .stdout
+        .split(|byte| *byte == b'\n')
+        .filter_map(|record| {
+            let mut fields = record.splitn(3, |byte| *byte == 0);
+            Some(Hit {
+                path: String::from_utf8_lossy(fields.next()?).into_owned(),
+                line: std::str::from_utf8(fields.next()?).ok()?.parse().ok()?,
+                text: String::from_utf8_lossy(fields.next()?)
+                    .trim_end_matches('\r')
+                    .to_string(),
+            })
+        })
+        .collect();
+    Ok(Search { hits })
+}
+
 /// The repository that contains `folder`: its root and current branch.
 pub fn read_repository(folder: &Path) -> Result<Repository, OpenError> {
     let top = git(folder, &["rev-parse", "--show-toplevel"])?;
@@ -1562,5 +1611,33 @@ mod tests {
         run(&dir.0, &["checkout", "-q", "--orphan", "alone"]);
         commit(&dir.0);
         assert_ne!(state(&dir.0), opened);
+    }
+
+    fn search_in(folder: &Path, text: &str) -> Search {
+        let folder = folder.to_str().unwrap().to_string();
+        tauri::async_runtime::block_on(crate::search(folder, text.into())).unwrap()
+    }
+
+    /// What a search of `folder` shows, one "path:line text" per hit.
+    fn found(folder: &Path, text: &str) -> Vec<String> {
+        search_in(folder, text)
+            .hits
+            .iter()
+            .map(|hit| format!("{}:{} {}", hit.path, hit.line, hit.text))
+            .collect()
+    }
+
+    #[test]
+    fn a_search_reads_unchanged_and_new_files_but_not_ignored_ones() {
+        let dir = branched(&["kept.txt"]);
+        write(&dir.0, "new.txt", "a needle here\n");
+        write(&dir.0, ".gitignore", "hidden.txt\n");
+        write(&dir.0, "hidden.txt", "a needle too\n");
+
+        assert_eq!(
+            found(&dir.0, "content of kept"),
+            ["kept.txt:1 content of kept.txt"]
+        );
+        assert_eq!(found(&dir.0, "needle"), ["new.txt:1 a needle here"]);
     }
 }
