@@ -5,15 +5,23 @@ export function watch(options: {
   paused: () => Promise<boolean>;
   changed: () => void;
   every?: number;
-}): void {
+}): () => void {
   const { baseline, state, paused, changed, every = 5000 } = options;
+  let stopped = false;
+  let next: ReturnType<typeof setTimeout>;
   const check = async () => {
     try {
-      if (!(await paused()) && (await state()) !== baseline) return changed();
+      const differs = !(await paused()) && (await state()) !== baseline;
+      if (stopped) return;
+      if (differs) return changed();
     } catch {
       // A check that fails says nothing: the next one may work.
     }
-    setTimeout(check, every);
+    if (!stopped) next = setTimeout(check, every);
   };
-  setTimeout(check, every);
+  next = setTimeout(check, every);
+  return () => {
+    stopped = true;
+    clearTimeout(next);
+  };
 }

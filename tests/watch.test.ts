@@ -83,3 +83,15 @@ test("a check that fails is tried again", async (t) => {
   await pass(5);
   assert.equal(seen.notices, 1);
 });
+
+test("says nothing after it is stopped, even with a check under way", async (t) => {
+  const { seen, options, pass } = watched(t);
+  const answer: ((state: string) => void)[] = [];
+  const stop = watch({ ...options, state: () => new Promise((done) => void answer.push(done)) });
+  await pass(5);
+
+  stop();
+  answer[0]("edited");
+  await pass(30);
+  assert.deepEqual([seen.notices, answer.length], [0, 1]);
+});
