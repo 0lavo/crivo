@@ -1,7 +1,9 @@
-/** The files marked as reviewed. Kept in the app's own storage, outside the repository. */
-export type Marks = Record<string, string>;
+/** A file without blocks is marked by the version of its content; one with blocks, block by block. */
+type Mark = string | { blocks: string[] };
+/** What was reviewed. Kept in the app's own storage, outside the repository. */
+export type Marks = Record<string, Mark>;
 type Store = Pick<Storage, "getItem" | "setItem">;
-type File = { path: string; version: string };
+type File = { path: string; version: string; blocks?: string[] };
 
 const key = (root: string, branch: string) => `reviewed:${JSON.stringify([root, branch])}`;
 
@@ -23,7 +25,32 @@ export function saveMark(store: Store, root: string, branch: string, file: File,
   return marks;
 }
 
+/** Which of the file's blocks are reviewed, in their order. */
+export function reviewedBlocks(marks: Marks, file: File): boolean[] {
+  const mark = Object.hasOwn(marks, file.path) ? marks[file.path] : undefined;
+  return (file.blocks ?? []).map((block) => typeof mark === "object" && mark.blocks.includes(block));
+}
+
+export function saveBlockMark(
+  store: Store,
+  root: string,
+  branch: string,
+  file: File,
+  index: number,
+  reviewed: boolean,
+): Marks {
+  const marks = loadMarks(store, root, branch);
+  const done = reviewedBlocks(marks, file);
+  done[index] = reviewed;
+  const blocks = file.blocks!.filter((_, i) => done[i]);
+  if (blocks.length) marks[file.path] = { blocks };
+  else delete marks[file.path];
+  store.setItem(key(root, branch), JSON.stringify(marks));
+  return marks;
+}
+
 export function reviewState(marks: Marks, file: File): "reviewed" | "changed" | "pending" {
   if (!Object.hasOwn(marks, file.path)) return "pending";
+  if (file.blocks?.length) return reviewedBlocks(marks, file).every(Boolean) ? "reviewed" : "pending";
   return marks[file.path] === file.version ? "reviewed" : "changed";
 }

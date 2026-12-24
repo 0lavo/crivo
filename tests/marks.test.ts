@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { loadMarks, reviewState, saveMark } from "../src/marks.ts";
+import { loadMarks, reviewState, saveBlockMark, saveMark } from "../src/marks.ts";
 
 /** The part of the browser's `localStorage` that the marks use. */
 function storage() {
@@ -53,4 +53,17 @@ test("a storage that holds something else counts as nothing reviewed", () => {
 
     assert.deepEqual(loadMarks(store, "C:/repo", "work"), {}, held);
   }
+});
+
+/** A file with these blocks; the version stands for everything in it. */
+const withBlocks = (version: string, ...blocks: string[]) => ({ path: "src/b.ts", version, blocks });
+
+test("a file is reviewed when all of its blocks are", () => {
+  const store = storage();
+  const two = withBlocks("v1", "one:0", "two:0");
+
+  assert.equal(reviewState(saveBlockMark(store, "C:/repo", "work", two, 0, true), two), "pending");
+  assert.equal(reviewState(saveBlockMark(store, "C:/repo", "work", two, 1, true), two), "reviewed");
+  // Taking one back is not a change of the file.
+  assert.equal(reviewState(saveBlockMark(store, "C:/repo", "work", two, 1, false), two), "pending");
 });
