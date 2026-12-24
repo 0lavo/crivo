@@ -23,6 +23,8 @@ pub struct Repository {
     /// What the Agent wrote in `.crivo/revisao.md`, if the file is there.
     pub plan: Option<String>,
     pub plan_unreadable: bool,
+    /// What `repository_state` said just before the content was read.
+    pub state: String,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -498,6 +500,14 @@ fn piped(root: &Path, args: &[&str], input: String) -> Result<Vec<u8>, OpenError
     Ok(output.stdout)
 }
 
+/// Everything that a refresh could show differently, without reading what is in the files. Two
+/// states are only ever compared: equal means there is nothing new.
+pub fn state(folder: &Path) -> Result<String, OpenError> {
+    let repository = read_repository(folder)?;
+    let head = read(&repository.root, &["rev-parse", "HEAD"])?;
+    Ok(format!("{}\0{head}", repository.branch))
+}
+
 /// The repository that contains `folder`: its root and current branch.
 pub fn read_repository(folder: &Path) -> Result<Repository, OpenError> {
     let top = git(folder, &["rev-parse", "--show-toplevel"])?;
@@ -535,6 +545,7 @@ pub fn read_repository(folder: &Path) -> Result<Repository, OpenError> {
         files: Vec::new(),
         plan: None,
         plan_unreadable: false,
+        state: String::new(),
     })
 }
 
@@ -1385,5 +1396,28 @@ mod tests {
         let before = version();
         commit_all(&dir.0);
         assert_eq!(version(), before);
+    }
+
+    /// What a check says about `folder` now.
+    fn state(folder: &Path) -> String {
+        let folder = folder.to_str().unwrap().to_string();
+        tauri::async_runtime::block_on(crate::repository_state(folder)).unwrap()
+    }
+
+    /// What the app keeps to compare with: the state it was given when it opened `folder`.
+    fn state_at_open(folder: &Path) -> String {
+        let folder = folder.to_str().unwrap().to_string();
+        let opened = tauri::async_runtime::block_on(crate::open_repository(folder));
+        opened.unwrap().state
+    }
+
+    #[test]
+    fn an_untouched_repository_keeps_its_state_and_a_commit_changes_it() {
+        let dir = branched(&["a.txt"]);
+        let opened = state_at_open(&dir.0);
+        assert_eq!(state(&dir.0), opened);
+
+        commit(&dir.0);
+        assert_ne!(state(&dir.0), opened);
     }
 }
