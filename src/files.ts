@@ -24,5 +24,5 @@ const lockfiles = new Set([
 
 /** Noise: the file is listed where it is, and its lines wait for "show". */
 export function startsClosed(path: string, changedLines: number): boolean {
-  return lockfiles.has(path.slice(path.lastIndexOf("/") + 1));
+  return changedLines > 1000 || lockfiles.has(path.slice(path.lastIndexOf("/") + 1));
 }

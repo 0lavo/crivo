@@ -29,3 +29,8 @@ test("starts a lockfile closed, wherever it is and however little changed", () =
     assert.equal(startsClosed(path, 1), false, path);
   }
 });
+
+test("starts closed a file with more than 1000 changed lines", () => {
+  assert.equal(startsClosed("src/a.ts", 1000), false);
+  assert.equal(startsClosed("src/a.ts", 1001), true);
+});
