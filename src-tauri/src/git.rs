@@ -609,6 +609,13 @@ pub fn search(root: &Path, text: &str) -> Result<Search, OpenError> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let mut running = grep.spawn().map_err(failed)?;
+    // Drained on the side: a pipe full of warnings would hold Git, and the search with it.
+    let mut warnings = running.stderr.take().expect("piped");
+    let warnings = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = warnings.read_to_end(&mut bytes);
+        bytes
+    });
     // Read as it comes: a common word can have millions of hits, and only the first are wanted.
     let mut lines = BufReader::new(running.stdout.take().expect("piped")).split(b'\n');
     let mut hits = Vec::new();
@@ -627,10 +634,11 @@ pub fn search(root: &Path, text: &str) -> Result<Search, OpenError> {
         // It would go on writing to a pipe nobody reads.
         let _ = running.kill();
     }
-    let ended = running.wait_with_output().map_err(failed)?;
+    let ended = running.wait().map_err(failed)?;
+    let warnings = warnings.join().unwrap_or_default();
     // 1 is "nothing found"; a file that cannot be read still leaves the others.
-    if hits.is_empty() && !matches!(ended.status.code(), Some(0 | 1)) {
-        return Err(OpenError::Git(self::text(&ended.stderr)));
+    if hits.is_empty() && !matches!(ended.code(), Some(0 | 1)) {
+        return Err(OpenError::Git(self::text(&warnings)));
     }
     Ok(Search { hits, more })
 }

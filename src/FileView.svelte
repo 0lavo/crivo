@@ -53,11 +53,11 @@
     box?.select();
   }
 
-  /** Whether there was a search to close. */
+  /** Whether there was a search to close. What a result of the repository lit goes out too. */
   export function closeFind() {
+    shown?.search("");
     if (!finding) return false;
     finding = false;
-    shown?.search("");
     focus();
     return true;
   }

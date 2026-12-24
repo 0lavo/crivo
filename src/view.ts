@@ -279,6 +279,18 @@ export function showDiff(
   const drawn = (then: () => void) =>
     requestAnimationFrame(() => requestAnimationFrame(() => view.dom.isConnected && then()));
 
+  /** Scrolls a long line until the characters `from`–`to` are on screen. */
+  function sideways(line: Element | null | undefined, from: number, to: number) {
+    const box = line && stretch(line, from, to)?.getBoundingClientRect();
+    if (box) view.scrollDOM.scrollLeft += Math.max(0, box.right - view.scrollDOM.getBoundingClientRect().right + 40);
+  }
+
+  /** The drawn line that starts at `position`. */
+  const lineAt = (position: number) => {
+    const node = view.domAtPos(position).node;
+    return (node instanceof Element ? node : node.parentElement)?.closest(".cm-line");
+  };
+
   /** Lights every place with `text` and brings `match` to the screen. */
   function search(text: string, match?: Match) {
     sought = text;
@@ -306,9 +318,7 @@ export function showDiff(
       const line = chunkAt(position)?.querySelectorAll(".cm-deletedLine")[match.line - 1 - change.fromA];
       if (!line) return;
       line.scrollIntoView({ block: "center" });
-      const box = stretch(line, match.from, match.to)?.getBoundingClientRect();
-      const scroller = view.scrollDOM.getBoundingClientRect();
-      if (box) view.scrollDOM.scrollLeft += Math.max(0, box.right - scroller.right + 40);
+      sideways(line, match.from, match.to);
     });
   }
 
@@ -323,6 +333,7 @@ export function showDiff(
     view.focus();
     goTo(at);
     repaint();
+    if (first) drawn(() => sideways(lineAt(line.from), first[0], first[1]));
   }
 
   const view = new EditorView({
@@ -380,8 +391,7 @@ export function showDiff(
     });
     // Once the editor has drawn it, down to where it was.
     drawn(() => {
-      const node = view.domAtPos(from).node;
-      const element = (node instanceof Element ? node : node.parentElement)?.closest(".cm-line");
+      const element = lineAt(from);
       if (!element) return;
       const top = view.scrollDOM.getBoundingClientRect().top;
       view.scrollDOM.scrollTop += element.getBoundingClientRect().top - top - at.offset;
