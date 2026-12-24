@@ -17,3 +17,11 @@ npm run tauri dev     # run the app, reloading on changes
 npm run check         # type check, tests and lint
 npm run tauri build   # release build: src-tauri/target/release/crivo.exe
 ```
+
+## Memory
+
+`scripts/measure-memory.ps1` starts the release build, adds up the memory of the app and its WebView2 processes, and closes it. On a computer without the build tools, copy `crivo.exe` and the script over:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File measure-memory.ps1 -Exe .\crivo.exe
+```
