@@ -11,3 +11,18 @@ export type ChangedFile = {
 export function sortByPath<T extends { path: string }>(files: T[]): T[] {
   return files.toSorted((a, b) => a.path.localeCompare(b.path, "en"));
 }
+
+const lockfiles = new Set([
+  "package-lock.json",
+  "pnpm-lock.yaml",
+  "yarn.lock",
+  "Cargo.lock",
+  "composer.lock",
+  "go.sum",
+  "packages.lock.json",
+]);
+
+/** Noise: the file is listed where it is, and its lines wait for "show". */
+export function startsClosed(path: string, changedLines: number): boolean {
+  return changedLines > 1000 || lockfiles.has(path.slice(path.lastIndexOf("/") + 1));
+}

@@ -43,6 +43,9 @@ const look = EditorView.theme({
   "&.cm-merge-b .cm-changedLine": { backgroundColor: "var(--added)" },
   "&.cm-merge-b .cm-deletedChunk": { backgroundColor: "var(--removed)" },
   "&.cm-merge-b .cm-deletedChunk del": { textDecoration: "none" },
+  // The library draws every removed line, however many. Off screen they are not laid out, which
+  // keeps a rewritten lockfile under the freeze limit of ADR 0005 (issue #8).
+  ".cm-deletedChunk .cm-deletedLine": { contentVisibility: "auto", containIntrinsicSize: "auto 24px" },
   ".cm-collapsedLines": { background: "var(--open-file)", color: "var(--secondary)" },
   ".cm-content > .cm-line.cm-phantom": { height: "0", lineHeight: "0", overflow: "hidden", padding: "0" },
   // With everything selected, we light the file's lines. The browser would also light the removed
