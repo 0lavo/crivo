@@ -22,7 +22,12 @@ body {
   background: var(--background);
   color: var(--text);
   font: 13px/1.5 "IBM Plex Sans", sans-serif;
-  font-variant-ligatures: none;
+}
+
+/* No ligatures, so that "!==" shows as written. Every `font` shorthand turns them back on,
+   and the build reorders declarations, hence the !important. */
+* {
+  font-variant-ligatures: none !important;
 }
 
 button {
