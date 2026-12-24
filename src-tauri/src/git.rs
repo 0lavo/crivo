@@ -103,13 +103,16 @@ fn read(folder: &Path, args: &[&str]) -> Result<String, OpenError> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// Everything that differs between the main branch and the working files.
+/// Everything that changed since the branch left `main`: committed, not committed and new.
 pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenError> {
+    // The merge-base: the last commit the branch and the main branch share.
+    let base = read(root, &["merge-base", main, "HEAD"])?;
+    let base = base.trim_end();
     // `-z`: paths come whole, separated by NUL, with no quoting.
     // `--find-renames`: whatever `diff.renames` says in the user's settings.
     let diff = read(
         root,
-        &["diff", "--name-status", "--find-renames", "-z", main, "--"],
+        &["diff", "--name-status", "--find-renames", "-z", base, "--"],
     )?;
     let mut files = Vec::new();
     let mut fields = diff.split_terminator('\0');
@@ -557,5 +560,18 @@ mod tests {
         run(&dir.0, &["mv", "old.txt", "renamed.txt"]);
 
         assert_eq!(listed(&dir.0), ["Renamed old.txt -> renamed.txt"]);
+    }
+
+    #[test]
+    fn what_landed_on_the_main_branch_afterwards_is_not_listed() {
+        let dir = branched(&[]);
+        write(&dir.0, "mine.txt", "mine\n");
+        commit_all(&dir.0);
+        run(&dir.0, &["checkout", "-q", "main"]);
+        write(&dir.0, "theirs.txt", "theirs\n");
+        commit_all(&dir.0);
+        run(&dir.0, &["checkout", "-q", "work"]);
+
+        assert_eq!(listed(&dir.0), ["New mine.txt"]);
     }
 }
