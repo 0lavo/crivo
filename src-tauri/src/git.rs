@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::io::{ErrorKind, Read, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -556,7 +556,11 @@ pub struct Hit {
 #[derive(Debug, serde::Serialize)]
 pub struct Search {
     pub hits: Vec<Hit>,
+    /// There are more than `MOST_HITS`; the rest were not read.
+    pub more: bool,
 }
+
+const MOST_HITS: usize = 1000;
 
 /// The lines with `text`, as typed but in any case, in every file of `root` that Git does not ignore.
 pub fn search(root: &Path, text: &str) -> Result<Search, OpenError> {
@@ -579,24 +583,52 @@ pub fn search(root: &Path, text: &str) -> Result<Search, OpenError> {
     grep.arg(text);
     // Every line holds nothing.
     if text.is_empty() {
-        return Ok(Search { hits: Vec::new() });
+        return Ok(Search {
+            hits: Vec::new(),
+            more: false,
+        });
     }
-    let found = output(grep)?;
-    let hits = found
-        .stdout
-        .split(|byte| *byte == b'\n')
-        .filter_map(|record| {
-            let mut fields = record.splitn(3, |byte| *byte == 0);
-            Some(Hit {
-                path: String::from_utf8_lossy(fields.next()?).into_owned(),
-                line: std::str::from_utf8(fields.next()?).ok()?.parse().ok()?,
-                text: String::from_utf8_lossy(fields.next()?)
-                    .trim_end_matches('\r')
-                    .to_string(),
-            })
-        })
-        .collect();
-    Ok(Search { hits })
+    let failed = |error: std::io::Error| OpenError::Git(error.to_string());
+    grep.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut running = grep.spawn().map_err(failed)?;
+    // Read as it comes: a common word can have millions of hits, and only the first are wanted.
+    let mut lines = BufReader::new(running.stdout.take().expect("piped")).split(b'\n');
+    let mut hits = Vec::new();
+    let mut more = false;
+    for record in lines.by_ref() {
+        let record = record.map_err(failed)?;
+        let Some(hit) = hit(&record) else { continue };
+        if hits.len() == MOST_HITS {
+            more = true;
+            break;
+        }
+        hits.push(hit);
+    }
+    drop(lines);
+    if more {
+        // It would go on writing to a pipe nobody reads.
+        let _ = running.kill();
+    }
+    let ended = running.wait_with_output().map_err(failed)?;
+    // 1 is "nothing found"; a file that cannot be read still leaves the others.
+    if hits.is_empty() && !matches!(ended.status.code(), Some(0 | 1)) {
+        return Err(OpenError::Git(self::text(&ended.stderr)));
+    }
+    Ok(Search { hits, more })
+}
+
+/// One line of `git grep -n -z`: path, line number and the line, told apart by zero bytes.
+fn hit(record: &[u8]) -> Option<Hit> {
+    let mut fields = record.splitn(3, |byte| *byte == 0);
+    Some(Hit {
+        path: String::from_utf8_lossy(fields.next()?).into_owned(),
+        line: std::str::from_utf8(fields.next()?).ok()?.parse().ok()?,
+        text: String::from_utf8_lossy(fields.next()?)
+            .trim_end_matches('\r')
+            .to_string(),
+    })
 }
 
 /// The repository that contains `folder`: its root and current branch.
@@ -1667,5 +1699,17 @@ mod tests {
         // Nothing typed, and nothing there.
         assert_eq!(found(&dir.0, ""), [""; 0]);
         assert_eq!(found(&dir.0, "absent"), [""; 0]);
+    }
+
+    #[test]
+    fn a_search_stops_at_a_thousand_results_and_says_there_are_more() {
+        let dir = branched(&[]);
+        write(&dir.0, "a.txt", &"needle\n".repeat(1000));
+        let all = search_in(&dir.0, "needle");
+        assert_eq!((all.hits.len(), all.more), (1000, false));
+
+        write(&dir.0, "b.txt", &"needle\n".repeat(50_000));
+        let cut = search_in(&dir.0, "needle");
+        assert_eq!((cut.hits.len(), cut.more), (1000, true));
     }
 }
