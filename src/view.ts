@@ -475,6 +475,15 @@ export function showDiff(
     ],
   });
 
+  // The library hides the whole margin from screen readers, and the boxes in it are not decoration.
+  if (start.blocks) {
+    const margin = view.dom.querySelector(".cm-gutters")!;
+    margin.removeAttribute("aria-hidden");
+    for (const column of margin.children) {
+      if (!column.classList.contains("cm-review")) column.setAttribute("aria-hidden", "true");
+    }
+  }
+
   function position(): Position {
     const top = view.scrollDOM.getBoundingClientRect().top;
     // Only the lines near the screen are drawn, in order.
