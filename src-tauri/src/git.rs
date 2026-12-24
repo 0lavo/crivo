@@ -253,7 +253,7 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
                 old_path: record.old_path,
                 diff,
                 unreadable: false,
-                version: String::new(),
+                version: record.new_blob.unwrap_or_default(),
             },
         );
     }
@@ -306,17 +306,22 @@ fn set_versions(root: &Path, files: &mut [ChangedFile]) -> Result<(), OpenError>
             file.version = diff.patch.clone();
         }
     }
-    let paths: String = to_hash
-        .iter()
-        .map(|file| format!("{}\n", file.path))
-        .collect();
-    let ids = piped(root, &["hash-object", "--stdin-paths"], paths)?;
-    let mut ids = str::from_utf8(&ids).unwrap_or_default().lines();
-    for file in to_hash {
-        file.version = ids
-            .next()
-            .ok_or_else(|| OpenError::Git("could not identify the files".into()))?
-            .to_string();
+    let mut next = 0;
+    while next < to_hash.len() {
+        let rest = &mut to_hash[next..];
+        let paths = rest.iter().map(|file| format!("{}\n", file.path)).collect();
+        let ids = piped(root, &["hash-object", "--stdin-paths"], paths)?;
+        let mut hashed = 0;
+        for (file, id) in rest
+            .iter_mut()
+            .zip(str::from_utf8(&ids).unwrap_or_default().lines())
+        {
+            file.version = id.to_string();
+            hashed += 1;
+        }
+        // Git stops at the first file it cannot read, such as one another program holds: that one
+        // keeps the id the diff gave it, and the others are asked for again.
+        next += hashed + 1;
     }
     Ok(())
 }
@@ -376,6 +381,8 @@ struct Record {
     old_blob: Option<String>,
     /// What a submodule pointed to at the merge-base: it has no file to read.
     old_commit: Option<String>,
+    /// The id of the file as it is now, which Git only knows when it is the one in the index.
+    new_blob: Option<String>,
     binary: bool,
 }
 
@@ -401,6 +408,9 @@ fn records(raw: &str) -> Vec<Record> {
         }
         let parts: Vec<&str> = record.split(' ').collect();
         let (old_mode, old_id, code) = (parts[0], parts[2], parts[4]);
+        let (new_mode, new_id) = (parts[1], parts[3]);
+        // All zeros stands for "not known": the file on disk differs from the index, or is gone.
+        let known = new_mode != "160000" && new_id.bytes().any(|digit| digit != b'0');
         let submodule = old_mode == ":160000";
         let status = match code {
             "A" => Status::New,
@@ -421,6 +431,7 @@ fn records(raw: &str) -> Vec<Record> {
             old_path,
             old_blob: (status != Status::New && !submodule).then(|| old_id.to_string()),
             old_commit: submodule.then(|| format!("Subproject commit {old_id}\n")),
+            new_blob: known.then(|| new_id.to_string()),
             binary: false,
         });
     }
@@ -1317,5 +1328,42 @@ mod tests {
         write(&dir.0, "image.bin", "a\0b");
         commit_all(&dir.0);
         assert_eq!(versions(), before);
+    }
+
+    #[test]
+    fn a_held_file_with_nothing_to_commit_opens_with_its_diff() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = branched(&["a.txt", "b.txt"]);
+        write(&dir.0, "a.txt", "one\n");
+        write(&dir.0, "b.txt", "two\n");
+        // Older than the index, or Git would read the file again to be sure of it.
+        fs::File::options()
+            .write(true)
+            .open(dir.0.join("a.txt"))
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3600))
+            .unwrap();
+        commit_all(&dir.0);
+        let _held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(dir.0.join("a.txt"))
+            .unwrap();
+
+        let folder = dir.0.to_str().unwrap().to_string();
+        let opened = tauri::async_runtime::block_on(crate::open_repository(folder));
+        let files = opened.unwrap().files;
+
+        assert_eq!(
+            files[0].diff,
+            text_diff(
+                "content of a.txt\n",
+                "@@ -1 +1 @@\n-content of a.txt\n+one\n"
+            )
+        );
+        assert!(!files[0].unreadable);
+        // The ids Git gives to "one\n" and "two\n": marks kept against them stay.
+        assert_eq!(files[0].version, "5626abf0f72e58d7a153368ba57db4c673c0e171");
+        assert_eq!(files[1].version, "f719efd430d52bcfc8566a43b2eb655688d38871");
     }
 }
