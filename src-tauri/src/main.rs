@@ -10,6 +10,8 @@ use std::path::Path;
 #[tauri::command]
 async fn open_repository(folder: String) -> Result<git::Repository, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        // Before reading: what changes meanwhile is then reported by the next check.
+        let state = git::state(Path::new(&folder));
         let mut repository = git::read_repository(Path::new(&folder))?;
         let main = git::main_branch(&repository.root)?;
         repository.files = git::changed_files(&repository.root, &main)?;
@@ -23,6 +25,7 @@ async fn open_repository(folder: String) -> Result<git::Repository, String> {
             // It is there and cannot be read: the diff is shown all the same.
             Err(_) => repository.plan_unreadable = true,
         }
+        repository.state = state?;
         Ok(repository)
     })
     .await
@@ -30,10 +33,19 @@ async fn open_repository(folder: String) -> Result<git::Repository, String> {
     .map_err(|error: git::OpenError| error.to_string())
 }
 
+/// Cheap enough to ask every few seconds.
+#[tauri::command]
+async fn repository_state(folder: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || git::state(Path::new(&folder)))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![open_repository])
+        .invoke_handler(tauri::generate_handler![open_repository, repository_state])
         .run(tauri::generate_context!())
         .expect("error while running Crivo");
 }

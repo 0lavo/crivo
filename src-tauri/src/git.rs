@@ -23,6 +23,8 @@ pub struct Repository {
     /// What the Agent wrote in `.crivo/revisao.md`, if the file is there.
     pub plan: Option<String>,
     pub plan_unreadable: bool,
+    /// What `repository_state` said just before the content was read.
+    pub state: String,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -176,9 +178,8 @@ fn succeeded(command: Command) -> Result<String, OpenError> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// Everything that changed since the branch left `main`: committed, not committed and new.
-pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenError> {
-    // The merge-base: the last commit the branch and the main branch share.
+/// The last commit the branch and `main` share.
+fn merge_base(root: &Path, main: &str) -> Result<String, OpenError> {
     let found = git(root, &["merge-base", main, "HEAD"])?;
     if !found.status.success() {
         let message = text(&found.stderr);
@@ -191,7 +192,12 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
             },
         );
     }
-    let base = text(&found.stdout);
+    Ok(text(&found.stdout))
+}
+
+/// Everything that changed since the branch left `main`: committed, not committed and new.
+pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenError> {
+    let base = merge_base(root, main)?;
     // One command for the list and the patch, so that the two cannot disagree.
     let index = IndexCopy::new(root)?;
     // The last flags keep Git's hunks the same whatever the user's settings say.
@@ -498,6 +504,47 @@ fn piped(root: &Path, args: &[&str], input: String) -> Result<Vec<u8>, OpenError
     Ok(output.stdout)
 }
 
+/// Everything that a refresh could show differently, without reading what is in the files. Two
+/// states are only ever compared: equal means there is nothing new.
+// shortcut: nine Git processes, about 0.4 s on the PC, off the interface thread. Ask one
+// `git status` instead if the laptop feels it.
+pub fn state(folder: &Path) -> Result<String, OpenError> {
+    let repository = read_repository(folder)?;
+    let root = &repository.root;
+    // A repository that cannot be shown is news too: Refresh then says why.
+    let base = match main_branch(root).and_then(|main| merge_base(root, &main)) {
+        Ok(base) => base,
+        Err(error) => return Ok(format!("{}\0{error}", repository.branch)),
+    };
+    let head = read(root, &["rev-parse", "HEAD"])?;
+    let index = IndexCopy::new(root)?;
+    let mut diff = command(
+        root,
+        &["diff", "--raw", "-z", "--no-abbrev", "--find-renames"],
+    );
+    diff.args([&base, "--"]).env("GIT_INDEX_FILE", &index.0);
+    let changed = succeeded(diff)?;
+    let untracked = read(root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+
+    // Size and date tell that a file already in the list was written again.
+    let mut state = format!(
+        "{}\0{base}\0{head}\0{changed}\0{untracked}",
+        repository.branch
+    );
+    let changed = records(&changed);
+    let paths = changed.iter().map(|record| record.path.as_str());
+    // The plan is kept out of Git, so it is not in either list.
+    for path in paths
+        .chain(untracked.split_terminator('\0'))
+        .chain([".crivo/revisao.md"])
+    {
+        if let Ok(metadata) = std::fs::metadata(root.join(path)) {
+            state += &format!("\0{}:{:?}", metadata.len(), metadata.modified().ok());
+        }
+    }
+    Ok(state)
+}
+
 /// The repository that contains `folder`: its root and current branch.
 pub fn read_repository(folder: &Path) -> Result<Repository, OpenError> {
     let top = git(folder, &["rev-parse", "--show-toplevel"])?;
@@ -535,6 +582,7 @@ pub fn read_repository(folder: &Path) -> Result<Repository, OpenError> {
         files: Vec::new(),
         plan: None,
         plan_unreadable: false,
+        state: String::new(),
     })
 }
 
@@ -1385,5 +1433,134 @@ mod tests {
         let before = version();
         commit_all(&dir.0);
         assert_eq!(version(), before);
+    }
+
+    /// What a check says about `folder` now.
+    fn state(folder: &Path) -> String {
+        let folder = folder.to_str().unwrap().to_string();
+        tauri::async_runtime::block_on(crate::repository_state(folder)).unwrap()
+    }
+
+    /// What the app keeps to compare with: the state it was given when it opened `folder`.
+    fn state_at_open(folder: &Path) -> String {
+        let folder = folder.to_str().unwrap().to_string();
+        let opened = tauri::async_runtime::block_on(crate::open_repository(folder));
+        opened.unwrap().state
+    }
+
+    #[test]
+    fn an_untouched_repository_keeps_its_state_and_a_commit_changes_it() {
+        let dir = branched(&["a.txt"]);
+        let opened = state_at_open(&dir.0);
+        assert_eq!(state(&dir.0), opened);
+
+        commit(&dir.0);
+        assert_ne!(state(&dir.0), opened);
+    }
+
+    #[test]
+    fn a_new_file_changes_the_state() {
+        let dir = branched(&["a.txt"]);
+        let opened = state_at_open(&dir.0);
+
+        write(&dir.0, "new.txt", "new\n");
+        assert_ne!(state(&dir.0), opened);
+    }
+
+    #[test]
+    fn editing_a_file_that_was_already_changed_changes_the_state() {
+        let dir = branched(&["a.txt"]);
+        write(&dir.0, "a.txt", "one edit\n");
+        write(&dir.0, "new.txt", "new\n");
+        let opened = state_at_open(&dir.0);
+
+        // `git status` says the same before and after each of these.
+        write(&dir.0, "a.txt", "another edit\n");
+        let after_tracked = state(&dir.0);
+        assert_ne!(after_tracked, opened);
+
+        write(&dir.0, "new.txt", "new, then edited\n");
+        assert_ne!(state(&dir.0), after_tracked);
+    }
+
+    #[test]
+    fn what_lands_on_the_main_branch_later_does_not_change_the_state() {
+        let dir = branched(&["a.txt"]);
+        write(&dir.0, "a.txt", "edited\n");
+        let opened = state_at_open(&dir.0);
+
+        // In another work tree, so that nothing here is touched.
+        let other = TempDir::new();
+        let path = other.0.to_str().unwrap();
+        run(&dir.0, &["worktree", "add", "-q", path, "main"]);
+        write(&other.0, "landed.txt", "on main\n");
+        commit_all(&other.0);
+
+        assert_eq!(state(&dir.0), opened);
+    }
+
+    #[test]
+    fn a_new_merge_base_changes_the_state() {
+        let dir = branched(&["a.txt"]);
+        write(&dir.0, "a.txt", "edited\n");
+        commit_all(&dir.0);
+        let opened = state_at_open(&dir.0);
+
+        // As after the branch is merged: nothing moves but the main branch.
+        run(&dir.0, &["branch", "-q", "-f", "main", "work"]);
+        assert_ne!(state(&dir.0), opened);
+    }
+
+    #[test]
+    fn writing_the_plan_changes_the_state() {
+        let dir = branched(&["a.txt"]);
+        // Kept out of Git, so Git says nothing about it.
+        write(&dir.0, ".crivo/.gitignore", "*\n");
+        let opened = state_at_open(&dir.0);
+
+        write(&dir.0, ".crivo/revisao.md", "the plan\n");
+        let written = state(&dir.0);
+        assert_ne!(written, opened);
+
+        write(&dir.0, ".crivo/revisao.md", "another\n");
+        assert_ne!(state(&dir.0), written);
+    }
+
+    #[test]
+    fn switching_branch_changes_the_state() {
+        let dir = branched(&["a.txt"]);
+        let opened = state_at_open(&dir.0);
+
+        // Same commit, same files: only the name differs.
+        run(&dir.0, &["checkout", "-q", "-b", "other"]);
+        assert_ne!(state(&dir.0), opened);
+    }
+
+    #[test]
+    fn checking_the_state_does_not_rewrite_the_index() {
+        let dir = branched(&["a.txt"]);
+        // Same content, another date: `git diff` would rewrite the index to record it.
+        fs::File::options()
+            .write(true)
+            .open(dir.0.join("a.txt"))
+            .unwrap()
+            .set_modified(std::time::SystemTime::UNIX_EPOCH)
+            .unwrap();
+        let index = dir.0.join(".git/index");
+        let before = fs::read(&index).unwrap();
+
+        state(&dir.0);
+        assert_eq!(fs::read(&index).unwrap(), before);
+    }
+
+    #[test]
+    fn a_branch_the_app_cannot_show_still_changes_the_state() {
+        let dir = branched(&["a.txt"]);
+        let opened = state_at_open(&dir.0);
+
+        // No history in common with "main": opening fails, and Refresh has to be there to say so.
+        run(&dir.0, &["checkout", "-q", "--orphan", "alone"]);
+        commit(&dir.0);
+        assert_ne!(state(&dir.0), opened);
     }
 }

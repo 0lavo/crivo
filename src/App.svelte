@@ -1,11 +1,13 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
+  import { getCurrentWindow } from "@tauri-apps/api/window";
   import { open } from "@tauri-apps/plugin-dialog";
   import { sortByPath, type ChangedFile } from "./files";
-  import FileView from "./FileView.svelte";
+  import FileView, { type Kept } from "./FileView.svelte";
   import { loadMarks, reviewState, saveMark, type Marks } from "./marks";
   import { orderByMap, readPlan } from "./plan";
   import PlanView from "./PlanView.svelte";
+  import { watch } from "./watch";
 
   type Repository = {
     root: string;
@@ -14,6 +16,7 @@
     files: ChangedFile[];
     plan: string | null;
     plan_unreadable: boolean;
+    state: string;
   };
 
   // `raw`: file contents are only read, never changed.
@@ -23,6 +26,14 @@
   let marks = $state.raw<Marks>({});
   let error = $state("");
   let busy = $state(false);
+  /** The repository is no longer what is on screen. */
+  let stale = $state(false);
+  /** Why the last refresh failed. */
+  let failed = $state("");
+  /** The file that was open, when a refresh found it with no changes. */
+  let gone = $state("");
+  let kept = $state.raw<Kept>();
+  let stopWatching: (() => void) | undefined;
   const name = $derived(repository?.root.split("/").filter(Boolean).at(-1));
   const read = $derived(
     repository &&
@@ -42,17 +53,65 @@
     marks = saveMark(localStorage, repository!.root, repository!.branch, file, reviewed);
   }
 
+  function choose(next: ChangedFile | "plan") {
+    selected = next;
+    kept = undefined;
+    gone = "";
+  }
+
+  /** Puts on screen what was just read, and watches for it to change. */
+  function take(opened: Repository) {
+    repository = { ...opened, files: sortByPath(opened.files) };
+    marks = loadMarks(localStorage, opened.root, opened.branch);
+    stale = false;
+    failed = "";
+    stopWatching?.();
+    stopWatching = watch({
+      baseline: opened.state,
+      state: () => invoke<string>("repository_state", { folder: opened.root }),
+      paused: () => getCurrentWindow().isMinimized(),
+      changed: () => (stale = true),
+    });
+  }
+
+  async function refresh() {
+    busy = true;
+    failed = "";
+    try {
+      const opened = await invoke<Repository>("open_repository", { folder: repository!.root });
+      // Taken now, not when the button was pressed: the reading went on meanwhile.
+      const reading = view && "keep" in view ? view.keep() : undefined;
+      const wasPlan = selected === "plan";
+      const path = selected && selected !== "plan" ? selected.path : gone;
+      take(opened);
+      // Under the same name, or else the file it was renamed to.
+      const same = (
+        listed.find((item) => item.file.path === path) ?? listed.find((item) => item.file.old_path === path)
+      )?.file;
+      gone = !wasPlan && path && !same ? path : "";
+      kept = same && reading && { ...reading, path: same.path };
+      if (wasPlan && plan) selected = "plan";
+      else if (gone) selected = undefined;
+      else selected = same ?? (plan ? "plan" : listed[0]?.file);
+    } catch (reason) {
+      failed = String(reason);
+    } finally {
+      busy = false;
+    }
+  }
+
   async function openFolder() {
     busy = true;
     try {
       const folder = await open({ directory: true });
       if (folder === null) return;
+      stopWatching?.();
       repository = undefined;
       selected = undefined;
-      error = "";
-      const opened = await invoke<Repository>("open_repository", { folder });
-      repository = { ...opened, files: sortByPath(opened.files) };
-      marks = loadMarks(localStorage, opened.root, opened.branch);
+      kept = undefined;
+      stale = false;
+      error = failed = gone = "";
+      take(await invoke<Repository>("open_repository", { folder }));
       selected = plan ? "plan" : listed[0]?.file;
     } catch (reason) {
       error = String(reason);
@@ -68,7 +127,7 @@
       view?.selectAll();
     } else if (event.key.toLowerCase() === "p" && !event.ctrlKey && !event.altKey && plan) {
       event.preventDefault();
-      selected = "plan";
+      choose("plan");
     }
   }
 </script>
@@ -79,7 +138,7 @@
   {const slash = $derived(file.path.lastIndexOf("/") + 1)}
   {const review = $derived(reviewState(marks, file))}
   <li class={[review, file === selected && "open"]}>
-    <button aria-current={file === selected} onclick={() => (selected = file)}>
+    <button aria-current={file === selected} onclick={() => choose(file)}>
       <span class="folder">{file.path.slice(0, slash)}</span>{file.path.slice(slash)}
       {#if file.status !== "changed"}<span class="status">{file.status}</span>{/if}
       {#if review === "reviewed"}
@@ -110,7 +169,7 @@
           class="plan"
           aria-current={selected === "plan"}
           aria-keyshortcuts="p"
-          onclick={() => (selected = "plan")}>Plan <kbd>P</kbd></button
+          onclick={() => choose("plan")}>Plan <kbd>P</kbd></button
         >
       {/if}
       <h2 id="files-title">
@@ -157,9 +216,23 @@
           {reason}
           reviewed={reviewState(marks, file) === "reviewed"}
           onmark={(reviewed) => mark(file, reviewed)}
+          kept={kept?.path === file.path ? kept : undefined}
         />
       {/key}
+    {:else if gone}
+      <p class="gone">{gone} has no changes any more.</p>
     {/if}
+    <!-- Over the header, so that nothing being read moves when it comes. -->
+    <div class="notice" role="status">
+      {#if stale}
+        {#if failed}
+          <span role="alert">Refresh failed: {failed}</span>
+        {:else}
+          <span>The repository has changed.</span>
+        {/if}
+        <button onclick={refresh} disabled={busy}>Refresh</button>
+      {/if}
+    </div>
   {:else if error}
     <p role="alert">{error}</p>
   {/if}
@@ -358,6 +431,29 @@
   .status {
     margin-left: 8px;
     font: 13px "IBM Plex Sans", sans-serif;
+  }
+
+  .gone {
+    padding: 0 12px;
+    color: var(--secondary);
+  }
+
+  .notice {
+    position: fixed;
+    top: 5px;
+    right: 12px;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    max-width: min(640px, 60vw);
+    overflow-wrap: anywhere;
+  }
+
+  .notice:not(:empty) {
+    padding: 2px 4px 2px 12px;
+    border: 1px solid var(--text);
+    background: var(--open-file);
   }
 
   p[role="alert"] {
