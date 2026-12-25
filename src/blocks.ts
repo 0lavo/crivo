@@ -20,6 +20,8 @@ const AROUND = 3;
 /** What tells each block of a file apart, in their order: its content and what surrounds it. */
 export function blockKeys(diff: ReturnType<typeof readDiff>): string[] {
   const old = diff.oldDoc.split("\n");
+  // The empty line `readDiff` adds for a change at the end comes and goes with the other blocks.
+  if (diff.tail) old.pop();
   const current = diff.newDoc.split("\n");
   const blocks = diff.changes.map((c) => {
     const content = fingerprint(JSON.stringify([old.slice(c.fromA, c.toA), current.slice(c.fromB, c.toB)]));

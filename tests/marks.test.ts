@@ -240,3 +240,11 @@ test("marks saved before the surroundings stay valid on blocks alone, and never 
   assert.deepEqual(reviewedBlocks(marks, twice(3, 10)), [false, false]);
   assert.deepEqual(reviewedBlocks(marks, twice(10, 17)), [false, false]);
 });
+
+test("a change on the last line does not disturb what surrounds the others", () => {
+  const store = storage();
+  const short = ["x", "a", "b", "c", "x", "d", "e"];
+  const marks = saveBlockMark(store, "C:/repo", "work", changing(short, 0, 4), 1, true);
+
+  assert.deepEqual(reviewedBlocks(marks, changing(short, 0, 4, 6)), [false, true, false]);
+});
