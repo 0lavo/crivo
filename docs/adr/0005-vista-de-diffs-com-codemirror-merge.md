@@ -35,7 +35,7 @@ O `core/tauri/src/test/mock_runtime.rs` (142 linhas alteradas) demorou 245 ms a 
 
 Um `package-lock.json` com 30 000 linhas todas mudadas, depois do "show", deixa a app 650 a 710 ms sem responder (PC; no portátil está por medir): passa os 500 ms. Fica como exceção e a meta não muda, porque o ficheiro começa fechado ([#8](https://github.com/0lavo/crivo/issues/8)) e só para a app quando carrego em "show". No mesmo ficheiro, "Whole file" também passa os 500 ms (cerca de 650 ms no PC).
 
-Medido outra vez no PC com as marcas por bloco ([#13](https://github.com/0lavo/crivo/issues/13)), três corridas ou mais, na maior paragem. Entre parênteses, a app anterior ao contexto nas marcas, medida no mesmo dia. No `package-lock.json` de 30 000 linhas: abrir o repositório 71 a 75 ms (77 a 109), "show" 649 a 680 ms (625 a 708), "Whole file" 598 a 630 ms (578 a 617). No mesmo ficheiro com uma linha em cada cinco mudada (6000 blocos): abrir o repositório 68 a 80 ms (56 a 58), "show" e "Whole file" sem paragens acima de 50 ms (também antes). As metas não mudam.
+Medido outra vez no PC com as marcas por bloco ([#13](https://github.com/0lavo/crivo/issues/13)), três a seis corridas, na maior paragem. No `package-lock.json` de 30 000 linhas: abrir o repositório 71 a 73 ms, "show" 642 a 751 ms, "Whole file" 569 a 622 ms. No mesmo ficheiro com uma linha em cada cinco mudada (6000 blocos): abrir o repositório 67 a 70 ms, "show" até 76 ms, "Whole file" sem paragens acima de 50 ms. As metas não mudam.
 
 ## Porque saíram as outras
 
