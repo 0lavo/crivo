@@ -146,10 +146,11 @@ export function migrateMarks(store: Store, root: string, branch: string, files: 
     // Nowhere in the file: there is nothing to take it for, should it come back. Not so for one of
     // several that look alike and were not all read: how many there are changed.
     const there = new Set(now.map((key) => parse(key).content));
-    const held = mark.blocks.map(parse);
-    const gone = mark.blocks.filter((_, i) => {
-      const { content, alike, of } = held[i];
-      return !there.has(content) && held.filter((other) => other.alike === alike).length === of;
+    const alikeRead = new Map<string, number>();
+    for (const { alike } of mark.blocks.map(parse)) alikeRead.set(alike, (alikeRead.get(alike) ?? 0) + 1);
+    const gone = mark.blocks.filter((key) => {
+      const { content, alike, of } = parse(key);
+      return !there.has(content) && alikeRead.get(alike) === of;
     });
     // Kept only so that the file still says it changed: "-" is no block's content.
     const doubt = Array<string>(Math.max(0, mark.blocks.length - read.length - gone.length)).fill("-");

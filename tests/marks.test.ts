@@ -329,3 +329,13 @@ test("a file that leaves the diff, or is left without blocks, keeps no mark on d
     assert.deepEqual(reviewedBlocks(marks, changing(repeated, 10, 24)), [false, false]);
   }
 });
+
+test("thousands of marks of a file that left the diff do not freeze each refresh", () => {
+  const store = storage();
+  const blocks = Array.from({ length: 20_000 }, (_, i) => `a${i}:0/1`);
+  saveMark(store, "C:/repo", "work", withBlocks("v1", ...blocks), true);
+
+  const before = performance.now();
+  migrateMarks(store, "C:/repo", "work", []);
+  assert.ok(performance.now() - before < 250, `${performance.now() - before} ms`);
+});
