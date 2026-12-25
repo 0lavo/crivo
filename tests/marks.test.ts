@@ -169,16 +169,23 @@ test("a mark does not follow the order to a copy that took the place of the one 
   assert.deepEqual(reviewedBlocks(marks, changing(apart, 10, 17)), [false, false]);
 });
 
-test("what main brings next to a block that is the only one of its kind leaves it reviewed", () => {
+test("what main brings takes the mark of a block three lines away or less, and not further", () => {
   const store = storage();
-  // Line 12 is not an "x": no other block takes out what this one does.
   const marks = saveBlockMark(store, "C:/repo", "work", changing(apart, 3, 12), 1, true);
+  // One line of main's, in the old file and in the new.
+  const merged = (at: number) => changing(apart.map((line, i) => (i === at ? "from main" : line)), 3, 12);
 
-  // The line two above the block read is another one now, in the old file and in the new.
-  const merged = apart.map((line, i) => (i === 10 ? "from main" : line));
-  assert.deepEqual(reviewedBlocks(marks, changing(merged, 3, 12)), [false, true]);
-  // Nothing that was read is gone: the file is only not all read.
-  assert.equal(reviewState(marks, changing(merged, 3, 12)), "pending");
+  // Four lines from the block at line 12, above and below.
+  for (const at of [8, 16]) {
+    assert.deepEqual(reviewedBlocks(marks, merged(at)), [false, true], `line ${at}`);
+    // Nothing that was read is gone: the file is only not all read.
+    assert.equal(reviewState(marks, merged(at)), "pending");
+  }
+  // Three lines from it.
+  for (const at of [9, 15]) {
+    assert.deepEqual(reviewedBlocks(marks, merged(at)), [false, false], `line ${at}`);
+    assert.equal(reviewState(marks, merged(at)), "changed");
+  }
 });
 
 test("two copies read, one goes and another comes: only the one that stayed is reviewed", () => {
@@ -207,38 +214,40 @@ test("three copies, the first read: when the third goes, the first stays reviewe
 /** The same seven lines over and over: every "x" has the very same surroundings. */
 const repeated = Array.from({ length: 4 }, () => ["a", "b", "c", "x", "d", "e", "f"]).flat();
 
-test("copies with the same surroundings keep their marks only while it is clear which is which", () => {
+test("copies with the same surroundings keep their marks by their order, while there are as many", () => {
   const store = storage();
   const one = saveBlockMark(store, "C:/repo", "work", changing(repeated, 10, 17), 0, true);
-  // As many as before: the order tells them apart.
   assert.deepEqual(reviewedBlocks(one, changing(repeated, 10, 17)), [true, false]);
-  // One fewer, and they were not all read.
+  // As many, though not the same ones: the order says which. The only way a mark passes on.
+  assert.deepEqual(reviewedBlocks(one, changing(repeated, 17, 24)), [true, false]);
   assert.deepEqual(reviewedBlocks(one, changing(repeated, 10)), [false]);
 
   const all = saveMark(store, "C:/repo", "work", changing(repeated, 10, 17), true);
-  // All read: whichever is left was.
-  assert.deepEqual(reviewedBlocks(all, changing(repeated, 17)), [true]);
-  // One more: which is the new one cannot be said.
+  assert.deepEqual(reviewedBlocks(all, changing(repeated, 17)), [false]);
   assert.deepEqual(reviewedBlocks(all, changing(repeated, 3, 10, 17)), [false, false, false]);
 });
 
-test("marks saved before the surroundings stay valid on blocks alone, and never move to another", () => {
+test("block marks of the earlier apps are lost and never move to another; file marks still pass", () => {
   const store = storage();
-  // As the app of .crivo/serie-10-13 wrote them, "content:place/count": line 12 alone, and the
-  // first of the two "x".
+  // Line 12 alone and the first of the two "x", as .crivo/serie-10-13 wrote them
+  // ("content:place/count") and then .crivo/portatil-2 ("content:place/count/copies@context").
   const saved = {
     "src/b.ts": { blocks: ["7gwzn745qi:0/1"], whole: true },
     "src/c.ts": { blocks: ["2fiaakkodev:0/2"], whole: false },
+    "src/d.ts": { blocks: ["7gwzn745qi:0/1/1@nn8i7v21ee"], whole: true },
+    "src/e.ts": { blocks: ["2fiaakkodev:0/1/2@xp5gyeov57"], whole: false },
+    "src/f.ts": "12",
   };
   store.setItem(`reviewed:["C:/repo","work"]`, JSON.stringify(saved));
-  const marks = loadMarks(store, "C:/repo", "work");
-  const alone = changing(apart, 12);
-  const twice = (...changed: number[]) => ({ ...changing(apart, ...changed), path: "src/c.ts" });
+  const at = (path: string, ...changed: number[]) => ({ ...changing(apart, ...changed), path });
+  const files = [at("src/b.ts", 12), at("src/c.ts", 3, 10), at("src/d.ts", 12), at("src/e.ts", 3, 10), at("src/f.ts", 12)];
+  const marks = migrateMarks(store, "C:/repo", "work", files);
 
-  assert.equal(reviewState(marks, alone), "reviewed");
-  // A repeated one may lose its mark, but it goes to no other: nothing says which was read.
-  assert.deepEqual(reviewedBlocks(marks, twice(3, 10)), [false, false]);
-  assert.deepEqual(reviewedBlocks(marks, twice(10, 17)), [false, false]);
+  for (const file of files.slice(0, 4)) {
+    assert.ok(reviewedBlocks(marks, file).every((done) => !done), file.path);
+    assert.deepEqual(marks[file.path], saved[file.path as keyof typeof saved], file.path);
+  }
+  assert.deepEqual(reviewedBlocks(marks, files[4]), [true]);
 });
 
 test("a change on the last line does not disturb what surrounds the others", () => {
@@ -259,16 +268,6 @@ test("a block the app saw with a copy is no longer known by its content alone", 
   assert.deepEqual(reviewedBlocks(marks, changing(apart, 17)), [false]);
 });
 
-test("a copy the app showed as unread is not read once the other one goes", () => {
-  const store = storage();
-  saveBlockMark(store, "C:/repo", "work", changing(repeated, 3), 0, true);
-  migrateMarks(store, "C:/repo", "work", [changing(repeated, 3, 10)]);
-  const marks = migrateMarks(store, "C:/repo", "work", [changing(repeated, 10)]);
-
-  assert.deepEqual(reviewedBlocks(marks, changing(repeated, 10)), [false]);
-  assert.equal(reviewState(marks, changing(repeated, 10)), "changed");
-});
-
 test("a block that goes away and comes back is still read", () => {
   const store = storage();
   saveBlockMark(store, "C:/repo", "work", changing(apart, 3, 12), 1, true);
@@ -277,15 +276,6 @@ test("a block that goes away and comes back is still read", () => {
   const marks = migrateMarks(store, "C:/repo", "work", [changing(apart, 3, 12)]);
 
   assert.deepEqual(reviewedBlocks(marks, changing(apart, 3, 12)), [false, true]);
-});
-
-test("after two read copies become one, a new copy is not taken for the other", () => {
-  const store = storage();
-  saveMark(store, "C:/repo", "work", changing(repeated, 3, 10), true);
-  migrateMarks(store, "C:/repo", "work", [changing(repeated, 10)]);
-  const marks = migrateMarks(store, "C:/repo", "work", [changing(repeated, 10, 17)]);
-
-  assert.deepEqual(reviewedBlocks(marks, changing(repeated, 10, 17)), [false, false]);
 });
 
 test("a block marked beside a copy is never taken by its content alone afterwards", () => {
@@ -306,28 +296,6 @@ test("marking another block does not make an earlier one known by its content al
   const marks = migrateMarks(store, "C:/repo", "work", [changing(apart, 10, 12)]);
 
   assert.deepEqual(reviewedBlocks(marks, changing(apart, 10, 12)), [false, true]);
-});
-
-test("copies with the same surroundings, not all read, keep no mark while they are away", () => {
-  const store = storage();
-  saveBlockMark(store, "C:/repo", "work", changing(repeated, 3, 17), 0, true);
-  // Both are put back; line 1 is another block, so the file is still in the diff.
-  migrateMarks(store, "C:/repo", "work", [changing(repeated, 1)]);
-  const marks = migrateMarks(store, "C:/repo", "work", [changing(repeated, 10, 24)]);
-
-  assert.deepEqual(reviewedBlocks(marks, changing(repeated, 10, 24)), [false, false]);
-});
-
-test("a file that leaves the diff, or is left without blocks, keeps no mark on doubtful copies", () => {
-  // It goes out of the diff, or what is left of its change is a rename.
-  for (const meanwhile of [[], [withBlocks("renamed")]]) {
-    const store = storage();
-    saveBlockMark(store, "C:/repo", "work", changing(repeated, 3, 17), 0, true);
-    migrateMarks(store, "C:/repo", "work", meanwhile);
-    const marks = migrateMarks(store, "C:/repo", "work", [changing(repeated, 10, 24)]);
-
-    assert.deepEqual(reviewedBlocks(marks, changing(repeated, 10, 24)), [false, false]);
-  }
 });
 
 test("thousands of marks of a file that left the diff do not freeze each refresh", () => {

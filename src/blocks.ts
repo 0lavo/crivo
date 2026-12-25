@@ -17,7 +17,10 @@ function fingerprint(text: string) {
 /** The lines of the old file looked at on each side of a block. */
 const AROUND = 3;
 
-/** What tells each block of a file apart, in their order: its content and what surrounds it. */
+/**
+ * What tells each block of a file apart, in their order: `content:place/count@context`, where the
+ * place and the count are among those with the same content and surroundings.
+ */
 export function blockKeys(diff: ReturnType<typeof readDiff>): string[] {
   const old = diff.oldDoc.split("\n");
   // The empty line `readDiff` adds for a change at the end comes and goes with the other blocks.
@@ -31,16 +34,11 @@ export function blockKeys(diff: ReturnType<typeof readDiff>): string[] {
     return { content, context, alike: `${content}@${context}` };
   });
   const count = new Map<string, number>();
-  for (const { content, alike } of blocks) {
-    count.set(content, (count.get(content) ?? 0) + 1);
-    count.set(alike, (count.get(alike) ?? 0) + 1);
-  }
-  // Among those that look the same, the place says which; then how many there are of them, and of
-  // the content.
+  for (const { alike } of blocks) count.set(alike, (count.get(alike) ?? 0) + 1);
   const seen = new Map<string, number>();
   return blocks.map(({ content, context, alike }) => {
     const place = seen.get(alike) ?? 0;
     seen.set(alike, place + 1);
-    return `${content}:${place}/${count.get(alike)}/${count.get(content)}@${context}`;
+    return `${content}:${place}/${count.get(alike)}@${context}`;
   });
 }

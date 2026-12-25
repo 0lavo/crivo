@@ -23,11 +23,10 @@ O desenho dos ecrãs. O âmbito está no [mvp.md](mvp.md) e os termos no [gloss�
 
 ### Marcas de revisto
 - Uma por bloco, para uma correção não obrigar a reler o ficheiro inteiro ([#13](https://github.com/0lavo/crivo/issues/13)). Um ficheiro com blocos está revisto quando todos estão. Um sem blocos (binário, só mudança de nome) marca-se inteiro, pelo conteúdo.
-- A marca de um bloco guarda o seu conteúdo e o que o rodeia (as 3 linhas antes e as 3 depois no ficheiro antigo), não o número da linha. Só o bloco que mudou perde a marca: mexer num vizinho não muda o ficheiro antigo. O que vem da main fora dos blocos não a faz cair (substitui, para estes ficheiros, a regra da [#9](https://github.com/0lavo/crivo/issues/9)).
-- Um bloco que era o único com aquele conteúdo quando foi marcado, e continua a ser, reconhece-se só pelo conteúdo: o que a main muda ao pé dele não conta. Um que a marca já tenha visto com uma cópia não volta a reconhecer-se só pelo conteúdo, até o marcar de novo.
-- Cada vez que a app lê o repositório, a marca passa a valer só para o que reconhece nesse momento. Um bloco que ficou em dúvida não volta a ser dado por lido por, mais tarde, ficar sozinho ou voltar a haver tantos como antes. Um bloco que desaparece do ficheiro e volta continua lido, se entretanto não marcar nem desmarcar outro bloco do ficheiro; um de vários com o mesmo à volta, que não tinham sido todos lidos, não.
-- Blocos iguais distinguem-se pelo que os rodeia. Se até isso for igual, vale a ordem enquanto forem tantos como antes; com menos, só continuam marcados se todos tinham sido lidos; com mais, ficam todos por ler. Na dúvida, o bloco fica por ler.
-- O que ainda não se distingue: entre blocos com o mesmo conteúdo e o mesmo à volta, um que sai e outro que entra (sendo tantos como antes, vale a ordem); e um bloco único que sai e reaparece igual noutro sítio. Só acontece quando a app não viu o que saiu e o que entrou ao mesmo tempo depois da marca, e aí a marca pode ir para um que não foi lido.
+- A marca de um bloco guarda o seu conteúdo e o contexto (as 3 linhas antes e as 3 depois no ficheiro antigo), não o número da linha. O bloco só está lido se os dois forem os mesmos; entre blocos iguais também no contexto, contam a ordem e quantos são.
+- Só o bloco que mudou perde a marca: mexer num vizinho não muda o ficheiro antigo. Uma mudança vinda da main a 3 linhas ou menos de um bloco faz cair a marca; mais longe, não (substitui, para estes ficheiros, a regra da [#9](https://github.com/0lavo/crivo/issues/9)).
+- Única exceção a uma marca nunca passar para um bloco que não li: entre blocos com o mesmo conteúdo e o mesmo contexto, pode passar.
+- Um bloco que sai do ficheiro e volta igual continua lido, se entretanto não marcar nem desmarcar outro bloco do ficheiro.
 - "Mark file reviewed" marca e desmarca todos os blocos. Uma marca por ficheiro já guardada, e ainda válida, passa a marcar todos.
 - Um contador mostra o que falta ("4 of 12").
 - Os revistos ficam esbatidos, na mesma posição, para não se perder o sítio.

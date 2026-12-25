@@ -6,12 +6,12 @@ import { reviewedBlocks, saveBlockMark } from "../src/marks.ts";
 
 const keys = (old: string, patch: string) => blockKeys(readDiff(old, patch));
 
-test("a block is known by what it takes out and puts in, wherever it is", () => {
-  const before = keys("a\nb\nc\n", "@@ -1,3 +1,3 @@\n a\n-b\n+B\n c\n");
-  const moved = keys("x\ny\nz\na\nb\nc\n", "@@ -4,3 +4,3 @@\n a\n-b\n+B\n c\n");
-  const other = keys("a\nb\nc\n", "@@ -1,3 +1,3 @@\n a\n-b\n+Z\n c\n");
+test("a block is known by what it takes out and puts in and what surrounds it, at any line", () => {
+  const old = "one\ntwo\nthree\nb\nfour\nfive\nsix\n";
+  const before = keys(old, "@@ -4 +4 @@\n-b\n+B\n");
+  const moved = keys(`x\ny\n${old}`, "@@ -6 +6 @@\n-b\n+B\n");
+  const other = keys(old, "@@ -4 +4 @@\n-b\n+Z\n");
 
-  // The keys carry what is around too, so it is the mark that must find the block again.
   const store = { getItem: () => null, setItem: () => {} };
   const file = (blocks: string[]) => ({ path: "f", version: "v", blocks });
   const marks = saveBlockMark(store, "C:/repo", "work", file(before), 0, true);
