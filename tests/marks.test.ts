@@ -287,3 +287,33 @@ test("after two read copies become one, a new copy is not taken for the other", 
 
   assert.deepEqual(reviewedBlocks(marks, changing(repeated, 10, 17)), [false, false]);
 });
+
+test("a block marked beside a copy is never taken by its content alone afterwards", () => {
+  const store = storage();
+  saveBlockMark(store, "C:/repo", "work", changing(apart, 3, 10), 0, true);
+  // The copy never read goes, and then comes back while the one read is the one to go.
+  migrateMarks(store, "C:/repo", "work", [changing(apart, 3)]);
+  const marks = migrateMarks(store, "C:/repo", "work", [changing(apart, 10)]);
+
+  assert.deepEqual(reviewedBlocks(marks, changing(apart, 10)), [false]);
+});
+
+test("marking another block does not make an earlier one known by its content alone", () => {
+  const store = storage();
+  saveBlockMark(store, "C:/repo", "work", changing(apart, 3, 10), 0, true);
+  migrateMarks(store, "C:/repo", "work", [changing(apart, 3, 12)]);
+  saveBlockMark(store, "C:/repo", "work", changing(apart, 3, 12), 1, true);
+  const marks = migrateMarks(store, "C:/repo", "work", [changing(apart, 10, 12)]);
+
+  assert.deepEqual(reviewedBlocks(marks, changing(apart, 10, 12)), [false, true]);
+});
+
+test("copies with the same surroundings, not all read, keep no mark while they are away", () => {
+  const store = storage();
+  saveBlockMark(store, "C:/repo", "work", changing(repeated, 3, 17), 0, true);
+  // Both are put back; line 1 is another block, so the file is still in the diff.
+  migrateMarks(store, "C:/repo", "work", [changing(repeated, 1)]);
+  const marks = migrateMarks(store, "C:/repo", "work", [changing(repeated, 10, 24)]);
+
+  assert.deepEqual(reviewedBlocks(marks, changing(repeated, 10, 24)), [false, false]);
+});

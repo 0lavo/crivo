@@ -44,6 +44,18 @@ function split(key: string) {
   return { content, context, alike, at: `${alike} ${place}/${of}`, place, of, copies };
 }
 
+/**
+ * How a block still read is written again. One whose content the mark had in two places must not
+ * come to look like it was alone when it was marked: it would then be known by its content.
+ */
+function rewriter(held: string[]) {
+  const repeated = new Set(held.map(parse).flatMap(({ content, copies }) => (copies > 1 ? [content] : [])));
+  return (key: string) => {
+    const { content, context, place, of, copies } = parse(key);
+    return copies === 1 && repeated.has(content) ? `${content}:${place}/${of}/2@${context}` : key;
+  };
+}
+
 /** Which of the file's blocks are reviewed, in their order. */
 export function reviewedBlocks(marks: Marks, file: File): boolean[] {
   const mark = Object.hasOwn(marks, file.path) ? marks[file.path] : undefined;
@@ -88,7 +100,10 @@ export function saveBlockMark(
   const marks = loadMarks(store, root, branch);
   const done = reviewedBlocks(marks, file);
   done[index] = reviewed;
-  const blocks = file.blocks!.filter((_, i) => done[i]);
+  const mark = marks[file.path];
+  const rewrite = rewriter(typeof mark === "object" ? mark.blocks : []);
+  // The one being marked is read now, as it stands; the others keep what was known of them.
+  const blocks = file.blocks!.flatMap((key, i) => (done[i] ? [i === index ? key : rewrite(key)] : []));
   if (blocks.length) marks[file.path] = { blocks, whole: blocks.length === file.blocks!.length };
   else delete marks[file.path];
   store.setItem(key(root, branch), JSON.stringify(marks));
@@ -125,10 +140,15 @@ export function migrateMarks(store: Store, root: string, branch: string, files: 
     }
     const done = reviewedBlocks(marks, file);
     // By their keys of today.
-    const read = file.blocks.filter((_, i) => done[i]);
-    // Nowhere in the file: there is nothing to take it for, should it come back.
+    const read = file.blocks.filter((_, i) => done[i]).map(rewriter(mark.blocks));
+    // Nowhere in the file: there is nothing to take it for, should it come back. Not so for one of
+    // several that look alike and were not all read: how many there are changed.
     const there = new Set(file.blocks.map((key) => parse(key).content));
-    const gone = mark.blocks.filter((key) => !there.has(parse(key).content));
+    const held = mark.blocks.map(parse);
+    const gone = mark.blocks.filter((_, i) => {
+      const { content, alike, of } = held[i];
+      return !there.has(content) && held.filter((other) => other.alike === alike).length === of;
+    });
     // Kept only so that the file still says it changed: "-" is no block's content.
     const doubt = Array<string>(Math.max(0, mark.blocks.length - read.length - gone.length)).fill("-");
     const blocks = [...read, ...gone, ...doubt];
