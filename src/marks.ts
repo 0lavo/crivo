@@ -108,7 +108,8 @@ export function reviewState(marks: Marks, file: File): "reviewed" | "changed" | 
 
 /**
  * What each open of the repository settles. A valid mark of a whole file becomes one of all its
- * blocks; a block marked while alone, and now seen with a copy, stops being known by its content.
+ * blocks. A mark of blocks then holds only for what is recognised now: what is in doubt once must
+ * not be told apart later by its order.
  */
 export function migrateMarks(store: Store, root: string, branch: string, files: File[]): Marks {
   const marks = loadMarks(store, root, branch);
@@ -122,14 +123,18 @@ export function migrateMarks(store: Store, root: string, branch: string, files: 
       moved = true;
       continue;
     }
-    const repeated = new Map(file.blocks.map(parse).map((block) => [block.content, block.copies]));
-    mark.blocks = mark.blocks.map((key) => {
-      const { content, context, place, of, copies } = parse(key);
-      const now = repeated.get(content) ?? 0;
-      if (copies !== 1 || now < 2) return key;
-      moved = true;
-      return `${content}:${place}/${of}/${now}@${context}`;
-    });
+    const done = reviewedBlocks(marks, file);
+    // By their keys of today.
+    const read = file.blocks.filter((_, i) => done[i]);
+    // Nowhere in the file: there is nothing to take it for, should it come back.
+    const there = new Set(file.blocks.map((key) => parse(key).content));
+    const gone = mark.blocks.filter((key) => !there.has(parse(key).content));
+    // Kept only so that the file still says it changed: "-" is no block's content.
+    const doubt = Array<string>(Math.max(0, mark.blocks.length - read.length - gone.length)).fill("-");
+    const blocks = [...read, ...gone, ...doubt];
+    if (JSON.stringify(blocks) === JSON.stringify(mark.blocks)) continue;
+    mark.blocks = blocks;
+    moved = true;
   }
   if (moved) store.setItem(key(root, branch), JSON.stringify(marks));
   return marks;

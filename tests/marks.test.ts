@@ -258,3 +258,32 @@ test("a block the app saw with a copy is no longer known by its content alone", 
 
   assert.deepEqual(reviewedBlocks(marks, changing(apart, 17)), [false]);
 });
+
+test("a copy the app showed as unread is not read once the other one goes", () => {
+  const store = storage();
+  saveBlockMark(store, "C:/repo", "work", changing(repeated, 3), 0, true);
+  migrateMarks(store, "C:/repo", "work", [changing(repeated, 3, 10)]);
+  const marks = migrateMarks(store, "C:/repo", "work", [changing(repeated, 10)]);
+
+  assert.deepEqual(reviewedBlocks(marks, changing(repeated, 10)), [false]);
+  assert.equal(reviewState(marks, changing(repeated, 10)), "changed");
+});
+
+test("a block that goes away and comes back is still read", () => {
+  const store = storage();
+  saveBlockMark(store, "C:/repo", "work", changing(apart, 3, 12), 1, true);
+  // Line 12 is put back as it was, and later changed again.
+  migrateMarks(store, "C:/repo", "work", [changing(apart, 3)]);
+  const marks = migrateMarks(store, "C:/repo", "work", [changing(apart, 3, 12)]);
+
+  assert.deepEqual(reviewedBlocks(marks, changing(apart, 3, 12)), [false, true]);
+});
+
+test("after two read copies become one, a new copy is not taken for the other", () => {
+  const store = storage();
+  saveMark(store, "C:/repo", "work", changing(repeated, 3, 10), true);
+  migrateMarks(store, "C:/repo", "work", [changing(repeated, 10)]);
+  const marks = migrateMarks(store, "C:/repo", "work", [changing(repeated, 10, 17)]);
+
+  assert.deepEqual(reviewedBlocks(marks, changing(repeated, 10, 17)), [false, false]);
+});
