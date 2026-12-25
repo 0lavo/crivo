@@ -152,3 +152,31 @@ test("a file with thousands of blocks does not freeze the screen", () => {
   assert.equal(reviewState(marks, many("v1", "a")), "reviewed");
   assert.ok(performance.now() - before < 250, `${performance.now() - before} ms`);
 });
+
+/** An "x" at lines 3, 10 and 17 (from 0), each among lines of its own. */
+const apart = Array.from({ length: 24 }, (_, i) => (i % 7 === 3 ? "x" : `line ${i}`));
+
+/** The blocks of `old` once the lines at `changed` become "y". */
+function changing(old: string[], ...changed: number[]) {
+  const patch = changed.map((i) => `@@ -${i + 1} +${i + 1} @@\n-${old[i]}\n+y\n`).join("");
+  return withBlocks(`${changed}`, ...blockKeys(readDiff(old.join("\n") + "\n", patch)));
+}
+
+test("a mark does not follow the order to a copy that took the place of the one read", () => {
+  const store = storage();
+  const marks = saveBlockMark(store, "C:/repo", "work", changing(apart, 3, 10), 0, true);
+
+  assert.deepEqual(reviewedBlocks(marks, changing(apart, 10, 17)), [false, false]);
+});
+
+test("what main brings next to a block that is the only one of its kind leaves it reviewed", () => {
+  const store = storage();
+  // Line 12 is not an "x": no other block takes out what this one does.
+  const marks = saveBlockMark(store, "C:/repo", "work", changing(apart, 3, 12), 1, true);
+
+  // The line two above the block read is another one now, in the old file and in the new.
+  const merged = apart.map((line, i) => (i === 10 ? "from main" : line));
+  assert.deepEqual(reviewedBlocks(marks, changing(merged, 3, 12)), [false, true]);
+  // Nothing that was read is gone: the file is only not all read.
+  assert.equal(reviewState(marks, changing(merged, 3, 12)), "pending");
+});

@@ -25,23 +25,32 @@ export function saveMark(store: Store, root: string, branch: string, file: File,
   return marks;
 }
 
+/** A block's key, as `blockKeys` writes it: `content:place/of/copies@context`. */
+function parse(key: string) {
+  const [head, context = ""] = key.split("@");
+  const [content, counts = ""] = head.split(":");
+  const [place = 0, of = 1, copies = of] = counts.split("/").map(Number);
+  // Those of one `alike` look the same, surroundings included; `place` says which of them.
+  const alike = `${content}@${context}`;
+  return { content, alike, at: `${alike} ${place}/${of}`, place, of, copies };
+}
+
 /** Which of the file's blocks are reviewed, in their order. */
 export function reviewedBlocks(marks: Marks, file: File): boolean[] {
   const mark = Object.hasOwn(marks, file.path) ? marks[file.path] : undefined;
   const held = new Set(typeof mark === "object" ? mark.blocks : []);
-  // For each content: how many of them were read, out of how many there were then.
-  const read = new Map<string, { count: number; of: number }>();
-  for (const block of held) {
-    const [content, place] = block.split(":");
-    const tally = read.get(content) ?? { count: 0, of: Number(place.split("/")[1]) };
-    read.set(content, { ...tally, count: tally.count + 1 });
+  const read = new Set<string>();
+  // Content that was in one place only.
+  const single = new Set<string>();
+  for (const key of held) {
+    const { content, at, copies } = parse(key);
+    read.add(at);
+    if (copies === 1) single.add(content);
   }
-  return (file.blocks ?? []).map((block) => {
-    if (held.has(block)) return true;
-    // There were more like this one and all were read: whichever are left, they were.
-    const [content, place] = block.split(":");
-    const tally = read.get(content);
-    return tally !== undefined && tally.count === tally.of && tally.of > Number(place.split("/")[1]);
+  return (file.blocks ?? []).map((key) => {
+    const { content, at, copies } = parse(key);
+    // Alone then and now: whatever surrounds it, it is the same block.
+    return read.has(at) || (copies === 1 && single.has(content));
   });
 }
 
@@ -68,9 +77,9 @@ export function reviewState(marks: Marks, file: File): "reviewed" | "changed" | 
   const mark = marks[file.path];
   if (!file.blocks?.length) return mark === file.version ? "reviewed" : "changed";
   if (reviewedBlocks(marks, file).every(Boolean)) return "reviewed";
-  // It was all read once, or a block that was read is no longer there as it was.
-  const now = new Set(file.blocks);
-  const stale = typeof mark !== "object" || mark.whole || mark.blocks.some((block) => !now.has(block));
+  // It was all read once, or fewer are read now than were: one of those is no longer there.
+  const stale =
+    typeof mark !== "object" || mark.whole || reviewedBlocks(marks, file).filter(Boolean).length < mark.blocks.length;
   return stale ? "changed" : "pending";
 }
 
