@@ -6,7 +6,7 @@
 </script>
 
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import { readDiff } from "./diff";
   import { startsClosed, type ChangedFile } from "./files";
   import { sameLine } from "./position";
@@ -29,9 +29,17 @@
   const closed = $derived(diff && !opened && startsClosed(file.path, added! + removed!));
   let whole = $state(untrack(() => kept?.whole ?? false));
   let shown: ReturnType<typeof showDiff> | undefined;
+  let show = $state<HTMLButtonElement>();
+  let panel: HTMLElement;
 
   export function selectAll() {
     shown?.selectAll();
+  }
+
+  /** So that the keyboard reads on: the code, or the button that shows it, or else the file. */
+  export function focus() {
+    if (shown) shown.focus();
+    else (show ?? panel).focus();
   }
 
   export function keep(): Kept {
@@ -49,7 +57,7 @@
   }
 </script>
 
-<section aria-label={file.path}>
+<section aria-label={file.path} tabindex="-1" bind:this={panel}>
   <header>
     <h2>{file.path}</h2>
     <span class="status">{file.status}{file.old_path ? ` from ${file.old_path}` : ""}</span>
@@ -75,7 +83,16 @@
     {#if reason}<p class="reason">{reason}</p>{/if}
   </header>
   {#if closed}
-    <p><button onclick={() => (opened = true)}>show</button></p>
+    <p>
+      <button
+        bind:this={show}
+        onclick={() => {
+          opened = true;
+          // The button goes away, and the focus would go with it.
+          tick().then(focus);
+        }}>show</button
+      >
+    </p>
   {:else if diff}
     <div
       class="editor"

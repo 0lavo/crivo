@@ -1,0 +1,27 @@
+export type Action = "next" | "previous" | "review" | "pending" | "plan" | "help";
+
+const actions: Record<string, Action> = { j: "next", k: "previous", r: "review", n: "pending", p: "plan", "?": "help" };
+
+/** What a key press asks for. */
+export function shortcut(
+  press: { key: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean; repeat?: boolean },
+  typing: boolean,
+): Action | undefined {
+  if (typing || press.ctrlKey || press.altKey || press.metaKey) return;
+  const action = actions[press.key.toLowerCase()];
+  return press.repeat && action === "review" ? undefined : action;
+}
+
+/** The file `step` places from `current` in the list; from outside the list, only forwards. */
+export function neighbour<T>(files: T[], current: T | undefined, step: 1 | -1): T | undefined {
+  const at = current === undefined ? -1 : files.indexOf(current);
+  if (at < 0) return step > 0 ? files[0] : undefined;
+  return files[at + step] ?? current;
+}
+
+/** The first file after `current` still to review, going round to the start; never `current`. */
+export function nextPending<T>(files: T[], current: T | undefined, reviewed: (file: T) => boolean): T | undefined {
+  const at = current === undefined ? -1 : files.indexOf(current);
+  const after = [...files.slice(at + 1), ...files.slice(0, Math.max(at, 0))];
+  return after.find((file) => !reviewed(file));
+}

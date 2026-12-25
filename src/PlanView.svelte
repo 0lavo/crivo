@@ -5,11 +5,15 @@
   export function selectAll() {
     getSelection()!.selectAllChildren(content);
   }
+
+  export function focus() {
+    content.focus();
+  }
 </script>
 
 <section aria-label="Plan">
   <header><h2>Plan</h2></header>
-  <div bind:this={content}>
+  <div bind:this={content} tabindex="-1">
     {#each sections as { title, body }}
       <h3>{title}</h3>
       <!-- The Agent's Markdown, as written. -->

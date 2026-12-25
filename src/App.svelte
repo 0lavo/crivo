@@ -2,8 +2,10 @@
   import { invoke } from "@tauri-apps/api/core";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { open } from "@tauri-apps/plugin-dialog";
+  import { tick } from "svelte";
   import { sortByPath, type ChangedFile } from "./files";
   import FileView, { type Kept } from "./FileView.svelte";
+  import { neighbour, nextPending, shortcut, type Action } from "./keys";
   import { loadMarks, reviewState, saveMark, type Marks } from "./marks";
   import { orderByMap, readPlan } from "./plan";
   import PlanView from "./PlanView.svelte";
@@ -34,6 +36,7 @@
   let gone = $state("");
   let kept = $state.raw<Kept>();
   let stopWatching: (() => void) | undefined;
+  let help: HTMLElement;
   const name = $derived(repository?.root.split("/").filter(Boolean).at(-1));
   const read = $derived(
     repository &&
@@ -125,10 +128,44 @@
       // Left alone, the page would select the whole app.
       event.preventDefault();
       view?.selectAll();
-    } else if (event.key.toLowerCase() === "p" && !event.ctrlKey && !event.altKey && plan) {
-      event.preventDefault();
-      choose("plan");
+      return;
     }
+    const action = shortcut(event, typing(event.target));
+    if (!action) return;
+    event.preventDefault();
+    if (action === "help") help.togglePopover();
+    else if (repository && !busy) act(action);
+  }
+
+  /** A box for text. The code is one to the browser, but it is only read. */
+  const typing = (target: EventTarget | null) =>
+    target instanceof Element &&
+    target.matches("input:not([type=checkbox]), textarea, select, [contenteditable]:not(.cm-content)");
+
+  function act(action: Exclude<Action, "help">) {
+    if (action === "plan") {
+      if (plan) go("plan");
+      return;
+    }
+    const files = listed.map((item) => item.file);
+    const current = selected === "plan" ? undefined : selected;
+    if (action === "review") {
+      if (!current) return;
+      mark(current, true);
+    }
+    const next =
+      action === "next" || action === "previous"
+        ? neighbour(files, current, action === "next" ? 1 : -1)
+        : nextPending(files, current, (file) => reviewState(marks, file) === "reviewed");
+    if (next) go(next);
+  }
+
+  /** Opens from the keyboard: the focus and the list follow. */
+  async function go(next: ChangedFile | "plan") {
+    if (next !== selected) choose(next);
+    await tick();
+    view?.focus();
+    document.querySelector('nav [aria-current="true"]')?.scrollIntoView({ block: "nearest" });
   }
 </script>
 
@@ -155,6 +192,7 @@
 <main>
   <header>
     <button onclick={openFolder} disabled={busy}>Open folder</button>
+    <button popovertarget="shortcuts" aria-keyshortcuts="?">Shortcuts</button>
     {#if repository}
       <span class="name">{name}</span>
       <h1>{repository.branch}</h1>
@@ -162,6 +200,25 @@
       <span class="root">{repository.root}</span>
     {/if}
   </header>
+  <div id="shortcuts" class="shortcuts" popover bind:this={help}>
+    <h2>Shortcuts</h2>
+    <dl>
+      <dt><kbd>J</kbd></dt>
+      <dd>Next file</dd>
+      <dt><kbd>K</kbd></dt>
+      <dd>Previous file</dd>
+      <dt><kbd>R</kbd></dt>
+      <dd>Mark reviewed, then the next not reviewed</dd>
+      <dt><kbd>N</kbd></dt>
+      <dd>Next not reviewed</dd>
+      <dt><kbd>P</kbd></dt>
+      <dd>Plan</dd>
+      <dt><kbd>Ctrl+A</kbd></dt>
+      <dd>Select the whole file</dd>
+      <dt><kbd>?</kbd></dt>
+      <dd>Show or hide this list</dd>
+    </dl>
+  </div>
   {#if repository}
     <nav aria-labelledby="files-title">
       {#if plan}
@@ -454,6 +511,33 @@
     padding: 2px 4px 2px 12px;
     border: 1px solid var(--text);
     background: var(--open-file);
+  }
+
+  .shortcuts h2 {
+    padding: 0;
+  }
+
+  .shortcuts {
+    padding: 16px 24px;
+    border: 1px solid var(--text);
+    background: var(--open-file);
+    color: var(--text);
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 6px 16px;
+    margin: 12px 0 0;
+  }
+
+  dt kbd {
+    margin: 0;
+    color: var(--text);
+  }
+
+  dd {
+    margin: 0;
   }
 
   p[role="alert"] {

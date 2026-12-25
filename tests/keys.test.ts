@@ -1,0 +1,45 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { neighbour, nextPending, shortcut } from "../src/keys.ts";
+
+const press = (key: string, held = {}) => ({ key, ctrlKey: false, altKey: false, metaKey: false, ...held });
+
+test("each shortcut key has its action, with Caps Lock on too", () => {
+  const actions = ["j", "K", "r", "n", "P", "?", "x", "Enter"].map((key) => shortcut(press(key), false));
+  assert.deepEqual(actions, ["next", "previous", "review", "pending", "plan", "help", undefined, undefined]);
+});
+
+test("nothing with Ctrl, Alt or the Windows key, nor while typing", () => {
+  for (const held of [{ ctrlKey: true }, { altKey: true }, { metaKey: true }]) {
+    assert.equal(shortcut(press("p", held), false), undefined);
+  }
+  assert.equal(shortcut(press("j"), true), undefined);
+});
+
+test("the next and previous file, stopping at the ends of the list", () => {
+  const files = ["a", "b", "c"];
+  assert.deepEqual(
+    [neighbour(files, "a", 1), neighbour(files, "b", -1), neighbour(files, "c", 1), neighbour(files, "a", -1)],
+    ["b", "a", "c", "a"],
+  );
+  // With no file open (the Plan), either goes into the list at its start.
+  assert.deepEqual([neighbour(files, undefined, 1), neighbour(files, undefined, -1)], ["a", undefined]);
+});
+
+test("the next file not reviewed goes round the end of the list", () => {
+  const files = ["a", "b", "c", "d"];
+  const reviewed = (done: string) => (file: string) => done.includes(file);
+  assert.equal(nextPending(files, "a", reviewed("b")), "c");
+  assert.equal(nextPending(files, "c", reviewed("d")), "a");
+  // None but the open one, or none at all: stays.
+  assert.equal(nextPending(files, "c", reviewed("abd")), undefined);
+  assert.equal(nextPending(files, "c", reviewed("abcd")), undefined);
+  // From the Plan, the first one not reviewed.
+  assert.equal(nextPending(files, undefined, reviewed("a")), "b");
+});
+
+test("a key held down does not mark files that were never seen", () => {
+  assert.equal(shortcut(press("r", { repeat: true }), false), undefined);
+  // Moving through the list with the key held is fine.
+  assert.equal(shortcut(press("j", { repeat: true }), false), "next");
+});

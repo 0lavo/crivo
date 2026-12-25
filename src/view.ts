@@ -1,11 +1,11 @@
 // The diff view: @codemirror/merge showing Git's blocks (ADR 0005).
 // Ported from prototipo/medicao/cm.js, on the branch prototype/vista-de-diffs.
-import { selectAll } from "@codemirror/commands";
+import { selectAll, standardKeymap } from "@codemirror/commands";
 import { HighlightStyle, LanguageDescription, syntaxHighlighting } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { Change, Chunk, getChunks, uncollapseUnchanged, unifiedMergeView } from "@codemirror/merge";
 import { Compartment, EditorState, Text, type Extension } from "@codemirror/state";
-import { Decoration, EditorView, gutter, GutterMarker, lineNumbers } from "@codemirror/view";
+import { Decoration, EditorView, gutter, GutterMarker, keymap, lineNumbers } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import type { readDiff } from "./diff";
 
@@ -21,6 +21,17 @@ const colours = HighlightStyle.define([
 
 const look = EditorView.theme({
   "&": { height: "100%" },
+  // The caret alone does not do: at the start of a file it can be folded away.
+  // Over the numbers and the scrollbar, which would paint over an outline.
+  "&.cm-focused": { outline: "none" },
+  "&.cm-focused::after": {
+    content: '""',
+    position: "absolute",
+    inset: "0",
+    border: "2px solid var(--text)",
+    pointerEvents: "none",
+    zIndex: "300",
+  },
   ".cm-scroller": { fontFamily: '"IBM Plex Mono", monospace', fontSize: "14.5px", lineHeight: "24px" },
   ".cm-content": { caretColor: "var(--text)" },
   ".cm-gutters": { backgroundColor: "var(--background)", color: "var(--dimmed)", border: "none" },
@@ -201,6 +212,8 @@ export function showDiff(
       EditorState.readOnly.of(true),
       look,
       selecting,
+      // The editor moves the caret itself: the browser stops short next to a folded bar.
+      keymap.of(standardKeymap),
       oldNumbers(original, phantom),
       lineNumbers({
         formatNumber: (n, state) => (phantom && n === state.doc.lines ? "" : String(n)),
@@ -302,6 +315,7 @@ export function showDiff(
 
   return {
     position,
+    focus: () => view.focus(),
     setWhole(value: boolean) {
       whole = value;
       view.dispatch({ effects: merged.reconfigure(merge()) });
