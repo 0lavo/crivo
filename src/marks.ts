@@ -129,21 +129,23 @@ export function reviewState(marks: Marks, file: File): "reviewed" | "changed" | 
 export function migrateMarks(store: Store, root: string, branch: string, files: File[]): Marks {
   const marks = loadMarks(store, root, branch);
   let moved = false;
-  for (const file of files) {
-    if (!file.blocks?.length || !Object.hasOwn(marks, file.path)) continue;
-    const mark = marks[file.path];
+  const listed = new Map(files.map((file) => [file.path, file]));
+  // Every mark, not only those of the listed files: one that left the diff has none of its blocks.
+  for (const [path, mark] of Object.entries(marks)) {
+    const file = listed.get(path);
+    const now = file?.blocks ?? [];
     if (typeof mark === "string") {
-      if (mark !== file.version) continue;
-      marks[file.path] = { blocks: file.blocks, whole: true };
+      if (!now.length || mark !== file!.version) continue;
+      marks[path] = { blocks: now, whole: true };
       moved = true;
       continue;
     }
-    const done = reviewedBlocks(marks, file);
+    const done = reviewedBlocks(marks, { path, version: "", blocks: now });
     // By their keys of today.
-    const read = file.blocks.filter((_, i) => done[i]).map(rewriter(mark.blocks));
+    const read = now.filter((_, i) => done[i]).map(rewriter(mark.blocks));
     // Nowhere in the file: there is nothing to take it for, should it come back. Not so for one of
     // several that look alike and were not all read: how many there are changed.
-    const there = new Set(file.blocks.map((key) => parse(key).content));
+    const there = new Set(now.map((key) => parse(key).content));
     const held = mark.blocks.map(parse);
     const gone = mark.blocks.filter((_, i) => {
       const { content, alike, of } = held[i];

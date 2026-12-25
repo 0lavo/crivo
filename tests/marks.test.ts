@@ -317,3 +317,15 @@ test("copies with the same surroundings, not all read, keep no mark while they a
 
   assert.deepEqual(reviewedBlocks(marks, changing(repeated, 10, 24)), [false, false]);
 });
+
+test("a file that leaves the diff, or is left without blocks, keeps no mark on doubtful copies", () => {
+  // It goes out of the diff, or what is left of its change is a rename.
+  for (const meanwhile of [[], [withBlocks("renamed")]]) {
+    const store = storage();
+    saveBlockMark(store, "C:/repo", "work", changing(repeated, 3, 17), 0, true);
+    migrateMarks(store, "C:/repo", "work", meanwhile);
+    const marks = migrateMarks(store, "C:/repo", "work", [changing(repeated, 10, 24)]);
+
+    assert.deepEqual(reviewedBlocks(marks, changing(repeated, 10, 24)), [false, false]);
+  }
+});
