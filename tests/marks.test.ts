@@ -180,3 +180,26 @@ test("what main brings next to a block that is the only one of its kind leaves i
   // Nothing that was read is gone: the file is only not all read.
   assert.equal(reviewState(marks, changing(merged, 3, 12)), "pending");
 });
+
+test("two copies read, one goes and another comes: only the one that stayed is reviewed", () => {
+  const store = storage();
+  const marks = saveMark(store, "C:/repo", "work", changing(apart, 3, 10), true);
+
+  const now = changing(apart, 10, 17);
+  assert.deepEqual(reviewedBlocks(marks, now), [true, false]);
+  assert.notEqual(reviewState(marks, now), "reviewed");
+});
+
+test("a copy that comes above the only one read is not reviewed, and the one read still is", () => {
+  const store = storage();
+  const marks = saveBlockMark(store, "C:/repo", "work", changing(apart, 10), 0, true);
+
+  assert.deepEqual(reviewedBlocks(marks, changing(apart, 3, 10)), [false, true]);
+});
+
+test("three copies, the first read: when the third goes, the first stays reviewed", () => {
+  const store = storage();
+  const marks = saveBlockMark(store, "C:/repo", "work", changing(apart, 3, 10, 17), 0, true);
+
+  assert.deepEqual(reviewedBlocks(marks, changing(apart, 3, 10)), [true, false]);
+});
