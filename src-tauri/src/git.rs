@@ -1768,6 +1768,26 @@ mod tests {
         assert!(hits[0].text.len() <= 240, "{}", hits[0].text.len());
     }
 
+    #[test]
+    fn a_search_is_not_held_by_more_warnings_than_a_pipe_takes() {
+        let dir = branched(&[]);
+        write(&dir.0, "a.txt", "a needle here\n");
+        // Git complains about each of these lines, some 180 KB in all, before it gives a hit.
+        let bad: String = (0..3000)
+            .map(|i| format!("*.txt !!bad{i} -=x{i}\n"))
+            .collect();
+        write(&dir.0, ".gitattributes", &bad);
+
+        // On another thread: a search that waits for ever must fail the test, not hang it.
+        let (send, receive) = std::sync::mpsc::channel();
+        let folder = dir.0.clone();
+        std::thread::spawn(move || send.send(found(&folder, "needle")));
+        assert_eq!(
+            receive.recv_timeout(std::time::Duration::from_secs(10)),
+            Ok(vec!["a.txt:1 a needle here".to_string()])
+        );
+    }
+
     fn read_in(folder: &Path, path: &str) -> Result<Option<String>, String> {
         let folder = folder.to_str().unwrap().to_string();
         tauri::async_runtime::block_on(crate::read_file(folder, path.into()))
