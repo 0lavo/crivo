@@ -1,12 +1,15 @@
-export type Action = "next" | "previous" | "review" | "pending" | "plan" | "help";
+export type Action = "next" | "previous" | "review" | "pending" | "plan" | "help" | "find" | "search";
 
 const actions: Record<string, Action> = { j: "next", k: "previous", r: "review", n: "pending", p: "plan", "?": "help" };
 
 /** What a key press asks for. */
 export function shortcut(
-  press: { key: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean; repeat?: boolean },
+  press: { key: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean; shiftKey?: boolean; repeat?: boolean },
   typing: boolean,
 ): Action | undefined {
+  if (press.ctrlKey && !press.altKey && !press.metaKey && press.key.toLowerCase() === "f") {
+    return press.shiftKey ? "search" : "find";
+  }
   if (typing || press.ctrlKey || press.altKey || press.metaKey) return;
   const action = actions[press.key.toLowerCase()];
   return press.repeat && action === "review" ? undefined : action;

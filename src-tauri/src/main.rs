@@ -42,10 +42,30 @@ async fn repository_state(folder: String) -> Result<String, String> {
         .map_err(|error| error.to_string())
 }
 
+#[tauri::command]
+async fn search(folder: String, text: String) -> Result<git::Search, String> {
+    tauri::async_runtime::spawn_blocking(move || git::search(Path::new(&folder), &text))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+async fn read_file(folder: String, path: String) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || git::read_file(Path::new(&folder), &path))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![open_repository, repository_state])
+        .invoke_handler(tauri::generate_handler![
+            open_repository,
+            repository_state,
+            search,
+            read_file
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Crivo");
 }

@@ -43,3 +43,11 @@ test("a key held down does not mark files that were never seen", () => {
   // Moving through the list with the key held is fine.
   assert.equal(shortcut(press("j", { repeat: true }), false), "next");
 });
+
+test("Ctrl+F and Ctrl+Shift+F search, even from a text box", () => {
+  assert.equal(shortcut(press("f", { ctrlKey: true }), true), "find");
+  assert.equal(shortcut(press("F", { ctrlKey: true, shiftKey: true }), false), "search");
+  // Without Ctrl it is just a letter, and with Alt it is someone else's.
+  assert.equal(shortcut(press("f"), false), undefined);
+  assert.equal(shortcut(press("f", { ctrlKey: true, altKey: true }), false), undefined);
+});

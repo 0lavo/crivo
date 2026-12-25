@@ -4,10 +4,11 @@ import { selectAll, standardKeymap } from "@codemirror/commands";
 import { HighlightStyle, LanguageDescription, syntaxHighlighting } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { Change, Chunk, getChunks, uncollapseUnchanged, unifiedMergeView } from "@codemirror/merge";
-import { Compartment, EditorState, Text, type Extension } from "@codemirror/state";
+import { Compartment, EditorSelection, EditorState, Text, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, gutter, GutterMarker, keymap, lineNumbers } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import type { readDiff } from "./diff";
+import { positions, type Match } from "./find";
 
 type Diff = ReturnType<typeof readDiff>;
 
@@ -166,6 +167,22 @@ function chunks(diff: Diff, a: Text, b: Text) {
   });
 }
 
+/** The stretch of characters `from`–`to` of a drawn line, however many nodes it is cut into. */
+function stretch(line: Element, from: number, to: number) {
+  const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+  const range = new Range();
+  let seen = 0;
+  for (let node; (node = walker.nextNode()); ) {
+    const end = seen + node.textContent!.length;
+    if (from >= seen && from <= end) range.setStart(node, from - seen);
+    if (to <= end) {
+      range.setEnd(node, to - seen);
+      return range;
+    }
+    seen = end;
+  }
+}
+
 /** Where the reading is: a line of the new file and how far under the top it sits, or, with no
     line to hold on to, how far the view is scrolled. */
 export type Position = { line: number; offset: number } | { scroll: number };
@@ -203,6 +220,122 @@ export function showDiff(
     return extensions as Extension;
   };
 
+  // The text being searched for, and the place reached.
+  let sought = "";
+  let reached: Match | undefined;
+  let painting = 0;
+  /** A place to keep to while the editor is still being put together. */
+  let at = start.at;
+
+  /** The removed chunk drawn at `position`, if it is near the screen. */
+  const chunkAt = (position: number) =>
+    [...view.contentDOM.querySelectorAll(".cm-deletedChunk")].find((chunk) => view.posAtDOM(chunk) === position);
+
+  // Only what is on screen is lit: a removed block can have 30 000 lines, all drawn. So this is done
+  // again on every scroll.
+  function paint() {
+    const area = view.scrollDOM.getBoundingClientRect();
+    /** Calls `then` for those of `lines`, in order down the page, that are on screen. */
+    const onScreen = (lines: NodeListOf<Element>, then: (element: Element, index: number) => void) => {
+      let low = 0;
+      let high = lines.length;
+      // The first one that does not end above the screen, found by halves.
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (lines[middle].getBoundingClientRect().bottom < area.top) low = middle + 1;
+        else high = middle;
+      }
+      for (let i = low; i < lines.length && lines[i].getBoundingClientRect().top <= area.bottom; i++) then(lines[i], i);
+    };
+    const found = new Highlight();
+    const current = new Highlight();
+    const light = (element: Element, removed: boolean, line: number) => {
+      for (const [from, to] of positions(element.textContent!, sought)) {
+        const range = stretch(element, from, to);
+        const here = reached?.removed === removed && reached.line === line && reached.from === from;
+        if (range) (here ? current : found).add(range);
+      }
+    };
+    if (sought) {
+      onScreen(view.contentDOM.querySelectorAll(":scope > .cm-line:not(.cm-phantom)"), (element) =>
+        light(element, false, view.state.doc.lineAt(view.posAtDOM(element)).number),
+      );
+      for (const chunk of view.contentDOM.querySelectorAll(".cm-deletedChunk")) {
+        const removed = removedAt(view, view.posAtDOM(chunk));
+        if (!removed) continue;
+        const first = original.lineAt(removed.fromA).number;
+        onScreen(chunk.querySelectorAll(".cm-deletedLine"), (element, i) => light(element, true, first + i));
+      }
+    }
+    CSS.highlights.set("found", found);
+    CSS.highlights.set("found-current", current);
+  }
+  const repaint = () => {
+    cancelAnimationFrame(painting);
+    painting = requestAnimationFrame(paint);
+  };
+
+  /** Once the editor has drawn what was just asked of it. */
+  const drawn = (then: () => void) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => view.dom.isConnected && then()));
+
+  /** Scrolls a long line until the characters `from`–`to` are on screen. */
+  function sideways(line: Element | null | undefined, from: number, to: number) {
+    const box = line && stretch(line, from, to)?.getBoundingClientRect();
+    if (box) view.scrollDOM.scrollLeft += Math.max(0, box.right - view.scrollDOM.getBoundingClientRect().right + 40);
+  }
+
+  /** The drawn line that starts at `position`. */
+  const lineAt = (position: number) => {
+    const node = view.domAtPos(position).node;
+    return (node instanceof Element ? node : node.parentElement)?.closest(".cm-line");
+  };
+
+  /** Lights every place with `text` and brings `match` to the screen. */
+  function search(text: string, match?: Match) {
+    sought = text;
+    reached = match;
+    at = undefined;
+    repaint();
+    if (!match) return;
+    if (!match.removed) {
+      const line = view.state.doc.line(match.line);
+      view.dispatch({
+        effects: [
+          // Folded away: the bar over it opens.
+          uncollapseUnchanged.of(view.lineBlockAt(line.from).from),
+          EditorView.scrollIntoView(EditorSelection.range(line.from + match.from, line.from + match.to), {
+            y: "center",
+          }),
+        ],
+      });
+      return;
+    }
+    const change = diff.changes.find((c) => match.line > c.fromA && match.line <= c.toA)!;
+    const position = current.line(change.fromB + 1).from;
+    view.dispatch({ effects: EditorView.scrollIntoView(position, { y: "center" }) });
+    drawn(() => {
+      const line = chunkAt(position)?.querySelectorAll(".cm-deletedLine")[match.line - 1 - change.fromA];
+      if (!line) return;
+      line.scrollIntoView({ block: "center" });
+      sideways(line, match.from, match.to);
+    });
+  }
+
+  /** Opens on a line of the new file, with the caret there and `text` lit. */
+  function reveal(number: number, text: string) {
+    const line = view.state.doc.line(Math.max(1, Math.min(number, view.state.doc.lines)));
+    const first = positions(line.text, text)[0];
+    sought = text;
+    reached = first && { removed: false, line: line.number, from: first[0], to: first[1] };
+    at = { line: line.number, offset: 72 };
+    view.dispatch({ selection: { anchor: line.from + (first?.[0] ?? 0) } });
+    view.focus();
+    goTo(at);
+    repaint();
+    if (first) drawn(() => sideways(lineAt(line.from), first[0], first[1]));
+  }
+
   const view = new EditorView({
     parent,
     doc: current,
@@ -212,6 +345,7 @@ export function showDiff(
       EditorState.readOnly.of(true),
       look,
       selecting,
+      EditorView.updateListener.of(() => sought && repaint()),
       // The editor moves the caret itself: the browser stops short next to a folded bar.
       keymap.of(standardKeymap),
       oldNumbers(original, phantom),
@@ -256,18 +390,16 @@ export function showDiff(
       ],
     });
     // Once the editor has drawn it, down to where it was.
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        if (!view.dom.isConnected) return;
-        const node = view.domAtPos(from).node;
-        const element = (node instanceof Element ? node : node.parentElement)?.closest(".cm-line");
-        if (!element) return;
-        const top = view.scrollDOM.getBoundingClientRect().top;
-        view.scrollDOM.scrollTop += element.getBoundingClientRect().top - top - at.offset;
-      }),
-    );
+    drawn(() => {
+      const element = lineAt(from);
+      if (!element) return;
+      const top = view.scrollDOM.getBoundingClientRect().top;
+      view.scrollDOM.scrollTop += element.getBoundingClientRect().top - top - at.offset;
+    });
   }
-  if (start.at) goTo(start.at);
+  if (at) goTo(at);
+
+  view.scrollDOM.addEventListener("scroll", () => sought && repaint());
 
   // On the document, and ahead of the editor: with every line folded away nothing is highlighted,
   // and a copy then goes to the page, not to the editor.
@@ -309,12 +441,14 @@ export function showDiff(
       if (view.dom.isConnected) {
         view.dispatch({ effects: [language.reconfigure(support), merged.reconfigure(merge())] });
         // The bars are drawn anew, closed.
-        if (start.at) goTo(start.at);
+        if (at) goTo(at);
       }
     });
 
   return {
     position,
+    search,
+    reveal,
     focus: () => view.focus(),
     setWhole(value: boolean) {
       whole = value;
@@ -328,6 +462,9 @@ export function showDiff(
       document.removeEventListener("copy", copy, true);
       document.removeEventListener("cut", copy, true);
       document.removeEventListener("selectionchange", elsewhere);
+      cancelAnimationFrame(painting);
+      CSS.highlights.delete("found");
+      CSS.highlights.delete("found-current");
       view.destroy();
     },
   };

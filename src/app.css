@@ -57,6 +57,15 @@ button {
   font: inherit;
 }
 
+::highlight(found) {
+  background-color: light-dark(#ffe58a, #5c4b00);
+}
+
+::highlight(found-current) {
+  background-color: light-dark(#ffa733, #a86500);
+  color: light-dark(#000000, #ffffff);
+}
+
 /* Where the keyboard is. The editor draws its own, around the whole of it. */
 :focus-visible:not(.cm-content) {
   outline: 2px solid var(--text);

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::io::{ErrorKind, Read, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -332,6 +332,18 @@ fn set_versions(root: &Path, files: &mut [ChangedFile]) -> Result<(), OpenError>
     Ok(())
 }
 
+/// The text of one file of `root`, as it is on disk. `None` when it is binary. Nothing outside
+/// the repository is read, however the path is written.
+pub fn read_file(root: &Path, path: &str) -> Result<Option<String>, String> {
+    // The real places: `..`, an absolute path and a junction are all followed first.
+    let real = |path: &Path| path.canonicalize().map_err(|error| error.to_string());
+    let file = real(&root.join(path))?;
+    if !file.starts_with(real(root)?) {
+        return Err(format!("{path} is outside the repository."));
+    }
+    read_new(&file).map_err(|error| error.to_string())
+}
+
 /// What a file Git does not track has on disk. `None` when it is binary.
 fn read_new(path: &Path) -> std::io::Result<Option<String>> {
     // A repository inside this one is listed as a folder.
@@ -543,6 +555,122 @@ pub fn state(folder: &Path) -> Result<String, OpenError> {
         }
     }
     Ok(state)
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct Hit {
+    pub path: String,
+    /// From 1.
+    pub line: u32,
+    pub text: String,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct Search {
+    pub hits: Vec<Hit>,
+    /// There are more than `MOST_HITS`; the rest were not read.
+    pub more: bool,
+}
+
+const MOST_HITS: usize = 1000;
+
+/// The lines with `text`, as typed but in any case, in every file of `root` that Git does not ignore.
+pub fn search(root: &Path, text: &str) -> Result<Search, OpenError> {
+    let mut grep = command(
+        root,
+        &[
+            "grep",
+            "-n",
+            // Where in the line the text is, to cut a huge one around it.
+            "--column",
+            "-z",
+            // Binary files have no lines to show.
+            "-I",
+            "-F",
+            "-i",
+            "--untracked",
+            "--no-color",
+            // The user's settings must not bring in what `--untracked` cannot search.
+            "--no-recurse-submodules",
+            "--full-name",
+            "-e",
+        ],
+    );
+    grep.arg(text);
+    // Every line holds nothing.
+    if text.is_empty() {
+        return Ok(Search {
+            hits: Vec::new(),
+            more: false,
+        });
+    }
+    let failed = |error: std::io::Error| OpenError::Git(error.to_string());
+    grep.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut running = grep.spawn().map_err(failed)?;
+    // Drained on the side: a pipe full of warnings would hold Git, and the search with it.
+    let mut warnings = running.stderr.take().expect("piped");
+    let warnings = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = warnings.read_to_end(&mut bytes);
+        bytes
+    });
+    // Read as it comes: a common word can have millions of hits, and only the first are wanted.
+    let mut lines = BufReader::new(running.stdout.take().expect("piped")).split(b'\n');
+    let mut hits = Vec::new();
+    let mut more = false;
+    for record in lines.by_ref() {
+        let record = record.map_err(failed)?;
+        let Some(hit) = hit(&record) else { continue };
+        if hits.len() == MOST_HITS {
+            more = true;
+            break;
+        }
+        hits.push(hit);
+    }
+    drop(lines);
+    if more {
+        // It would go on writing to a pipe nobody reads.
+        let _ = running.kill();
+    }
+    let ended = running.wait().map_err(failed)?;
+    let warnings = warnings.join().unwrap_or_default();
+    // 1 is "nothing found"; a file that cannot be read still leaves the others.
+    if hits.is_empty() && !matches!(ended.code(), Some(0 | 1)) {
+        return Err(OpenError::Git(self::text(&warnings)));
+    }
+    Ok(Search { hits, more })
+}
+
+/// One line of `git grep -n --column -z`: path, line, column and the line, told apart by zero
+/// bytes.
+fn hit(record: &[u8]) -> Option<Hit> {
+    let mut fields = record.splitn(4, |byte| *byte == 0);
+    let path = String::from_utf8_lossy(fields.next()?).into_owned();
+    let line = std::str::from_utf8(fields.next()?).ok()?.parse().ok()?;
+    let column: usize = std::str::from_utf8(fields.next()?).ok()?.parse().ok()?;
+    let text = around(fields.next()?, column.saturating_sub(1));
+    Some(Hit { path, line, text })
+}
+
+/// At most 240 bytes of `line`, from a little before `at`, without cutting a character in two.
+fn around(line: &[u8], at: usize) -> String {
+    let boundary = |mut at: usize| {
+        // The bytes that continue a UTF-8 character start with the bits 10.
+        while at < line.len() && line[at] & 0xC0 == 0x80 {
+            at += 1;
+        }
+        at.min(line.len())
+    };
+    let from = boundary(at.saturating_sub(60));
+    let mut to = (from + 240).min(line.len());
+    while to < line.len() && line[to] & 0xC0 == 0x80 {
+        to -= 1;
+    }
+    String::from_utf8_lossy(&line[from..to])
+        .trim_end_matches('\r')
+        .to_string()
 }
 
 /// The repository that contains `folder`: its root and current branch.
@@ -1562,5 +1690,148 @@ mod tests {
         run(&dir.0, &["checkout", "-q", "--orphan", "alone"]);
         commit(&dir.0);
         assert_ne!(state(&dir.0), opened);
+    }
+
+    fn search_in(folder: &Path, text: &str) -> Search {
+        let folder = folder.to_str().unwrap().to_string();
+        tauri::async_runtime::block_on(crate::search(folder, text.into())).unwrap()
+    }
+
+    /// What a search of `folder` shows, one "path:line text" per hit.
+    fn found(folder: &Path, text: &str) -> Vec<String> {
+        search_in(folder, text)
+            .hits
+            .iter()
+            .map(|hit| format!("{}:{} {}", hit.path, hit.line, hit.text))
+            .collect()
+    }
+
+    #[test]
+    fn a_search_reads_unchanged_and_new_files_but_not_ignored_ones() {
+        let dir = branched(&["kept.txt"]);
+        write(&dir.0, "new.txt", "a needle here\n");
+        write(&dir.0, ".gitignore", "hidden.txt\n");
+        write(&dir.0, "hidden.txt", "a needle too\n");
+
+        assert_eq!(
+            found(&dir.0, "content of kept"),
+            ["kept.txt:1 content of kept.txt"]
+        );
+        assert_eq!(found(&dir.0, "needle"), ["new.txt:1 a needle here"]);
+    }
+
+    #[test]
+    fn a_search_ignores_case_and_keeps_names_with_accents_and_spaces() {
+        let dir = branched(&[]);
+        write(&dir.0, "uma pasta/são três.txt", "ÁGUA fria\n");
+
+        assert_eq!(
+            found(&dir.0, "água FRIA"),
+            ["uma pasta/são três.txt:1 ÁGUA fria"]
+        );
+    }
+
+    #[test]
+    fn a_search_takes_the_text_as_it_is() {
+        let dir = branched(&[]);
+        write(&dir.0, "a.txt", "git log -x\ncall[a.b]*\ncall axb\n");
+
+        assert_eq!(found(&dir.0, "-x"), ["a.txt:1 git log -x"]);
+        assert_eq!(found(&dir.0, "a.b]*"), ["a.txt:2 call[a.b]*"]);
+        // Nothing typed, and nothing there.
+        assert_eq!(found(&dir.0, ""), [""; 0]);
+        assert_eq!(found(&dir.0, "absent"), [""; 0]);
+    }
+
+    #[test]
+    fn a_search_stops_at_a_thousand_results_and_says_there_are_more() {
+        let dir = branched(&[]);
+        write(&dir.0, "a.txt", &"needle\n".repeat(1000));
+        let all = search_in(&dir.0, "needle");
+        assert_eq!((all.hits.len(), all.more), (1000, false));
+
+        write(&dir.0, "b.txt", &"needle\n".repeat(50_000));
+        let cut = search_in(&dir.0, "needle");
+        assert_eq!((cut.hits.len(), cut.more), (1000, true));
+    }
+
+    #[test]
+    fn a_hit_far_into_a_huge_line_comes_with_only_what_is_around_it() {
+        let dir = branched(&[]);
+        let line = format!("{}needle{}", "é".repeat(100_000), "b".repeat(100_000));
+        write(&dir.0, "min.js", &line);
+        write(&dir.0, "a.bin", "needle\0");
+
+        let hits = search_in(&dir.0, "needle").hits;
+        assert_eq!(hits.len(), 1, "the binary file is left out");
+        assert!(hits[0].text.contains("needle"));
+        assert!(hits[0].text.len() <= 240, "{}", hits[0].text.len());
+    }
+
+    #[test]
+    fn a_search_is_not_held_by_more_warnings_than_a_pipe_takes() {
+        let dir = branched(&[]);
+        write(&dir.0, "a.txt", "a needle here\n");
+        // Git complains about each of these lines, some 180 KB in all, before it gives a hit.
+        let bad: String = (0..3000)
+            .map(|i| format!("*.txt !!bad{i} -=x{i}\n"))
+            .collect();
+        write(&dir.0, ".gitattributes", &bad);
+
+        // On another thread: a search that waits for ever must fail the test, not hang it.
+        let (send, receive) = std::sync::mpsc::channel();
+        let folder = dir.0.clone();
+        std::thread::spawn(move || send.send(found(&folder, "needle")));
+        assert_eq!(
+            receive.recv_timeout(std::time::Duration::from_secs(10)),
+            Ok(vec!["a.txt:1 a needle here".to_string()])
+        );
+    }
+
+    fn read_in(folder: &Path, path: &str) -> Result<Option<String>, String> {
+        let folder = folder.to_str().unwrap().to_string();
+        tauri::async_runtime::block_on(crate::read_file(folder, path.into()))
+    }
+
+    #[test]
+    fn a_file_of_the_repository_is_read_and_a_binary_one_has_no_text() {
+        let dir = branched(&[]);
+        write(&dir.0, "uma pasta/são três.txt", "one\r\ntwo\n");
+        write(&dir.0, "a.bin", "a\0b");
+
+        assert_eq!(
+            read_in(&dir.0, "uma pasta/são três.txt"),
+            Ok(Some("one\r\ntwo\n".into()))
+        );
+        assert_eq!(read_in(&dir.0, "a.bin"), Ok(None));
+    }
+
+    #[test]
+    fn nothing_outside_the_repository_is_read() {
+        let outside = TempDir::new();
+        write(&outside.0, "secret.txt", "secret\n");
+        let dir = branched(&[]);
+        let absolute = outside.0.join("secret.txt");
+        let name = outside.0.file_name().unwrap().to_str().unwrap();
+        // A junction needs no privileges, unlike a symbolic link.
+        let status = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J", "door"])
+            .arg(&outside.0)
+            .current_dir(&dir.0)
+            .output()
+            .unwrap()
+            .status;
+        assert!(status.success());
+
+        for path in [
+            format!("../{name}/secret.txt"),
+            absolute.to_str().unwrap().to_string(),
+            "door/secret.txt".to_string(),
+        ] {
+            let read = read_in(&dir.0, &path);
+            assert!(read.is_err(), "{path}: {read:?}");
+        }
+        // Only the junction: removing the folder must not reach through it.
+        fs::remove_dir(dir.0.join("door")).unwrap();
     }
 }
