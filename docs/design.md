@@ -23,8 +23,10 @@ O desenho dos ecrãs. O âmbito está no [mvp.md](mvp.md) e os termos no [gloss�
 
 ### Marcas de revisto
 - Uma por bloco, para uma correção não obrigar a reler o ficheiro inteiro ([#13](https://github.com/0lavo/crivo/issues/13)). Um ficheiro com blocos está revisto quando todos estão. Um sem blocos (binário, só mudança de nome) marca-se inteiro, pelo conteúdo.
-- A marca de um bloco guarda o seu conteúdo e, havendo blocos iguais, a ordem; não o número da linha. Só o bloco que mudou perde a marca, e o que vem da main fora dos blocos não a faz cair (substitui, para estes ficheiros, a regra da [#9](https://github.com/0lavo/crivo/issues/9)).
-- Blocos iguais: se passar a haver mais ou menos, a ordem deixa de dizer qual é qual, e só continuam marcados se todos tinham sido lidos; um a mais nunca herda a marca. Com o mesmo número, vale a ordem: se um sair e entrar outro igual noutro sítio, a marca pode ficar num que não foi lido.
+- A marca de um bloco guarda o seu conteúdo e o que o rodeia (as 3 linhas antes e as 3 depois no ficheiro antigo), não o número da linha. Só o bloco que mudou perde a marca: mexer num vizinho não muda o ficheiro antigo. O que vem da main fora dos blocos não a faz cair (substitui, para estes ficheiros, a regra da [#9](https://github.com/0lavo/crivo/issues/9)).
+- Um bloco que era o único com aquele conteúdo quando foi marcado, e continua a ser, reconhece-se só pelo conteúdo: o que a main muda ao pé dele não conta. Se a app o vir alguma vez com uma cópia, passa a contar também o que o rodeia.
+- Blocos iguais distinguem-se pelo que os rodeia. Se até isso for igual, vale a ordem enquanto forem tantos como antes; com menos, só continuam marcados se todos tinham sido lidos; com mais, ficam todos por ler. Na dúvida, o bloco fica por ler.
+- O que ainda não se distingue: entre blocos com o mesmo conteúdo e o mesmo à volta, um que sai e outro que entra; e um bloco único que sai e reaparece igual noutro sítio sem a app ter visto os dois ao mesmo tempo. Nesses casos a marca pode ir para o que não foi lido.
 - "Mark file reviewed" marca e desmarca todos os blocos. Uma marca por ficheiro já guardada, e ainda válida, passa a marcar todos.
 - Um contador mostra o que falta ("4 of 12").
 - Os revistos ficam esbatidos, na mesma posição, para não se perder o sítio.

@@ -85,10 +85,10 @@ export function reviewState(marks: Marks, file: File): "reviewed" | "changed" | 
   if (!Object.hasOwn(marks, file.path)) return "pending";
   const mark = marks[file.path];
   if (!file.blocks?.length) return mark === file.version ? "reviewed" : "changed";
-  if (reviewedBlocks(marks, file).every(Boolean)) return "reviewed";
+  const done = reviewedBlocks(marks, file);
+  if (done.every(Boolean)) return "reviewed";
   // It was all read once, or fewer are read now than were: one of those is no longer there.
-  const stale =
-    typeof mark !== "object" || mark.whole || reviewedBlocks(marks, file).filter(Boolean).length < mark.blocks.length;
+  const stale = typeof mark !== "object" || mark.whole || done.filter(Boolean).length < mark.blocks.length;
   return stale ? "changed" : "pending";
 }
 
