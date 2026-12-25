@@ -42,15 +42,24 @@ export function reviewedBlocks(marks: Marks, file: File): boolean[] {
   const read = new Set<string>();
   // Content that was in one place only.
   const single = new Set<string>();
+  // For those that looked alike: how many were read, out of how many there were.
+  const tally = new Map<string, { read: number; of: number }>();
   for (const key of held) {
-    const { content, at, copies } = parse(key);
+    const { content, alike, at, of, copies } = parse(key);
     read.add(at);
     if (copies === 1) single.add(content);
+    tally.set(alike, { read: (tally.get(alike)?.read ?? 0) + 1, of });
   }
   return (file.blocks ?? []).map((key) => {
-    const { content, at, copies } = parse(key);
+    const { content, alike, at, of, copies } = parse(key);
     // Alone then and now: whatever surrounds it, it is the same block.
-    return read.has(at) || (copies === 1 && single.has(content));
+    if (copies === 1 && single.has(content)) return true;
+    // As many look like this as before: the place among them says which.
+    if (read.has(at)) return true;
+    // There were more and all were read: whichever are left, they were. With one more than there
+    // were, or some unread, nothing says which is which.
+    const then = tally.get(alike);
+    return then !== undefined && then.read === then.of && of < then.of;
   });
 }
 

@@ -203,3 +203,21 @@ test("three copies, the first read: when the third goes, the first stays reviewe
 
   assert.deepEqual(reviewedBlocks(marks, changing(apart, 3, 10)), [true, false]);
 });
+
+/** The same seven lines over and over: every "x" has the very same surroundings. */
+const repeated = Array.from({ length: 4 }, () => ["a", "b", "c", "x", "d", "e", "f"]).flat();
+
+test("copies with the same surroundings keep their marks only while it is clear which is which", () => {
+  const store = storage();
+  const one = saveBlockMark(store, "C:/repo", "work", changing(repeated, 10, 17), 0, true);
+  // As many as before: the order tells them apart.
+  assert.deepEqual(reviewedBlocks(one, changing(repeated, 10, 17)), [true, false]);
+  // One fewer, and they were not all read.
+  assert.deepEqual(reviewedBlocks(one, changing(repeated, 10)), [false]);
+
+  const all = saveMark(store, "C:/repo", "work", changing(repeated, 10, 17), true);
+  // All read: whichever is left was.
+  assert.deepEqual(reviewedBlocks(all, changing(repeated, 17)), [true]);
+  // One more: which is the new one cannot be said.
+  assert.deepEqual(reviewedBlocks(all, changing(repeated, 3, 10, 17)), [false, false, false]);
+});
