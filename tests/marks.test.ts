@@ -221,3 +221,22 @@ test("copies with the same surroundings keep their marks only while it is clear 
   // One more: which is the new one cannot be said.
   assert.deepEqual(reviewedBlocks(all, changing(repeated, 3, 10, 17)), [false, false, false]);
 });
+
+test("marks saved before the surroundings stay valid on blocks alone, and never move to another", () => {
+  const store = storage();
+  // As the app of .crivo/serie-10-13 wrote them, "content:place/count": line 12 alone, and the
+  // first of the two "x".
+  const saved = {
+    "src/b.ts": { blocks: ["7gwzn745qi:0/1"], whole: true },
+    "src/c.ts": { blocks: ["2fiaakkodev:0/2"], whole: false },
+  };
+  store.setItem(`reviewed:["C:/repo","work"]`, JSON.stringify(saved));
+  const marks = loadMarks(store, "C:/repo", "work");
+  const alone = changing(apart, 12);
+  const twice = (...changed: number[]) => ({ ...changing(apart, ...changed), path: "src/c.ts" });
+
+  assert.equal(reviewState(marks, alone), "reviewed");
+  // A repeated one may lose its mark, but it goes to no other: nothing says which was read.
+  assert.deepEqual(reviewedBlocks(marks, twice(3, 10)), [false, false]);
+  assert.deepEqual(reviewedBlocks(marks, twice(10, 17)), [false, false]);
+});
