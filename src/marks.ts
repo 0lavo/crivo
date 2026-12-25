@@ -32,7 +32,7 @@ function parse(key: string) {
   const [place = 0, of = 1, copies = of] = counts.split("/").map(Number);
   // Those of one `alike` look the same, surroundings included; `place` says which of them.
   const alike = `${content}@${context}`;
-  return { content, alike, at: `${alike} ${place}/${of}`, place, of, copies };
+  return { content, context, alike, at: `${alike} ${place}/${of}`, place, of, copies };
 }
 
 /** Which of the file's blocks are reviewed, in their order. */
@@ -92,14 +92,30 @@ export function reviewState(marks: Marks, file: File): "reviewed" | "changed" | 
   return stale ? "changed" : "pending";
 }
 
-/** A valid mark of a whole file becomes one of all its blocks. */
+/**
+ * What each open of the repository settles. A valid mark of a whole file becomes one of all its
+ * blocks; a block marked while alone, and now seen with a copy, stops being known by its content.
+ */
 export function migrateMarks(store: Store, root: string, branch: string, files: File[]): Marks {
   const marks = loadMarks(store, root, branch);
   let moved = false;
   for (const file of files) {
-    if (!file.blocks?.length || !Object.hasOwn(marks, file.path) || marks[file.path] !== file.version) continue;
-    marks[file.path] = { blocks: file.blocks, whole: true };
-    moved = true;
+    if (!file.blocks?.length || !Object.hasOwn(marks, file.path)) continue;
+    const mark = marks[file.path];
+    if (typeof mark === "string") {
+      if (mark !== file.version) continue;
+      marks[file.path] = { blocks: file.blocks, whole: true };
+      moved = true;
+      continue;
+    }
+    const repeated = new Map(file.blocks.map(parse).map((block) => [block.content, block.copies]));
+    mark.blocks = mark.blocks.map((key) => {
+      const { content, context, place, of, copies } = parse(key);
+      const now = repeated.get(content) ?? 0;
+      if (copies !== 1 || now < 2) return key;
+      moved = true;
+      return `${content}:${place}/${of}/${now}@${context}`;
+    });
   }
   if (moved) store.setItem(key(root, branch), JSON.stringify(marks));
   return marks;

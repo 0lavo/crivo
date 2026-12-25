@@ -248,3 +248,13 @@ test("a change on the last line does not disturb what surrounds the others", () 
 
   assert.deepEqual(reviewedBlocks(marks, changing(short, 0, 4, 6)), [false, true, false]);
 });
+
+test("a block the app saw with a copy is no longer known by its content alone", () => {
+  const store = storage();
+  saveBlockMark(store, "C:/repo", "work", changing(apart, 10), 0, true);
+  // The app opens the repository with a copy there too, and then with only the copy.
+  migrateMarks(store, "C:/repo", "work", [changing(apart, 10, 17)]);
+  const marks = migrateMarks(store, "C:/repo", "work", [changing(apart, 17)]);
+
+  assert.deepEqual(reviewedBlocks(marks, changing(apart, 17)), [false]);
+});
