@@ -51,3 +51,10 @@ test("Ctrl+F and Ctrl+Shift+F search, even from a text box", () => {
   assert.equal(shortcut(press("f"), false), undefined);
   assert.equal(shortcut(press("f", { ctrlKey: true, altKey: true }), false), undefined);
 });
+
+test("the keys of the blocks, and B held down marks only one", () => {
+  const actions = [".", ",", "b", "B"].map((key) => shortcut(press(key), false));
+  assert.deepEqual(actions, ["nextBlock", "previousBlock", "block", "block"]);
+  assert.equal(shortcut(press("b", { repeat: true }), false), undefined);
+  assert.equal(shortcut(press("."), true), undefined);
+});

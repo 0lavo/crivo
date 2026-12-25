@@ -24,5 +24,5 @@ Um troço contínuo de linhas alteradas num ficheiro, mostrado com o código à 
 _Avoid_: hunk
 
 **Revisto** (*Reviewed*):
-Um bloco que o utilizador marcou como lido; deixa de o estar se o seu conteúdo mudar. Um ficheiro está revisto quando todos os seus blocos o estão.
+Um bloco que o utilizador marcou como lido; deixa de o estar se mudar o seu conteúdo ou alguma das 3 linhas antes ou depois dele no ficheiro antigo. Um ficheiro está revisto quando todos os seus blocos o estão.
 _Avoid_: visto, aprovado

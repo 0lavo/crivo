@@ -1,6 +1,27 @@
-export type Action = "next" | "previous" | "review" | "pending" | "plan" | "help" | "find" | "search";
+export type Action =
+  | "next"
+  | "previous"
+  | "review"
+  | "pending"
+  | "plan"
+  | "help"
+  | "find"
+  | "search"
+  | "nextBlock"
+  | "previousBlock"
+  | "block";
 
-const actions: Record<string, Action> = { j: "next", k: "previous", r: "review", n: "pending", p: "plan", "?": "help" };
+const actions: Record<string, Action> = {
+  j: "next",
+  k: "previous",
+  r: "review",
+  n: "pending",
+  p: "plan",
+  "?": "help",
+  ".": "nextBlock",
+  ",": "previousBlock",
+  b: "block",
+};
 
 /** What a key press asks for. */
 export function shortcut(
@@ -12,7 +33,8 @@ export function shortcut(
   }
   if (typing || press.ctrlKey || press.altKey || press.metaKey) return;
   const action = actions[press.key.toLowerCase()];
-  return press.repeat && action === "review" ? undefined : action;
+  // Held down, a key must not mark what was never seen.
+  return press.repeat && (action === "review" || action === "block") ? undefined : action;
 }
 
 /** The file `step` places from `current` in the list; from outside the list, only forwards. */

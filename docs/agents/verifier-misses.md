@@ -10,3 +10,6 @@ A **NOT PROVEN** does not count.
 | Date | Issue | Verifier | What got through | Who caught it | What changed |
 |---|---|---|---|---|---|
 | 2026-12-24 | #6 | Complete (then `verificador`) | A binary that was only moved, or only had its mode changed, is shown as text | Fast verifier | New test |
+| 2026-12-25 | #13 | Fast | Of two identical blocks the first was read; it left, another came, and that one showed as read. Reported as a rare case, with the criterion given PASS | Olavo | New tests |
+| 2026-12-25 | #13 | Fast | Marking another block made one marked beside a copy count as alone, and its mark passed to a copy never read; rules given PASS | Fast verifier (next run) | New test |
+| 2026-12-25 | #13 | Fast | A file that left the diff kept the mark of copies not all read, which then passed to another; rules given PASS | Fast verifier (later run) | New test |

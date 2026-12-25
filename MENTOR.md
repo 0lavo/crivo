@@ -11,10 +11,10 @@ Regras deste ficheiro (mandam sobre /retomar e /fechar):
 Ler e perceber, numa app desktop, as diffs do código que o Claude Code escreve. Detalhe em [docs/mvp.md](docs/mvp.md), [decisões](docs/adr/) e [glossário](GLOSSARY.md).
 
 ## Onde estamos
-Fase 1: o marco da [#9](https://github.com/0lavo/crivo/issues/9) foi atingido. O Crivo lista os ficheiros alterados, mostra a diff, o plano e o mapa, fecha os ficheiros ruidosos e guarda as marcas por ficheiro. As próximas issues são revistas no próprio Crivo.
+Fase 1: as issues estão feitas e na main, menos as medições no portátil da [#4](https://github.com/0lavo/crivo/issues/4) e da [#6](https://github.com/0lavo/crivo/issues/6), em pausa por decisão minha.
 
 ## Próximo passo
-[#10 Aviso de alterações e botão de atualizar](https://github.com/0lavo/crivo/issues/10).
+Rever o Caminho antes de criar as issues da fase 2.
 
 ## Caminho
 - [ ] Fase 1: rever no Crivo as alterações de uma branch, com plano, ordem e marcas  ← atual
@@ -24,14 +24,11 @@ Fase 1: o marco da [#9](https://github.com/0lavo/crivo/issues/9) foi atingido. O
 - [ ] Mais tarde: atualização automática, tarefas, plugins em falta, outros agentes, distribuição
 
 ## Bloqueios e dúvidas
-- Medir no portátil, para fechar a [#4](https://github.com/0lavo/crivo/issues/4) e a [#6](https://github.com/0lavo/crivo/issues/6): copiar a pasta `.crivo/portatil/` do PC (não vai no Git) e correr lá `powershell -ExecutionPolicy Bypass -File medir.ps1`. Precisa do Git, demora cerca de 3 minutos, sem mexer no rato nem no teclado. Os números ficam em `resultados.txt` e vão num comentário em cada uma das duas issues. No PC: app vazia 71 MB privados; 100 ficheiros em 795 ms e 101 MB; `mock_runtime.rs` em 18 ms; lockfile depois do "show" 712 ms e 441 MB.
+- A [#4](https://github.com/0lavo/crivo/issues/4) e a [#6](https://github.com/0lavo/crivo/issues/6) esperam pelas medições no portátil. Na primeira tentativa a #4 correu e a #6 não conseguiu ligar à app (causa por provar). O guião está em `.crivo/portatil-2/` no PC (não vai no Git; ver o `LEIA-ME.txt`), e a pasta tem de ser refeita com a app dessa altura. No PC: app vazia 71 a 72 MB privados; 100 ficheiros em 1,2 s e 100 a 102 MB; `mock_runtime.rs` em 19 a 20 ms; lockfile de 30 000 linhas acima de 500 ms no "show" (642 a 751 ms) e no "Whole file" (569 a 622 ms), a exceção do ADR 0005.
+- [#10](https://github.com/0lavo/crivo/issues/10): cada verificação de alterações, em 100 ficheiros, demora 416 ms no PC, lança 28 processos e gasta 8,4% de um núcleo, a cada 5 s. Se no portátil passar de 15% de um núcleo ou de 1 s, o intervalo passa de 5 para 10 s.
+- [#13](https://github.com/0lavo/crivo/issues/13): três casos raros apontados pelo verificador completo, por decidir (descritos no [PR #33](https://github.com/0lavo/crivo/pull/33)).
 
 ## O que já fizemos
-- 2026-12-23: MVP, glossário e decisões definidos ([PR #2](https://github.com/0lavo/crivo/pull/2)).
-- 2026-12-23: issues da fase 1 criadas e regras do mentor no `/retomar` e no `/fechar` ([PR #14](https://github.com/0lavo/crivo/pull/14)).
-- 2026-12-23: protótipo da #3 medido no PC (`4fb3204`, `8608654`, `66af83d`) e issues #3 a #13 traduzidas para inglês.
-- 2026-12-24: #3 fechada: medições no portátil e `@codemirror/merge` escolhido ([PR #16](https://github.com/0lavo/crivo/pull/16)).
-- 2026-12-24: primeiro PR da #4: app Tauri vazia, comando de testes e lint e memória medida no PC ([PR #19](https://github.com/0lavo/crivo/pull/19)).
 - 2026-12-24: segundo PR da #4: escolher uma pasta, ver a branch e mensagens de erro ([PR #20](https://github.com/0lavo/crivo/pull/20)).
 - 2026-12-24: agente verificador no fim de cada issue e TDD obrigatório na lógica nova ([PR #21](https://github.com/0lavo/crivo/pull/21)).
 - 2026-12-24: corrigidos, com TDD, os erros que o verificador encontrou na #4. Um caminho muito longo (295 caracteres) continua a mostrar o erro do Git.
@@ -41,6 +38,7 @@ Fase 1: o marco da [#9](https://github.com/0lavo/crivo/issues/9) foi atingido. O
 - 2026-12-24: #7, o plano e o mapa da diff ([PR #27](https://github.com/0lavo/crivo/pull/27)).
 - 2026-12-24: #8, os ficheiros ruidosos começam fechados ([PR #28](https://github.com/0lavo/crivo/pull/28)).
 - 2026-12-24: #9, as marcas por ficheiro ([PR #29](https://github.com/0lavo/crivo/pull/29)).
+- 2026-12-25: #10 a #13 na main: aviso de alterações ([PR #30](https://github.com/0lavo/crivo/pull/30)), teclado ([PR #31](https://github.com/0lavo/crivo/pull/31)), pesquisa ([PR #32](https://github.com/0lavo/crivo/pull/32)) e marcas por bloco ([PR #33](https://github.com/0lavo/crivo/pull/33)).
 
 ## O que mudou no plano
 - 2026-12-23: a atualização automática saiu do MVP; fica um aviso com botão, para o ecrã não mudar durante a leitura.
@@ -55,3 +53,5 @@ Fase 1: o marco da [#9](https://github.com/0lavo/crivo/issues/9) foi atingido. O
 - 2026-12-24: o aspeto do [design.md](docs/design.md) entra por partes: a lista na #5, o ficheiro aberto na #6, os motivos e a linha na #7, os pontos e o contador na #9. O tema segue o Windows desde a #5; mudá-lo na app fica para depois da #9.
 - 2026-12-24: na #6, copiar leva só o texto do ficheiro novo, e os 300 MB contam a memória privada, com os processos do WebView2; o working set regista-se, mas não conta.
 - 2026-12-24: um lockfile com 30 000 linhas mudadas passa os 500 ms depois do "show" e em "Whole file". Fica como exceção no [ADR 0005](docs/adr/0005-vista-de-diffs-com-codemirror-merge.md) e a meta não muda.
+- 2026-12-25: um bloco só está lido com o mesmo conteúdo e as mesmas 3 linhas antes e depois; entre blocos iguais nos dois, a marca pode passar para um não lido (exceção aceite, no [design.md](docs/design.md)).
+- 2026-12-25: as medições no portátil ficam em pausa, para mais perto do fim; as metas do ADR 0005 não mudam.

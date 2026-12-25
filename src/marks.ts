@@ -1,7 +1,9 @@
-/** The files marked as reviewed. Kept in the app's own storage, outside the repository. */
-export type Marks = Record<string, string>;
+/** A file without blocks is marked by the version of its content; one with blocks, block by block. */
+type Mark = string | { blocks: string[]; /** All of them were, when this was saved. */ whole: boolean };
+/** What was reviewed. Kept in the app's own storage, outside the repository. */
+export type Marks = Record<string, Mark>;
 type Store = Pick<Storage, "getItem" | "setItem">;
-type File = { path: string; version: string };
+type File = { path: string; version: string; blocks?: string[] };
 
 const key = (root: string, branch: string) => `reviewed:${JSON.stringify([root, branch])}`;
 
@@ -17,7 +19,32 @@ export function loadMarks(store: Store, root: string, branch: string): Marks {
 
 export function saveMark(store: Store, root: string, branch: string, file: File, reviewed: boolean): Marks {
   const marks = loadMarks(store, root, branch);
-  if (reviewed) marks[file.path] = file.version;
+  if (!reviewed) delete marks[file.path];
+  else marks[file.path] = file.blocks?.length ? { blocks: file.blocks, whole: true } : file.version;
+  store.setItem(key(root, branch), JSON.stringify(marks));
+  return marks;
+}
+
+/** Which of the file's blocks are reviewed, in their order. */
+export function reviewedBlocks(marks: Marks, file: File): boolean[] {
+  const mark = Object.hasOwn(marks, file.path) ? marks[file.path] : undefined;
+  const held = new Set(typeof mark === "object" ? mark.blocks : []);
+  return (file.blocks ?? []).map((key) => held.has(key));
+}
+
+export function saveBlockMark(
+  store: Store,
+  root: string,
+  branch: string,
+  file: File,
+  index: number,
+  reviewed: boolean,
+): Marks {
+  const marks = loadMarks(store, root, branch);
+  const done = reviewedBlocks(marks, file);
+  done[index] = reviewed;
+  const blocks = file.blocks!.filter((_, i) => done[i]);
+  if (blocks.length) marks[file.path] = { blocks, whole: blocks.length === file.blocks!.length };
   else delete marks[file.path];
   store.setItem(key(root, branch), JSON.stringify(marks));
   return marks;
@@ -25,5 +52,24 @@ export function saveMark(store: Store, root: string, branch: string, file: File,
 
 export function reviewState(marks: Marks, file: File): "reviewed" | "changed" | "pending" {
   if (!Object.hasOwn(marks, file.path)) return "pending";
-  return marks[file.path] === file.version ? "reviewed" : "changed";
+  const mark = marks[file.path];
+  if (!file.blocks?.length) return mark === file.version ? "reviewed" : "changed";
+  const done = reviewedBlocks(marks, file);
+  if (done.every(Boolean)) return "reviewed";
+  // It was all read once, or fewer are read now than were: one of those is no longer there.
+  const stale = typeof mark !== "object" || mark.whole || done.filter(Boolean).length < mark.blocks.length;
+  return stale ? "changed" : "pending";
+}
+
+/** A valid mark of a whole file becomes one of all its blocks. */
+export function migrateMarks(store: Store, root: string, branch: string, files: File[]): Marks {
+  const marks = loadMarks(store, root, branch);
+  let moved = false;
+  for (const file of files) {
+    if (!file.blocks?.length || !Object.hasOwn(marks, file.path) || marks[file.path] !== file.version) continue;
+    marks[file.path] = { blocks: file.blocks, whole: true };
+    moved = true;
+  }
+  if (moved) store.setItem(key(root, branch), JSON.stringify(marks));
+  return marks;
 }

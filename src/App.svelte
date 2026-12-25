@@ -3,10 +3,12 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { open } from "@tauri-apps/plugin-dialog";
   import { tick } from "svelte";
+  import { blockKeys } from "./blocks";
+  import { readDiff } from "./diff";
   import { sortByPath, type ChangedFile } from "./files";
   import FileView, { type Kept } from "./FileView.svelte";
   import { neighbour, nextPending, shortcut, type Action } from "./keys";
-  import { loadMarks, reviewState, saveMark, type Marks } from "./marks";
+  import { migrateMarks, reviewedBlocks, reviewState, saveBlockMark, saveMark, type Marks } from "./marks";
   import { orderByMap, readPlan } from "./plan";
   import PlanView from "./PlanView.svelte";
   import Search, { type Hit } from "./Search.svelte";
@@ -59,6 +61,10 @@
     marks = saveMark(localStorage, repository!.root, repository!.branch, file, reviewed);
   }
 
+  function markBlock(file: ChangedFile, index: number, reviewed: boolean) {
+    marks = saveBlockMark(localStorage, repository!.root, repository!.branch, file, index, reviewed);
+  }
+
   function choose(next: ChangedFile | "plan") {
     selected = next;
     kept = undefined;
@@ -67,8 +73,12 @@
 
   /** Puts on screen what was just read, and watches for it to change. */
   function take(opened: Repository) {
-    repository = { ...opened, files: sortByPath(opened.files) };
-    marks = loadMarks(localStorage, opened.root, opened.branch);
+    const files = sortByPath(opened.files).map((file) => ({
+      ...file,
+      blocks: file.diff ? blockKeys(readDiff(file.diff.old, file.diff.patch)) : [],
+    }));
+    repository = { ...opened, files };
+    marks = migrateMarks(localStorage, opened.root, opened.branch, files);
     stale = false;
     failed = "";
     stopWatching?.();
@@ -193,6 +203,12 @@
       if (plan) go("plan");
       return;
     }
+    if (action === "nextBlock" || action === "previousBlock" || action === "block") {
+      if (!view || !("stepBlock" in view)) return;
+      if (action === "block") view.markBlock();
+      else view.stepBlock(action === "nextBlock" ? 1 : -1);
+      return;
+    }
     const files = listed.map((item) => item.file);
     const current = selected === "plan" ? undefined : selected;
     if (action === "review") {
@@ -225,6 +241,13 @@
     <button aria-current={file === selected} onclick={() => choose(file)}>
       <span class="folder">{file.path.slice(0, slash)}</span>{file.path.slice(slash)}
       {#if file.status !== "changed"}<span class="status">{file.status}</span>{/if}
+      {#if file === selected && file.blocks?.length}
+        {const total = $derived(file.blocks.length)}
+        <span class="blocks">
+          {reviewedBlocks(marks, file).filter(Boolean).length} of {total}
+          {total === 1 ? "block" : "blocks"} reviewed
+        </span>
+      {/if}
       {#if review === "reviewed"}
         <!-- The dot and the dimming say it to the eye; this says it to a screen reader. -->
         <span class="unseen">reviewed</span>
@@ -260,6 +283,12 @@
       <dd>Next not reviewed</dd>
       <dt><kbd>P</kbd></dt>
       <dd>Plan</dd>
+      <dt><kbd>.</kbd></dt>
+      <dd>Next block</dd>
+      <dt><kbd>,</kbd></dt>
+      <dd>Previous block</dd>
+      <dt><kbd>B</kbd></dt>
+      <dd>Mark the block reviewed, then the next one</dd>
       <dt><kbd>Ctrl+A</kbd></dt>
       <dd>Select the whole file</dd>
       <dt><kbd>Ctrl+F</kbd></dt>
@@ -338,6 +367,8 @@
           reviewed={reviewState(marks, file) === "reviewed"}
           onmark={(reviewed) => mark(file, reviewed)}
           kept={kept?.path === file.path ? kept : undefined}
+          blocks={reviewedBlocks(marks, file)}
+          onblock={(index, reviewed) => markBlock(file, index, reviewed)}
         />
       {/key}
     {:else if gone}
@@ -482,6 +513,7 @@
     color: var(--secondary);
   }
 
+  .blocks,
   .since {
     display: block;
     color: var(--secondary);

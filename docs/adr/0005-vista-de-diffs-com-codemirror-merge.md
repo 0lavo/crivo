@@ -35,6 +35,8 @@ O `core/tauri/src/test/mock_runtime.rs` (142 linhas alteradas) demorou 245 ms a 
 
 Um `package-lock.json` com 30 000 linhas todas mudadas, depois do "show", deixa a app 650 a 710 ms sem responder (PC; no portátil está por medir): passa os 500 ms. Fica como exceção e a meta não muda, porque o ficheiro começa fechado ([#8](https://github.com/0lavo/crivo/issues/8)) e só para a app quando carrego em "show". No mesmo ficheiro, "Whole file" também passa os 500 ms (cerca de 650 ms no PC).
 
+Medido outra vez no PC com as marcas por bloco ([#13](https://github.com/0lavo/crivo/issues/13)), três a seis corridas, na maior paragem. No `package-lock.json` de 30 000 linhas: abrir o repositório 71 a 73 ms, "show" 642 a 751 ms, "Whole file" 569 a 622 ms. No mesmo ficheiro com uma linha em cada cinco mudada (6000 blocos): abrir o repositório 67 a 70 ms, "show" até 76 ms, "Whole file" sem paragens acima de 50 ms. As metas não mudam.
+
 ## Porque saíram as outras
 
 - **`@git-diff-view/svelte`:** falha a meta de abrir em dois ficheiros que começam abertos, `window.rs` (456 alteradas: 436 a 602 ms no portátil) e `manager.rs` (221: 295 a 362 ms). Passar a ficheiro inteiro parou a app 509 a 902 ms nesses dois e 981 a 1161 ms no `lib.rs` (1270). Desenha todas as linhas de uma vez. No portátil só correu nestes três ficheiros.

@@ -4,7 +4,7 @@ import { selectAll, standardKeymap } from "@codemirror/commands";
 import { HighlightStyle, LanguageDescription, syntaxHighlighting } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { Change, Chunk, getChunks, uncollapseUnchanged, unifiedMergeView } from "@codemirror/merge";
-import { Compartment, EditorSelection, EditorState, Text, type Extension } from "@codemirror/state";
+import { Compartment, EditorSelection, EditorState, StateEffect, Text, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, gutter, GutterMarker, keymap, lineNumbers } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import type { readDiff } from "./diff";
@@ -40,6 +40,10 @@ const look = EditorView.theme({
   // Fixed widths, so that the code always starts at the same place, whatever a column holds.
   ".cm-old-numbers, .cm-lineNumbers": { width: "calc(var(--digits) * 1ch + 8px)" },
   ".cm-signs": { width: "2ch" },
+  ".cm-review": { width: "24px" },
+  ".cm-review input": { margin: "5px 0 0", accentColor: "var(--text)" },
+  // Where B acts.
+  ".cm-review input.current": { outline: "2px solid var(--text)", outlineOffset: "2px" },
   // The coloured background starts at the sign; the line numbers have none.
   ".cm-signs .cm-gutterElement": { width: "2ch", paddingLeft: "4px", borderLeft: "3px solid transparent" },
   ".cm-signs .cm-gutterElement.added": {
@@ -155,6 +159,36 @@ function signs(original: Text) {
   });
 }
 
+/** The reviewed blocks, or the one the keyboard is on, changed: the boxes are drawn again. */
+const redraw = StateEffect.define<null>();
+
+class Box extends GutterMarker {
+  constructor(
+    readonly label: string,
+    readonly checked: boolean,
+    readonly current: boolean,
+    readonly onchange: (checked: boolean) => void,
+  ) {
+    super();
+  }
+  eq(other: Box) {
+    return other.label === this.label && other.checked === this.checked && other.current === this.current;
+  }
+  toDOM() {
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = this.checked;
+    // The keyboard has B: these are for the mouse, and take no turn in the Tab order.
+    box.tabIndex = -1;
+    box.className = this.current ? "current" : "";
+    box.setAttribute("aria-label", this.label);
+    // The focus stays in the code.
+    box.onmousedown = (event) => event.preventDefault();
+    box.onchange = () => this.onchange(box.checked);
+    return box;
+  }
+}
+
 /** Git's blocks, handed to the library ready-made: left to work them out, it gives another diff. */
 function chunks(diff: Diff, a: Text, b: Text) {
   const start = (doc: Text, line: number) => doc.line(line + 1).from;
@@ -191,7 +225,12 @@ export function showDiff(
   parent: HTMLElement,
   path: string,
   diff: Diff,
-  start: { whole?: boolean; at?: Position } = {},
+  start: {
+    whole?: boolean;
+    at?: Position;
+    /** For a file marked block by block: which are reviewed, and what a box asks for. */
+    blocks?: { reviewed: boolean[]; onmark: (index: number, reviewed: boolean) => void };
+  } = {},
 ) {
   const original = Text.of(diff.oldDoc.split("\n"));
   const current = Text.of(diff.newDoc.split("\n"));
@@ -219,6 +258,77 @@ export function showDiff(
     extensions.push(extensions.pop()[0].init(() => chunks(diff, original, current)));
     return extensions as Extension;
   };
+
+  // Where each block starts in the new file: its removed lines, if any, are drawn right above.
+  const starts = diff.changes.map((c) => current.line(c.fromB + 1).from);
+  let reviewed = start.blocks?.reviewed ?? [];
+  /** The block the keyboard is on. */
+  let block = 0;
+
+  /** The box of the block that starts at `position`: on its removed lines, or else on its first one. */
+  function box(position: number, removed: boolean) {
+    const index = starts.indexOf(position);
+    if (index < 0 || diff.changes[index].toA > diff.changes[index].fromA !== removed) return null;
+    const label = `Block ${index + 1} of ${starts.length} reviewed`;
+    return new Box(label, Boolean(reviewed[index]), index === block, (checked) => {
+      setBlock(index);
+      start.blocks!.onmark(index, checked);
+    });
+  }
+  const boxes = gutter({
+    class: "cm-review",
+    lineMarker: (_view, line) => box(line.from, false),
+    widgetMarker: (_view, _widget, line) => box(line.from, true),
+    lineMarkerChange: (update) => update.transactions.some((t) => t.effects.some((e) => e.is(redraw))),
+  });
+
+  function setBlock(index: number) {
+    block = index;
+    view.dispatch({ effects: redraw.of(null) });
+  }
+
+  /** Whether any of the block is on screen. */
+  function visible(index: number) {
+    const { fromB, toB } = diff.changes[index];
+    const last = toB > fromB ? view.state.doc.line(toB).from : starts[index];
+    const { scrollTop, clientHeight } = view.scrollDOM;
+    return view.lineBlockAt(last).bottom > scrollTop && view.lineBlockAt(starts[index]).top < scrollTop + clientHeight;
+  }
+
+  /** Puts the keyboard on a block, a little under the top of the view. */
+  function goBlock(index: number) {
+    setBlock(Math.max(0, Math.min(index, starts.length - 1)));
+    at = undefined;
+    const from = starts[block];
+    view.dispatch({ effects: EditorView.scrollIntoView(from, { y: "start", yMargin: 72 }) });
+    drawn(() => {
+      const element = chunkAt(from) ?? lineAt(from);
+      if (!element) return;
+      const top = view.scrollDOM.getBoundingClientRect().top;
+      view.scrollDOM.scrollTop += element.getBoundingClientRect().top - top - 72;
+    });
+  }
+
+  function step(by: 1 | -1) {
+    if (!starts.length) return;
+    if (visible(block)) return goBlock(block + by);
+    // Scrolled away from it: the nearest one that way from here.
+    const below = starts.findIndex((from) => view.lineBlockAt(from).top >= view.scrollDOM.scrollTop);
+    goBlock(by > 0 ? (below < 0 ? starts.length - 1 : below) : below < 0 ? starts.length - 1 : below - 1);
+  }
+
+  /** Marks the block the keyboard is on and goes to the next. One off screen is first shown. */
+  function markBlock() {
+    if (!start.blocks || !starts.length) return;
+    if (!visible(block)) return step(1);
+    start.blocks.onmark(block, true);
+    goBlock(block + 1);
+  }
+
+  function setReviewed(done: boolean[]) {
+    reviewed = done;
+    view.dispatch({ effects: redraw.of(null) });
+  }
 
   // The text being searched for, and the place reached.
   let sought = "";
@@ -348,6 +458,7 @@ export function showDiff(
       EditorView.updateListener.of(() => sought && repaint()),
       // The editor moves the caret itself: the browser stops short next to a folded bar.
       keymap.of(standardKeymap),
+      start.blocks ? boxes : [],
       oldNumbers(original, phantom),
       lineNumbers({
         formatNumber: (n, state) => (phantom && n === state.doc.lines ? "" : String(n)),
@@ -363,6 +474,15 @@ export function showDiff(
         : [],
     ],
   });
+
+  // The library hides the whole margin from screen readers, and the boxes in it are not decoration.
+  if (start.blocks) {
+    const margin = view.dom.querySelector(".cm-gutters")!;
+    margin.removeAttribute("aria-hidden");
+    for (const column of margin.children) {
+      if (!column.classList.contains("cm-review")) column.setAttribute("aria-hidden", "true");
+    }
+  }
 
   function position(): Position {
     const top = view.scrollDOM.getBoundingClientRect().top;
@@ -447,6 +567,9 @@ export function showDiff(
 
   return {
     position,
+    step,
+    markBlock,
+    setReviewed,
     search,
     reveal,
     focus: () => view.focus(),
