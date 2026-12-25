@@ -25,8 +25,17 @@ export function saveMark(store: Store, root: string, branch: string, file: File,
   return marks;
 }
 
-/** A block's key, as `blockKeys` writes it: `content:place/of/copies@context`. */
+/** Keys already taken apart: a file can have thousands, asked about again at each mark. */
+const parsed = new Map<string, ReturnType<typeof split>>();
+
 function parse(key: string) {
+  let parts = parsed.get(key);
+  if (!parts) parsed.set(key, (parts = split(key)));
+  return parts;
+}
+
+/** A block's key, as `blockKeys` writes it: `content:place/of/copies@context`. */
+function split(key: string) {
   const [head, context = ""] = key.split("@");
   const [content, counts = ""] = head.split(":");
   const [place = 0, of = 1, copies = of] = counts.split("/").map(Number);
@@ -39,6 +48,10 @@ function parse(key: string) {
 export function reviewedBlocks(marks: Marks, file: File): boolean[] {
   const mark = Object.hasOwn(marks, file.path) ? marks[file.path] : undefined;
   const held = new Set(typeof mark === "object" ? mark.blocks : []);
+  const blocks = file.blocks ?? [];
+  // Nothing marked, or nothing changed since: there is no key to take apart.
+  if (!held.size) return blocks.map(() => false);
+  if (blocks.every((key) => held.has(key))) return blocks.map(() => true);
   const read = new Set<string>();
   // Content that was in one place only.
   const single = new Set<string>();
@@ -50,7 +63,8 @@ export function reviewedBlocks(marks: Marks, file: File): boolean[] {
     if (copies === 1) single.add(content);
     tally.set(alike, { read: (tally.get(alike)?.read ?? 0) + 1, of });
   }
-  return (file.blocks ?? []).map((key) => {
+  return blocks.map((key) => {
+    if (held.has(key)) return true;
     const { content, alike, at, of, copies } = parse(key);
     // Alone then and now: whatever surrounds it, it is the same block.
     if (copies === 1 && single.has(content)) return true;
