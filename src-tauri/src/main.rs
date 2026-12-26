@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod git;
+mod terminal;
 
 use std::io::ErrorKind;
 use std::path::Path;
@@ -71,12 +72,17 @@ async fn existing_folders(folders: Vec<String>) -> Vec<bool> {
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .manage(terminal::Terminal::default())
         .invoke_handler(tauri::generate_handler![
             open_repository,
             repository_state,
             search,
             read_file,
-            existing_folders
+            existing_folders,
+            terminal::terminal_start,
+            terminal::terminal_write,
+            terminal::terminal_resize,
+            terminal::terminal_stop
         ])
         .run(tauri::generate_context!())
         .expect("error while running Crivo");
