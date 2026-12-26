@@ -4,11 +4,13 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { open } from "@tauri-apps/plugin-dialog";
   import { onMount, tick } from "svelte";
+  import Agent from "./Agent.svelte";
   import { blockKeys } from "./blocks";
   import { readDiff } from "./diff";
   import { showsByItself, sortByPath, type ChangedFile } from "./files";
   import FileView, { type Kept } from "./FileView.svelte";
-  import { afterReview, neighbour, nextPending, shortcut, type Action } from "./keys";
+  import { afterReview, forCrivo, neighbour, nextPending, shortcut, type Action } from "./keys";
+  import { clampDivide, defaultDivide, loadDivide, loadView, saveDivide, saveView, type View } from "./layout";
   import { migrateMarks, reviewedBlocks, reviewState, saveBlockMark, saveMark, type Marks } from "./marks";
   import { orderByMap, readPlan } from "./plan";
   import PlanView from "./PlanView.svelte";
@@ -47,6 +49,19 @@
   let searching = $state(false);
   let search = $state<Search>();
   let recent = $state.raw(loadRecent(localStorage));
+  let shown = $state(loadView(localStorage));
+  /** Where the divider was left; null while it was not moved. */
+  let left = $state(loadDivide(localStorage));
+  let dragging = $state(false);
+  let body = $state<HTMLElement>();
+  let agent = $state<Agent>();
+  /** The folder whose agent was shown: `claude` starts then, and not before. */
+  let started = $state("");
+  /** `claude` is running. */
+  let running = $state(false);
+  let question = $state<{ text: string; yes: string }>();
+  let dialog: HTMLDialogElement;
+  let answer: ((yes: boolean) => void) | undefined;
   let exists = $state.raw<boolean[]>([]);
   const name = $derived(repository?.root.split("/").filter(Boolean).at(-1));
   const read = $derived(
@@ -57,6 +72,7 @@
   );
   const plan = $derived(read && "sections" in read ? read : undefined);
   const listed = $derived(orderByMap(repository?.files ?? [], plan?.entries ?? []));
+  const divide = $derived(left ?? defaultDivide(listed.length > 0));
   const route = $derived(Boolean(plan?.entries.length));
   const mapped = $derived(listed.filter((item) => item.reason !== null));
   const off = $derived(listed.filter((item) => item.reason === null));
@@ -163,6 +179,10 @@
       error = "";
       // Read before anything is given up: a wrong folder, or a file dropped by mistake, leaves what is open.
       const opened = await invoke<Repository>("open_repository", { folder });
+      if (running && repository && opened.root !== repository.root) {
+        const text = `Claude Code is still running in ${name}. Opening another folder ends it.`;
+        if (!(await ask(text, "End it and open"))) return;
+      }
       selected = undefined;
       kept = undefined;
       searching = false;
@@ -174,6 +194,63 @@
     } finally {
       busy = false;
     }
+  }
+
+  /** Asks in a dialog of the page; Escape answers no. */
+  function ask(text: string, yes: string): Promise<boolean> {
+    question = { text, yes };
+    tick().then(() => dialog.showModal());
+    return new Promise((resolve) => (answer = resolve));
+  }
+
+  function answered() {
+    question = undefined;
+    answer?.(dialog.returnValue === "yes");
+    answer = undefined;
+  }
+
+  $effect(() => {
+    if (repository && shown !== "changes") started = repository.root;
+  });
+
+  function show(next: View) {
+    shown = next;
+    saveView(localStorage, next);
+    tick().then(() => (next === "agent" ? agent?.focus() : next === "changes" && focusChanges()));
+  }
+
+  /** The code, or else the list of files. */
+  function focusChanges() {
+    if (view) view.focus();
+    else document.querySelector<HTMLElement>("nav button")?.focus();
+  }
+
+  /** F6: out of the terminal to the changes, or back into it. */
+  async function leave(inTerminal: boolean) {
+    if (inTerminal ? shown === "agent" : shown === "changes") show("both");
+    await tick();
+    if (inTerminal) focusChanges();
+    else agent?.focus();
+  }
+
+  /** A file named in the terminal. */
+  function openNamed(path: string) {
+    const file = listed.find((item) => item.file.path === path)?.file;
+    if (!file) return;
+    if (shown === "agent") show("both");
+    searching = false;
+    go(file);
+  }
+
+  function resize(percent: number | null) {
+    left = percent === null ? null : clampDivide(percent);
+    saveDivide(localStorage, left);
+  }
+
+  function drag(event: PointerEvent) {
+    if (!dragging) return;
+    const area = body!.getBoundingClientRect();
+    resize(((event.clientX - area.left) / area.width) * 100);
   }
 
   // Asked each time the start screen shows: folders come and go.
@@ -188,10 +265,18 @@
     const dropping = getCurrentWebview().onDragDropEvent(({ payload }) => {
       if (payload.type === "drop" && payload.paths.length) openFolder(payload.paths[0]);
     });
-    return () => void dropping.then((stop) => stop());
+    const closing = getCurrentWindow().onCloseRequested(async (event) => {
+      // Asked already: the answer to the question on screen is what counts.
+      if (question) return event.preventDefault();
+      if (running && !(await ask("Claude Code is still running. Closing Crivo ends it.", "End it and close"))) {
+        event.preventDefault();
+      }
+    });
+    return () => void Promise.all([dropping, closing]).then((stops) => stops.forEach((stop) => stop()));
   });
 
   function searchRepository() {
+    if (shown === "agent") show("both");
     searching = true;
     tick().then(() => search?.focus());
   }
@@ -223,6 +308,11 @@
   }
 
   function keys(event: KeyboardEvent) {
+    const inTerminal = event.target instanceof Element && Boolean(event.target.closest(".xterm"));
+    // Claude Code's keys are its own.
+    if (inTerminal && !forCrivo(event)) return;
+    // A reload of the page would end the session.
+    if (event.key === "F5" || (event.ctrlKey && event.key.toLowerCase() === "r")) return event.preventDefault();
     // The list of shortcuts closes itself.
     if (event.key === "Escape") {
       if (help.matches(":popover-open")) return;
@@ -241,8 +331,13 @@
     else if (action === "find") view && "find" in view && view.find();
     else if (action === "open") openFolder();
     else if (!repository || busy) return;
+    else if (action === "agentView") show("agent");
+    else if (action === "bothViews") show("both");
+    else if (action === "changesView") show("changes");
+    else if (action === "switch") leave(inTerminal);
     else if (action === "search") searchRepository();
-    else act(action);
+    // With only the agent on screen, a key must not mark what is not seen.
+    else if (shown !== "agent") act(action);
   }
 
   /** A box for text. The code is one to the browser, but it is only read. */
@@ -250,7 +345,7 @@
     target instanceof Element &&
     target.matches("input:not([type=checkbox]), textarea, select, [contenteditable]:not(.cm-content)");
 
-  function act(action: Exclude<Action, "help" | "find" | "search" | "open">) {
+  function act(action: Exclude<Action, "help" | "find" | "search" | "open" | "switch" | `${View}View` | "bothViews">) {
     if (action === "plan") {
       if (plan) go("plan");
       return;
@@ -340,6 +435,14 @@
   >
 {/snippet}
 
+{#snippet views()}
+  <div class="views" role="group" aria-label="What to show">
+    {#each [["agent", "Agent"], ["both", "Both"], ["changes", "Changes"]] as const as [value, label], i (value)}
+      <button aria-pressed={shown === value} aria-keyshortcuts="Control+{i + 1}" onclick={() => show(value)}>{label}</button>
+    {/each}
+  </div>
+{/snippet}
+
 {#snippet notice()}
   <!-- In the title bar, so that nothing being read moves when it comes. -->
   <div class="notice" role="status">
@@ -364,12 +467,27 @@
     onopen={() => openFolder()}
     onsearch={searchRepository}
     {notice}
+    views={repository ? views : undefined}
   />
+  <dialog bind:this={dialog} onclose={answered} aria-labelledby="question">
+    <form method="dialog">
+      <p id="question">{question?.text}</p>
+      <!-- First, so that it has the focus: Enter by habit ends nothing. -->
+      <button value="no">Cancel</button>
+      <button class="primary" value="yes">{question?.yes}</button>
+    </form>
+  </dialog>
   <div id="shortcuts" class="shortcuts" popover bind:this={help}>
     <h2>Shortcuts</h2>
     <dl>
       <dt><kbd>Ctrl+O</kbd></dt>
       <dd>Open folder</dd>
+      <dt><kbd>Ctrl+1 2 3</kbd></dt>
+      <dd>Agent, both, changes</dd>
+      <dt><kbd>F6</kbd></dt>
+      <dd>Leave the terminal, or go back to it</dd>
+      <dt><kbd>Shift+Enter</kbd></dt>
+      <dd>In the terminal, a new line</dd>
       <dt><kbd>J</kbd></dt>
       <dd>Next file</dd>
       <dt><kbd>K</kbd></dt>
@@ -401,7 +519,51 @@
     </dl>
   </div>
   {#if repository}
-    <div class={["sheet", searching && "searching"]}>
+    <div class="body" bind:this={body}>
+    {#if started === repository.root}
+      <div class="agent" hidden={shown === "changes"} style:flex={shown === "both" ? `0 0 ${divide}%` : "1"}>
+        {#key repository.root}
+          <Agent
+            bind:this={agent}
+            folder={repository.root}
+            paths={repository.files.map((file) => file.path)}
+            onopen={openNamed}
+            onrunning={(now) => (running = now)}
+          />
+        {/key}
+      </div>
+    {/if}
+    {#if shown === "both"}
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+      <div
+        class={["divider", dragging && "dragging"]}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize agent and changes"
+        aria-valuenow={Math.round(divide)}
+        aria-valuemin="20"
+        aria-valuemax="78"
+        tabindex="0"
+        onpointerdown={(event) => {
+          event.preventDefault();
+          event.currentTarget.focus();
+          event.currentTarget.setPointerCapture(event.pointerId);
+          dragging = true;
+        }}
+        onpointermove={drag}
+        onlostpointercapture={() => (dragging = false)}
+        ondblclick={() => resize(null)}
+        onkeydown={(event) => {
+          const step = { ArrowLeft: -2, ArrowRight: 2 }[event.key];
+          if (!step) return;
+          event.preventDefault();
+          resize(divide + step);
+        }}
+      >
+        <i></i><i></i><i></i>
+      </div>
+    {/if}
+    <div class={["sheet", searching && "searching"]} hidden={shown === "agent"}>
       {#key repository.root}
         <Search
           bind:this={search}
@@ -489,6 +651,7 @@
         <span class="tip" aria-hidden="true" style:top="{tip.top}px">{tip.text}</span>
       {/if}
     </div>
+    </div>
   {:else}
     <Start
       {recent}
@@ -508,8 +671,79 @@
     height: 100vh;
   }
 
+  .body {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .agent {
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .agent[hidden],
+  .sheet[hidden] {
+    display: none;
+  }
+
+  .divider {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    width: 14px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+
+  .divider i {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--route);
+  }
+
+  .divider.dragging i {
+    background: var(--text);
+  }
+
+  dialog {
+    max-width: 420px;
+    padding: 20px 24px;
+    border: 1px solid var(--separator);
+    border-radius: 9px;
+    background: var(--sheet);
+    color: var(--text);
+  }
+
+  dialog::backdrop {
+    background: #0008;
+  }
+
+  dialog p {
+    margin: 0 0 18px;
+    font-size: 14.5px;
+  }
+
+  dialog button {
+    height: 32px;
+    margin-right: 8px;
+    padding: 0 14px;
+    border-radius: 6px;
+  }
+
+  dialog button:not(.primary) {
+    border: 1px solid var(--route);
+    background: none;
+    color: inherit;
+  }
+
   /* The changes: a sheet laid on the background. */
   .sheet {
+    flex: 1;
     position: relative;
     container-type: inline-size;
     display: grid;
@@ -520,6 +754,9 @@
     border-left: 1px solid var(--separator);
     border-top-left-radius: 9px;
     background: var(--sheet);
+  }
+
+  .sheet:first-child {
     margin-left: 8px;
   }
 
@@ -834,6 +1071,28 @@
   .gone {
     padding: 0 12px;
     color: var(--secondary);
+  }
+
+  .views {
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 8px;
+    background: var(--chosen);
+  }
+
+  .views button {
+    height: 28px;
+    padding: 0 18px;
+    border: none;
+    border-radius: 6px;
+    background: none;
+    color: var(--secondary);
+  }
+
+  .views button[aria-pressed="true"] {
+    background: var(--route);
+    color: var(--text);
   }
 
   .notice {
