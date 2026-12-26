@@ -199,3 +199,15 @@ test("a subagent that is resumed is the same one, at work again", () => {
   session = after([{ event: "SubagentStop", agent: "a1", report: "two" }], session);
   assert.equal(session.agents[0].report, "two");
 });
+
+test("a turn cut short by an API error is their turn", () => {
+  const failed = after([{ event: "UserPromptSubmit" }, { event: "PreToolUse", tool: "Read" }, { event: "StopFailure" }]);
+  assert.equal(failed.state, "turn");
+  // Claude Code's own question left with the turn.
+  assert.equal(after([{ event: "UserPromptSubmit" }, permission(), { event: "StopFailure" }]).state, "turn");
+  // A subagent's error says nothing of Claude Code, which goes on.
+  assert.equal(after([{ event: "UserPromptSubmit" }, { event: "StopFailure", agent: "a1" }]).state, "working");
+  // It lists nothing of what runs behind, so nothing of it is forgotten.
+  const behind = after([{ event: "Stop", running: [], behind: true }, { event: "UserPromptSubmit" }, { event: "StopFailure" }]);
+  assert.equal(behind.behind, true);
+});

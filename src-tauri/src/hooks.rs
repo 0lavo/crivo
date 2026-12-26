@@ -116,13 +116,14 @@ pub fn event(body: &[u8]) -> Option<Event> {
 }
 
 /// The events the sidebar is built from.
-const EVENTS: [&str; 9] = [
+const EVENTS: [&str; 10] = [
     "UserPromptSubmit",
     "PreToolUse",
     "PostToolUse",
     "PostToolUseFailure",
     "PermissionRequest",
     "Stop",
+    "StopFailure",
     "Interrupt",
     "SubagentStart",
     "SubagentStop",
@@ -332,6 +333,8 @@ mod tests {
             let settings: serde_json::Value = serde_json::from_str(&settings).unwrap();
             let all = settings["hooks"].as_object().unwrap();
             assert_eq!(all.len(), EVENTS.len());
+            // A turn that an API error cuts short ends with this one, and no `Stop`.
+            assert!(all.contains_key("StopFailure"));
             let hook = &settings["hooks"]["Stop"][0]["hooks"][0];
             assert_eq!(hook["type"], "http");
             assert_eq!(hook["timeout"], 2);
