@@ -198,10 +198,11 @@
 
   /** Asks in a dialog of the page; Escape answers no. */
   async function ask(text: string, yes: string) {
-    question = { text, yes };
-    await tick();
-    const said = await confirm(dialog);
-    question = undefined;
+    const said = await confirm(dialog, () => {
+      question = { text, yes };
+      return tick();
+    });
+    if (!dialog.open) question = undefined;
     return said;
   }
 
