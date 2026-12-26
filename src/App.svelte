@@ -5,6 +5,7 @@
   import { open } from "@tauri-apps/plugin-dialog";
   import { onMount, tick, untrack } from "svelte";
   import Agent from "./Agent.svelte";
+  import { apply, busy as losesWork, leave as leaveAgent, newSession, type Hook } from "./agents";
   import { confirm } from "./confirm";
   import { blockKeys } from "./blocks";
   import { readDiff } from "./diff";
@@ -17,7 +18,9 @@
   import PlanView from "./PlanView.svelte";
   import { forget, loadRecent, remember } from "./recent";
   import Search, { type Hit } from "./Search.svelte";
+  import Sidebar from "./Sidebar.svelte";
   import Start from "./Start.svelte";
+  import Subagent from "./Subagent.svelte";
   import TitleBar from "./TitleBar.svelte";
   import { watch } from "./watch";
 
@@ -60,6 +63,14 @@
   let started = $state("");
   /** `claude` is running. */
   let running = $state(false);
+  /** What its hooks told of the session: its subagents and their reports. */
+  let session = $state.raw(newSession());
+  /** The agent on screen: "main" for Claude Code, or a subagent. */
+  let chosen = $state("main");
+  /** For the time the agents have been at work. */
+  let now = $state(Date.now());
+  const small = matchMedia("(max-width: 1439px)");
+  let smallWindow = $state(small.matches);
   let question = $state<{ text: string; yes: string }>();
   let dialog: HTMLDialogElement;
   let exists = $state.raw<boolean[]>([]);
@@ -179,7 +190,7 @@
       error = "";
       // Read before anything is given up: a wrong folder, or a file dropped by mistake, leaves what is open.
       const opened = await invoke<Repository>("open_repository", { folder });
-      if (running && repository && opened.root !== repository.root) {
+      if (losesWork(session, running) && repository && opened.root !== repository.root) {
         const text = `Claude Code is still running in ${name}. Opening another folder ends it.`;
         if (!(await ask(text, "End it and open"))) return;
       }
@@ -224,9 +235,52 @@
     else document.querySelector<HTMLElement>("nav button")?.focus();
   }
 
+  const narrow = $derived(smallWindow || shown === "changes");
+  const subagent = $derived(session.agents.find((agent) => agent.id === chosen));
+
+  const lines = { ready: "Ready", working: "Working", asking: "Needs you", turn: "Your turn" };
+  /** Claude Code's line, in the sidebar and above its terminal. */
+  const mainLine = $derived(!started ? "Not started" : !running ? "Not running" : lines[session.state]);
+  const mainRing = $derived(!running ? "off" : session.state === "working" ? "working" : "needs");
+
+  function newClaude() {
+    session = newSession();
+    chosen = "main";
+  }
+
+  function claudeRuns(yes: boolean) {
+    running = yes;
+    // What it started ends with it.
+    if (!yes) session = apply(session, { event: "Stop", running: [] }, Date.now());
+  }
+
+  function hooked(hook: Hook) {
+    now = Date.now();
+    session = apply(session, hook, now);
+  }
+
+  /** Another agent is chosen: the report left on screen counts as read. */
+  function pick(id: string) {
+    if (id !== chosen) session = leaveAgent(session, chosen, Date.now());
+    chosen = id;
+    if (shown === "changes") show("both");
+    else if (id === "main") tick().then(() => agent?.focus());
+  }
+
+  // The clock, only while some subagent is at work.
+  $effect(() => {
+    if (!session.agents.some((agent) => agent.ended === undefined)) return;
+    const ticking = setInterval(() => (now = Date.now()), 1000);
+    return () => clearInterval(ticking);
+  });
+
   /** F6: out of the terminal to the changes, or back into it. */
   async function leave(inTerminal: boolean) {
     if (inTerminal ? shown === "agent" : shown === "changes") show("both");
+    if (!inTerminal && chosen !== "main") {
+      session = leaveAgent(session, chosen, Date.now());
+      chosen = "main";
+    }
     await tick();
     if (inTerminal) focusChanges();
     else agent?.focus();
@@ -261,17 +315,23 @@
   });
 
   onMount(() => {
+    const resized = () => (smallWindow = small.matches);
+    small.addEventListener("change", resized);
     const dropping = getCurrentWebview().onDragDropEvent(({ payload }) => {
       if (payload.type === "drop" && payload.paths.length) openFolder(payload.paths[0]);
     });
     const closing = getCurrentWindow().onCloseRequested(async (event) => {
       // Asked already: the answer to the question on screen is what counts.
       if (question) return event.preventDefault();
-      if (running && !(await ask("Claude Code is still running. Closing Crivo ends it.", "End it and close"))) {
+      const text = "Claude Code is still running. Closing Crivo ends it.";
+      if (losesWork(session, running) && !(await ask(text, "End it and close"))) {
         event.preventDefault();
       }
     });
-    return () => void Promise.all([dropping, closing]).then((stops) => stops.forEach((stop) => stop()));
+    return () => {
+      small.removeEventListener("change", resized);
+      Promise.all([dropping, closing]).then((stops) => stops.forEach((stop) => stop()));
+    };
   });
 
   function searchRepository() {
@@ -518,18 +578,29 @@
     </dl>
   </div>
   {#if repository}
+    <div class="project">
+    <Sidebar agents={session.agents} selected={chosen} main={{ line: mainLine, ring: mainRing }} {now} {narrow} onpick={pick} />
     <div class="body" bind:this={body}>
     {#if started === repository.root}
       <div class="agent" hidden={shown === "changes"} style:flex={shown === "both" ? `0 0 ${divide}%` : "1"}>
-        {#key repository.root}
-          <Agent
-            bind:this={agent}
-            folder={repository.root}
-            paths={repository.files.map((file) => file.path)}
-            onopen={openNamed}
-            onrunning={(now) => (running = now)}
-          />
-        {/key}
+        <!-- Hidden and not removed: the terminal goes on behind a subagent's page. -->
+        <div class="terminal" hidden={Boolean(subagent)}>
+          {#key repository.root}
+            <Agent
+              bind:this={agent}
+              folder={repository.root}
+              paths={repository.files.map((file) => file.path)}
+              onopen={openNamed}
+              onrunning={claudeRuns}
+              onstart={newClaude}
+              onhook={hooked}
+              status={mainLine}
+            />
+          {/key}
+        </div>
+        {#if subagent}
+          <Subagent agent={subagent} folder={repository.root} {now} />
+        {/if}
       </div>
     {/if}
     {#if shown === "both"}
@@ -651,6 +722,7 @@
       {/if}
     </div>
     </div>
+    </div>
   {:else}
     <Start
       {recent}
@@ -670,10 +742,25 @@
     height: 100vh;
   }
 
-  .body {
+  .project {
     display: flex;
     min-width: 0;
     min-height: 0;
+  }
+
+  .body {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .terminal {
+    height: 100%;
+  }
+
+  .terminal[hidden] {
+    display: none;
   }
 
   .agent {
