@@ -30,7 +30,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - Não há hooks `SessionEnd` a esperar (verificado no meu PC): o Claude Code termina de imediato.
 
 ### Ícone
-- Uma grelha de 3 × 3 furos que desenha um C: em cima e em baixo os três acesos, no meio só o da esquerda. Fundo `#0a0b0d`, acesos `#dcdee1`, apagados só com contorno `#34383e`.
+- Uma grelha de 3 × 3 furos que desenha um C: em cima e em baixo os três acesos, no meio só o da esquerda. Fundo `#0a0b0d`, acesos `#dcdee1`, apagados só com contorno `#34383e`. Os cantos do fundo têm um raio de 22% do lado e fora deles é transparente.
 - A 16, 24 e 32 px os dois apagados saem e os acesos são maiores, para o C se ler.
 - As fontes são `src-tauri/icons/icon.svg` e `icon-small.svg`; `node src-tauri/icons/make.mjs` gera os tamanhos.
 
