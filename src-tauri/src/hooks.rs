@@ -2,7 +2,7 @@
 //! hooks tell what happens and never delay, block or decide anything in Claude Code.
 
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -144,7 +144,7 @@ impl Hooks {
     pub fn settings(&self, events: Channel<Event>) -> Option<String> {
         let port = (*self.port.get_or_init(|| {
             let current = self.current.clone();
-            serve(move |path, body| deliver(&current, path, body)).ok()
+            serve(move |path| deliver(&current, path)).ok()
         }))?;
         let mut random = [0u8; 16];
         getrandom::fill(&mut random).ok()?;
@@ -162,27 +162,32 @@ impl Hooks {
     }
 }
 
-fn deliver(current: &Current, path: &str, body: &[u8]) -> bool {
+/// What the body of a request is handed to.
+type Receiver = Box<dyn FnOnce(&[u8])>;
+
+/// Who gets what came to `path`: only the session whose secret it is.
+fn deliver(current: &Current, path: &str) -> Option<Receiver> {
     let events = match &*current.lock().unwrap() {
         Some((secret, events)) if path.strip_prefix('/') == Some(secret) => events.clone(),
-        _ => return false,
+        _ => return None,
     };
-    if let Some(event) = event(body) {
-        let _ = events.send(event);
-    }
-    true
+    Some(Box::new(move |body| {
+        if let Some(event) = event(body) {
+            let _ = events.send(event);
+        }
+    }))
 }
 
-/// Listens on a free port of 127.0.0.1. `receive` says whether the path was one it knows.
-fn serve(receive: impl Fn(&str, &[u8]) -> bool + Send + Sync + 'static) -> io::Result<u16> {
+/// Listens on a free port of 127.0.0.1. `known` answers `None` to a path it does not know.
+fn serve(known: impl Fn(&str) -> Option<Receiver> + Send + Sync + 'static) -> io::Result<u16> {
     let listener = TcpListener::bind(("127.0.0.1", 0))?;
     let port = listener.local_addr()?.port();
-    let receive = Arc::new(receive);
+    let known = Arc::new(known);
     // Hooks run in parallel: each connection has its thread, so that none waits for another.
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
-            let receive = receive.clone();
-            std::thread::spawn(move || answer(stream, &*receive));
+            let known = known.clone();
+            std::thread::spawn(move || answer(stream, &*known));
         }
     });
     Ok(port)
@@ -190,7 +195,7 @@ fn serve(receive: impl Fn(&str, &[u8]) -> bool + Send + Sync + 'static) -> io::R
 
 /// Reads one request and answers it. A request that does not make sense gets no answer, which
 /// Claude Code takes as a hook that failed and goes on.
-fn answer(stream: TcpStream, receive: &dyn Fn(&str, &[u8]) -> bool) -> Option<()> {
+fn answer(stream: TcpStream, known: &dyn Fn(&str) -> Option<Receiver>) -> Option<()> {
     stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
     let mut reader = BufReader::new(stream);
     let mut head = (&mut reader).take(16 * 1024);
@@ -212,15 +217,24 @@ fn answer(stream: TcpStream, receive: &dyn Fn(&str, &[u8]) -> bool) -> Option<()
             length = value.trim().parse::<u64>().ok()?;
         }
     }
-    let mut body = vec![0; usize::try_from(length.min(LIMIT)).ok()?];
-    reader.read_exact(&mut body).ok()?;
-    let status = if receive(&path, &body) {
-        "200 OK"
-    } else {
-        "404 Not Found"
+    let length = length.min(LIMIT);
+    // Asked before any room is made for the body: only who has the secret gets that.
+    let Some(receive) = known(&path) else {
+        reply(reader.get_mut(), "404 Not Found")?;
+        reader.get_mut().shutdown(Shutdown::Write).ok()?;
+        // Thrown away as it comes: closed with it unread, the answer could be lost with it.
+        io::copy(&mut reader.take(length), &mut io::sink()).ok()?;
+        return Some(());
     };
-    let answer = format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-    reader.get_mut().write_all(answer.as_bytes()).ok()
+    let mut body = vec![0; usize::try_from(length).ok()?];
+    reader.read_exact(&mut body).ok()?;
+    receive(&body);
+    reply(reader.get_mut(), "200 OK")
+}
+
+fn reply(stream: &mut TcpStream, status: &str) -> Option<()> {
+    let reply = format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    stream.write_all(reply.as_bytes()).ok()
 }
 
 #[cfg(test)]
@@ -341,14 +355,27 @@ mod tests {
     }
 
     #[test]
+    fn an_unknown_path_is_refused_before_its_body_is_read() {
+        let port = serve(|_| None).unwrap();
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        // 32 MB announced and not one byte sent: a server that made room for them would wait.
+        let head = format!("POST /guess HTTP/1.1\r\nContent-Length: {LIMIT}\r\n\r\n");
+        stream.write_all(head.as_bytes()).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        let mut answer = [0u8; 12];
+        stream.read_exact(&mut answer).unwrap();
+        assert_eq!(&answer, b"HTTP/1.1 404");
+    }
+
+    #[test]
     fn answers_empty_and_hands_over_only_what_came_to_a_known_path() {
         let (sent, received) = channel();
-        let port = serve(move |path, body| {
-            if path != "/secret" {
-                return false;
-            }
-            sent.send(body.to_vec()).unwrap();
-            true
+        let port = serve(move |path| {
+            let sent = sent.clone();
+            (path == "/secret")
+                .then(|| Box::new(move |body: &[u8]| sent.send(body.to_vec()).unwrap()) as Receiver)
         })
         .unwrap();
 
