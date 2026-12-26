@@ -2,6 +2,8 @@
 
 Read and understand the diffs of the code an agent writes, in a desktop app. Windows only for now.
 
+With [Claude Code](https://claude.com/claude-code) installed, it runs in a terminal beside the diffs. Without it, the diffs work the same.
+
 ## Setup
 
 1. [Node.js](https://nodejs.org) 22.18 or later and [Git](https://git-scm.com/downloads/win).

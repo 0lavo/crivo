@@ -19,8 +19,8 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 ### Terminal
 - Um terminal verdadeiro: o Claude Code desenha o seu próprio ecrã; o Crivo dá-lhe a letra e as cores do tema.
 - "Agent", "Both" e "Changes" com Ctrl+1, Ctrl+2 e Ctrl+3; a escolha fica guardada. Em "Changes" o `claude` só arranca quando se mostra o agente.
-- A divisão tem três pontos: arrasta-se, move-se com as setas, duplo clique repõe, entre 20% e 78%, e fica guardada.
-- Com o foco no terminal, as teclas são do Claude Code; F6 sai dele (e volta). Ctrl+1, Ctrl+2 e Ctrl+3 continuam a ser do Crivo.
+- A divisão tem três pontos: arrasta-se, move-se com as setas, duplo clique repõe, entre 20% e 78%, e fica guardada. Antes de ser movida, o agente tem 60% sem alterações e 33% com elas.
+- Com o foco no terminal, as teclas são do Claude Code; F6 sai dele (e volta). Ctrl+1, Ctrl+2 e Ctrl+3 continuam a ser do Crivo. Shift+Enter faz uma linha nova; Ctrl+V cola; Ctrl+C com texto selecionado copia.
 - Um caminho de um ficheiro alterado, escrito no terminal, abre a sua diff ao clicar.
 - Quando o `claude` termina, diz isso e oferece abrir outro. Trocar de pasta ou fechar o Crivo com o agente a trabalhar pede confirmação.
 
