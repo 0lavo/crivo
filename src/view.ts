@@ -424,6 +424,7 @@ export function showDiff(
   function align() {
     const area = view.scrollDOM.getBoundingClientRect();
     for (const chunk of view.contentDOM.querySelectorAll(".cm-deletedChunk")) {
+      resized.observe(chunk);
       const position = view.posAtDOM(chunk);
       const removed = removedAt(view, position);
       if (!removed) continue;
@@ -595,9 +596,12 @@ export function showDiff(
     follow();
     if (sought) repaint();
   });
-  // Off screen, removed lines are laid out late, and wrap anew with another width: the editor has
-  // to measure them again, or the margin below them drifts.
+  // Removed lines are laid out late, and wrap anew with another width: the editor has to measure
+  // them again, or the margin below them drifts.
   const resized = new ResizeObserver(() => {
+    // shortcut: 6.x measures again only if the height of all the content changes, which it does not
+    // in a file shorter than the view, so its own flag is set. Remove if the library observes them.
+    (view as any).viewState.mustMeasureContent = true;
     view.requestMeasure();
     follow();
   });

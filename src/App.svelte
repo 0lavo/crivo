@@ -327,6 +327,19 @@
   </li>
 {/snippet}
 
+<!-- A button, so that with only the dots showing its words can be reached by the keyboard too. -->
+{#snippet note(text: string, mark: string)}
+  <button
+    type="button"
+    class="note"
+    data-mark={mark}
+    onpointerenter={(event) => hint(event, text)}
+    onfocus={(event) => hint(event, text)}
+    onpointerleave={() => (tip = undefined)}
+    onblur={() => (tip = undefined)}>{text}</button
+  >
+{/snippet}
+
 {#snippet notice()}
   <!-- In the title bar, so that nothing being read moves when it comes. -->
   <div class="notice" role="status">
@@ -416,12 +429,12 @@
           {#if repository.files.length}<span class="count">{done} of {repository.files.length}</span>{/if}
         </h2>
         {#if read && "problem" in read}
-          <p class="note">No plan. {read.problem}</p>
+          {@render note(`No plan. ${read.problem}`, "!")}
         {:else if !route}
-          <p class="note">The diff map has not been written yet.</p>
+          {@render note("The diff map has not been written yet.", "!")}
         {/if}
         {#if repository.files.length === 0}
-          <p class="note">No changes yet</p>
+          {@render note("No changes yet", "–")}
         {:else if route}
           <ul class="route">
             {#each mapped as { file, reason } (file.path)}
@@ -429,7 +442,7 @@
             {/each}
           </ul>
           {#if off.length}
-            <p class="note">Off the map: the agent gave no reason for these</p>
+            {@render note("Off the map: the agent gave no reason for these", "–")}
             <ul>
               {#each off as { file } (file.path)}
                 {@render item(file, null)}
@@ -541,7 +554,15 @@
   }
 
   .note {
+    display: block;
+    width: 100%;
+    margin: 8px 0;
+    padding: 0 12px;
+    border: none;
+    background: none;
     color: var(--secondary);
+    text-align: left;
+    cursor: default;
   }
 
   .reason {
@@ -703,13 +724,24 @@
     }
 
     nav .title,
-    nav .note,
     nav li button > * {
       position: absolute;
       overflow: hidden;
       width: 1px;
       height: 1px;
       clip-path: inset(50%);
+    }
+
+    /* Only the mark: the words show beside it. */
+    .note {
+      padding: 0;
+      font-size: 0;
+      text-align: center;
+    }
+
+    .note::after {
+      content: attr(data-mark);
+      font-size: 13px;
     }
 
     nav h2,
@@ -753,7 +785,8 @@
       border-radius: 5px;
       background: var(--open-file);
       font: 13px/1.5 "IBM Plex Mono", monospace;
-      white-space: nowrap;
+      width: max-content;
+      max-width: 320px;
       pointer-events: none;
     }
   }
@@ -764,8 +797,7 @@
     border-right: 1px solid var(--separator);
   }
 
-  h2,
-  nav p {
+  h2 {
     padding: 0 12px;
   }
 
