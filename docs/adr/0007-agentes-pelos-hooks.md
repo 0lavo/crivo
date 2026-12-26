@@ -5,7 +5,7 @@ A lateral mostra o que os *hooks* do Claude Code contam. Cada `claude` arranca c
 ## Regras
 
 - **Os hooks não decidem nada.** A resposta é sempre um `200` vazio, dado assim que o evento é lido, com um limite de 2 segundos do lado do Claude Code. Se o Crivo fechar, o pedido falha e o `claude` continua.
-- **Nada é escrito nas definições** do utilizador nem do repositório. O `--settings` junta-se a elas, e os hooks do utilizador continuam a correr. O ficheiro fica na pasta de dados do Crivo e é apagado no fim da sessão.
+- **Nada é escrito nas definições** do utilizador nem do repositório. O `--settings` junta-se a elas, e os hooks do utilizador continuam a correr. O ficheiro fica na pasta de dados do Crivo e é apagado no fim da sessão. Se o Crivo for morto à força, o ficheiro fica, com o segredo de um servidor que já não existe.
 - **Um segredo novo por sessão** vai no caminho do endereço. Um pedido sem ele leva `404`. Está no ficheiro `--settings`, por isso outro programa do mesmo utilizador pode lê-lo e inventar agentes: só aparece texto na lateral, e não se executa nada.
 - **Do que chega, só se guarda o que a lateral mostra**, cortado a 500 caracteres (o relatório a 200 000). O texto de um agente é só texto, nunca HTML.
 - **Um subagente sem tipo (`agent_type` vazio) não entra:** são agentes internos.
