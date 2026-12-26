@@ -113,7 +113,8 @@ fn main() {
             terminal::terminal_resize,
             terminal::terminal_stop,
             terminal::terminal_busy,
-            terminal::installed_agents
+            terminal::installed_agents,
+            terminal::hook_reply
         ])
         .build(tauri::generate_context!())
         .expect("error while running Crivo")

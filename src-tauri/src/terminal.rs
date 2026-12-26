@@ -345,7 +345,7 @@ fn start(
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     // Only Claude Code itself reports to the sidebar: the others just run.
     let settings = (kind == Program::Main)
-        .then(|| app.state::<Terminal>().hooks.settings(events))
+        .then(|| app.state::<Terminal>().hooks.settings(events, false))
         .flatten()
         .and_then(|json| Settings::write(&app, id, &json));
     let file = settings.as_ref().map(|settings| settings.0.as_path());
@@ -439,6 +439,12 @@ pub async fn terminal_start(
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+/// The interface's answer to a hook Claude Code is waiting on (see `Hooks::reply`).
+#[tauri::command]
+pub fn hook_reply(terminal: State<Terminal>, ask: u32, problem: Option<String>) {
+    terminal.hooks.reply(ask, problem);
 }
 
 #[tauri::command]
