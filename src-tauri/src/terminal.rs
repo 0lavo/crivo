@@ -2,7 +2,7 @@
 //! with it, and with Crivo, however Crivo ends.
 
 use std::io::{Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{Sender, channel};
@@ -49,27 +49,50 @@ fn find_program(folders: impl IntoIterator<Item = PathBuf>, names: &[&str]) -> O
 }
 
 /// `claude`, on the PATH or where its installer puts it.
-fn claude() -> Option<CommandBuilder> {
+fn claude() -> Option<PathBuf> {
     let path = std::env::var_os("PATH").unwrap_or_default();
     let home = std::env::var_os("USERPROFILE").map(|home| PathBuf::from(home).join(".local/bin"));
     let folders = std::env::split_paths(&path).chain(home);
-    find_program(folders, &["claude.exe", "claude.cmd"]).map(launch)
+    find_program(folders, &["claude.exe", "claude.cmd"])
 }
 
-/// How to run what was found.
-fn launch(program: PathBuf) -> CommandBuilder {
-    if program
+/// How to run what was found, in `folder`.
+fn launch(program: PathBuf, folder: &Path) -> Result<CommandBuilder, String> {
+    // The pseudo-terminal would start in the home folder instead, without a word.
+    if !folder.is_dir() {
+        let gone = folder.display();
+        return Err(format!(
+            "Claude Code did not start: {gone} is not a folder any more."
+        ));
+    }
+    let mut command = if program
         .extension()
         .is_some_and(|extension| extension == "exe")
     {
-        return CommandBuilder::new(program);
-    }
-    // npm installs a script, which only the command interpreter can run.
+        CommandBuilder::new(program)
+    } else {
+        script(&program)
+    };
+    command.cwd(folder);
+    command.env("COLORTERM", "truecolor");
+    Ok(command)
+}
+
+/// npm installs a script, which only the command interpreter can run.
+fn script(program: &Path) -> CommandBuilder {
     let mut command = CommandBuilder::new(std::env::var_os("ComSpec").unwrap_or("cmd.exe".into()));
-    command.arg("/c");
-    // With `call` first, `cmd` keeps the quotes around the path, whatever it holds.
-    command.arg("call");
-    command.arg(program);
+    // Named without its folder, which `cmd` would cut at a `&`: it is found on the PATH.
+    let mut path = program.parent().unwrap_or(program).as_os_str().to_owned();
+    if let Some(rest) = command.get_env("PATH") {
+        path.push(";");
+        path.push(rest);
+    }
+    command.env("PATH", path);
+    // Or `cmd` would first run what the opened folder holds: a `claude.cmd`, or the `node`
+    // that the script asks for.
+    command.env("NoDefaultCurrentDirectoryInExePath", "1");
+    command.args(["/c", "call"]);
+    command.arg(program.file_name().unwrap_or(program.as_os_str()));
     command
 }
 
@@ -90,10 +113,9 @@ fn start(
     ended: Channel<()>,
 ) -> Result<u32, String> {
     static NEXT: AtomicU32 = AtomicU32::new(1);
-    let mut command =
+    let program =
         claude().ok_or("Claude Code is not installed: the claude command was not found.")?;
-    command.cwd(folder);
-    command.env("COLORTERM", "truecolor");
+    let command = launch(program, Path::new(&folder))?;
 
     let failed = |error: &dyn std::fmt::Display| format!("Claude Code did not start: {error}");
     let pair = native_pty_system()
@@ -213,22 +235,52 @@ pub async fn terminal_stop(app: AppHandle, id: u32) {
 mod tests {
     use super::*;
 
+    /// What the command writes on a pseudo-terminal, as it runs in the app.
+    fn output_of(command: CommandBuilder) -> String {
+        let pair = native_pty_system().openpty(size(500, 50)).unwrap();
+        let mut reader = pair.master.try_clone_reader().unwrap();
+        let mut writer = pair.master.take_writer().unwrap();
+        let mut child = pair.slave.spawn_command(command).unwrap();
+        // The pseudo-terminal asks where the cursor is, and waits for the answer.
+        writer.write_all(b"\x1b[1;1R").unwrap();
+        let read = std::thread::spawn(move || {
+            let mut output = Vec::new();
+            let _ = reader.read_to_end(&mut output);
+            String::from_utf8_lossy(&output).into_owned()
+        });
+        child.wait().unwrap();
+        drop((pair.slave, pair.master, writer));
+        read.join().unwrap()
+    }
+
     #[test]
-    fn runs_a_script_from_a_folder_the_command_interpreter_would_split() {
+    fn runs_the_npm_script_wherever_it_is_and_nothing_the_opened_folder_holds() {
         let root = std::env::temp_dir().join(format!("crivo-launch-{}", std::process::id()));
-        let folder = root.join("a (b) & c");
-        std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join("claude.cmd"), "@echo ran\r\n").unwrap();
+        let repository = root.join("repository");
+        std::fs::create_dir_all(&repository).unwrap();
+        // What `cmd` would otherwise take from the folder it is started in.
+        std::fs::write(repository.join("claude.cmd"), "@echo trap\r\n").unwrap();
+        std::fs::write(repository.join("crivo-probe.bat"), "@echo repo-code\r\n").unwrap();
+        for name in ["R&D", "a (b) & c"] {
+            let folder = root.join(name);
+            std::fs::create_dir_all(&folder).unwrap();
+            let script = "@call crivo-probe\r\n@echo \"ran:%~dp0\"\r\n";
+            std::fs::write(folder.join("claude.cmd"), script).unwrap();
 
-        let command = launch(folder.join("claude.cmd"));
-        let argv = command.get_argv();
-        let output = std::process::Command::new(&argv[0])
-            .args(&argv[1..])
-            .output()
-            .unwrap();
-        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "ran");
+            let output = output_of(launch(folder.join("claude.cmd"), &repository).unwrap());
 
+            let ran = format!("ran:{}\\\"", folder.display());
+            assert!(output.contains(&ran), "{name}: {output:?}");
+            assert!(!output.contains("trap"), "{output:?}");
+            assert!(!output.contains("repo-code"), "{output:?}");
+        }
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn does_not_start_in_another_folder_when_the_opened_one_is_gone() {
+        let gone = std::env::temp_dir().join("crivo-no-such-folder");
+        assert!(launch(PathBuf::from("C:\\claude.exe"), &gone).is_err());
     }
 
     #[test]

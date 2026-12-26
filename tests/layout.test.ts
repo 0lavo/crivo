@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clampDivide, defaultDivide, loadDivide, loadView, saveDivide, saveView } from "../src/layout.ts";
+import { clampDivide, defaultDivide, loadDivide, loadView, saveDivide, saveView, startedIn } from "../src/layout.ts";
 
 const storage = () => {
   const data = new Map<string, string>();
@@ -36,4 +36,16 @@ test("the divider stays between 20% and 78%, and is kept", () => {
 
 test("until it is moved, the agent has more room while there is nothing to read", () => {
   assert.deepEqual([defaultDivide(false), defaultDivide(true)], [60, 33]);
+});
+
+test("an agent starts only in the folder where it is shown", () => {
+  // Open A with both sides, hide the agent, open B and go back to A.
+  let started = startedIn("", "A", "both");
+  assert.equal(started, "A");
+  started = startedIn(started, "A", "changes");
+  assert.equal(started, "A", "hidden, it goes on");
+  started = startedIn(started, "B", "changes");
+  assert.equal(started, "");
+  assert.equal(startedIn(started, "A", "changes"), "");
+  assert.equal(startedIn("", "B", "agent"), "B");
 });

@@ -23,3 +23,10 @@ export function loadDivide(storage: Kept) {
 
 export const saveDivide = (storage: Kept, percent: number | null) =>
   percent === null ? storage.removeItem("divide") : storage.setItem("divide", String(percent));
+
+/**
+ * The folder whose agent is on: `claude` starts when the agent is first shown, then goes on hidden.
+ * Another folder forgets it.
+ */
+export const startedIn = (started: string, root: string, view: View) =>
+  view !== "changes" || started === root ? root : "";

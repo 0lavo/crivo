@@ -17,6 +17,7 @@ O `portable-pty` traz `bitflags`, `cfg_aliases`, `downcast-rs`, `filedescriptor`
 
 - **Nenhum processo fica órfão.** O `claude` entra num *job object* do Windows: quando o Crivo fecha o seu identificador, ou acaba de qualquer maneira, o Windows mata tudo o que está lá dentro. Testado a matar só o Crivo à força.
 - **O `claude` só se procura em pastas absolutas do PATH e em `~/.local/bin`.** Uma entrada relativa correria um `claude` trazido pelo próprio repositório.
+- **O `claude.cmd` do npm corre com `NoDefaultCurrentDirectoryInExePath`** e é procurado no PATH, sem a pasta na linha de comandos. Sem isto, o `cmd` correria primeiro um `node.bat` do próprio repositório, e um caminho com `&` partia-se. A variável passa para o que o `claude` lançar.
 - **Três threads por sessão** (ler, escrever, esperar pelo fim), porque as três operações bloqueiam. O [ADR 0002](0002-tauri-em-vez-de-wails.md) pede para evitar concorrência manual: aqui não há alternativa mais simples.
 - **A saída vai para a interface em bytes**, sem passar por texto nem JSON.
 - **O `claude` só arranca quando o agente se mostra**, e continua vivo quando a vista muda para "Changes".

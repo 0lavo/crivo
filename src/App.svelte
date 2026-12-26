@@ -3,7 +3,7 @@
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import Agent from "./Agent.svelte";
   import { confirm } from "./confirm";
   import { blockKeys } from "./blocks";
@@ -11,7 +11,7 @@
   import { showsByItself, sortByPath, type ChangedFile } from "./files";
   import FileView, { type Kept } from "./FileView.svelte";
   import { afterReview, forCrivo, neighbour, nextPending, shortcut, type Action } from "./keys";
-  import { clampDivide, defaultDivide, loadDivide, loadView, saveDivide, saveView, type View } from "./layout";
+  import { clampDivide, defaultDivide, loadDivide, loadView, saveDivide, saveView, startedIn, type View } from "./layout";
   import { migrateMarks, reviewedBlocks, reviewState, saveBlockMark, saveMark, type Marks } from "./marks";
   import { orderByMap, readPlan } from "./plan";
   import PlanView from "./PlanView.svelte";
@@ -206,7 +206,9 @@
   }
 
   $effect(() => {
-    if (repository && shown !== "changes") started = repository.root;
+    const root = repository?.root ?? "";
+    const view = shown;
+    started = startedIn(untrack(() => started), root, view);
   });
 
   function show(next: View) {

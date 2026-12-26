@@ -3,8 +3,8 @@ export type Named = { from: number; to: number; path: string };
 
 // What can stand right before and right after a path, besides the ends of the line.
 const before = /[\s()[\]{}<>"'`,;|=@]/;
-// A line number, or the full stop of a sentence, may come first.
-const after = /^(:\d+)*[.:]*($|[\s()[\]{}<>"'`,;|])/;
+// A line number, or the punctuation of a sentence, may come first.
+const after = /^(:\d+)*[.:!?…]*($|[\s()[\]{}<>"'`,;|])/;
 
 /** The paths of `changed` in `line`, as written: relative or from `root`, with `/` or `\`. */
 export function findPaths(line: string, root: string, changed: string[]): Named[] {

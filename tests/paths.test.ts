@@ -32,3 +32,12 @@ test("brackets in a name, a space in the folder and an @ before it do not hide t
   assert.deepEqual(named("Wrote C:\\dev\\my app\\src\\a.ts:3."), ["C:\\dev\\my app\\src\\a.ts"]);
   assert.deepEqual(named("@src/a.ts"), ["src/a.ts"]);
 });
+
+test("punctuation that ends a sentence is not part of the name", () => {
+  assert.deepEqual(found("edit server.ts?"), [["server.ts", "server.ts"]]);
+  assert.deepEqual(found("Done: src/server.ts!"), [["src/server.ts", "src/server.ts"]]);
+  assert.deepEqual(found("then src/server.ts… and server.ts:3?"), [
+    ["src/server.ts", "src/server.ts"],
+    ["server.ts", "server.ts"],
+  ]);
+});
