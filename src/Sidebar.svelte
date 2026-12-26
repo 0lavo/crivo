@@ -228,10 +228,11 @@
   }
 
   .read {
+    display: flex;
     flex: none;
+    flex-direction: column;
     max-height: 45%;
-    padding: 14px 0 16px 18px;
-    overflow: hidden auto;
+    padding: 14px 0 0 18px;
     border-top: 1px solid var(--separator);
   }
 
@@ -250,7 +251,10 @@
     display: grid;
     grid-template-columns: repeat(6, 20px);
     gap: 12px 13px;
-    padding: 3px 2px 2px;
+    min-height: 0;
+    padding: 3px 2px 16px;
+    /* Only the holes scroll: who is pointed at stays in sight. */
+    overflow: hidden auto;
   }
 
   .mesh > * {
@@ -315,6 +319,7 @@
   .narrow .mesh {
     grid-template-columns: repeat(2, 20px);
     gap: 8px;
+    scrollbar-width: none;
   }
 
   @media (prefers-reduced-motion: no-preference) {

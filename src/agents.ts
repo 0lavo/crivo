@@ -140,6 +140,11 @@ function subagents(session: Session, hook: Hook, now: number): Pick<Session, "ag
   if (hook.event === "PreToolUse" && delegates) {
     given = [...given, { call: hook.call ?? "", kind: hook.subagent ?? "general-purpose", task: hook.description ?? "" }];
   }
+  // Resumed with `SendMessage`: it starts again under the same id, and is the same entry.
+  if (hook.event === "SubagentStart" && agents.some((agent) => agent.id === hook.agent)) {
+    const again = { ended: undefined, read: undefined, seen: undefined, report: "" };
+    return { agents: agents.map((agent) => (agent.id === hook.agent ? { ...agent, ...again } : agent)), given };
+  }
   // Claude Code's own helpers come with no type: they are not shown.
   if (hook.event === "SubagentStart" && hook.kind && hook.agent) {
     const next =

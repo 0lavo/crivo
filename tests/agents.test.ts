@@ -183,3 +183,19 @@ test("a command left running behind is work to lose, on their turn too", () => {
   // It ended: the next stop says so.
   assert.equal(busy(after([{ event: "Stop", running: [] }], left), true), false);
 });
+
+test("a subagent that is resumed is the same one, at work again", () => {
+  let session = ran(
+    { event: "PreToolUse", agent: "a1", tool: "SubagentHandback", report: "one" },
+    { event: "SubagentStop", agent: "a1", kind: "explorer" },
+  );
+  session = leave(see(session, "a1"), "a1", 8000);
+  const task = session.agents[0].task;
+  session = after([starts("a1", "explorer")], session);
+  assert.deepEqual(session.agents.map((agent) => agent.id), ["a1", "a2"]);
+  const { ended, read, seen, report } = session.agents[0];
+  assert.deepEqual([ended, read, seen, report, session.agents[0].task], [undefined, undefined, undefined, "", task]);
+  // The next report is the one shown.
+  session = after([{ event: "SubagentStop", agent: "a1", report: "two" }], session);
+  assert.equal(session.agents[0].report, "two");
+});
