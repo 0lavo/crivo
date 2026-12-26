@@ -584,6 +584,8 @@
     left: 17px;
     width: 2px;
     background: var(--route);
+    /* It crosses the dot, which with only the dots showing is all there is to click. */
+    pointer-events: none;
   }
 
   .route li.reviewed::before {
