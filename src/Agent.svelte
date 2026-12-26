@@ -6,6 +6,7 @@
   import { onMount } from "svelte";
   import type { Hook } from "./agents";
   import { forCrivo } from "./keys";
+  import { ignoreLinks } from "./links";
   import { findPaths } from "./paths";
 
   type Props = {
@@ -136,6 +137,7 @@
         windowsPty: { backend: "conpty" },
       });
       terminal = term;
+      ignoreLinks(term);
       const fit = new FitAddon();
       term.loadAddon(fit);
       term.open(box);
