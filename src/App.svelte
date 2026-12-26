@@ -5,14 +5,18 @@
   import { open } from "@tauri-apps/plugin-dialog";
   import { onMount, tick, untrack } from "svelte";
   import Agent from "./Agent.svelte";
-  import { apply, busy as losesWork, leave as leaveAgent, newSession, see, type Hook } from "./agents";
+  import { apply, leave as leaveAgent, newSession, see, type Hook } from "./agents";
+  import { closingQuestion, type Leaving } from "./closing";
   import { confirm } from "./confirm";
   import { blockKeys } from "./blocks";
   import { readDiff } from "./diff";
   import { showsByItself, sortByPath, type ChangedFile } from "./files";
   import FileView, { type Kept } from "./FileView.svelte";
+  import { foldersOf, ignore, loadIgnored, splitIgnored, stopIgnoring } from "./ignore";
+  import Ignored from "./Ignored.svelte";
   import { afterReview, forCrivo, neighbour, nextPending, shortcut, type Action } from "./keys";
   import { clampDivide, defaultDivide, loadDivide, loadView, saveDivide, saveView, startedIn, type View } from "./layout";
+  import Menu from "./Menu.svelte";
   import { migrateMarks, reviewedBlocks, reviewState, saveBlockMark, saveMark, type Marks } from "./marks";
   import { orderByMap, readPlan } from "./plan";
   import PlanView from "./PlanView.svelte";
@@ -40,6 +44,9 @@
   let selected = $state.raw<ChangedFile | "plan">();
   let view = $state<FileView | PlanView>();
   let marks = $state.raw<Marks>({});
+  /** What the person asked to leave out of this repository's list. */
+  let ignored = $state.raw<string[]>([]);
+  let menu = $state<Menu>();
   let error = $state("");
   let busy = $state(false);
   /** The repository is no longer what is on screen. */
@@ -83,7 +90,8 @@
         : readPlan(repository.plan, repository.branch)),
   );
   const plan = $derived(read && "sections" in read ? read : undefined);
-  const listed = $derived(orderByMap(repository?.files ?? [], plan?.entries ?? []));
+  const split = $derived(splitIgnored(repository?.files ?? [], ignored));
+  const listed = $derived(orderByMap(split.shown, plan?.entries ?? []));
   const divide = $derived(left ?? defaultDivide(listed.length > 0));
   const route = $derived(Boolean(plan?.entries.length));
   const mapped = $derived(listed.filter((item) => item.reason !== null));
@@ -91,7 +99,7 @@
   const reason = $derived(listed.find((item) => item.file === selected)?.reason);
   const done = $derived(listed.filter(({ file }) => reviewState(marks, file) === "reviewed").length);
   /** Nothing has changed, and nothing is open. */
-  const empty = $derived(Boolean(repository) && !plan && !gone && !searching && !selected && !repository!.files.length);
+  const empty = $derived(Boolean(repository) && !plan && !gone && !searching && !selected && !split.shown.length);
 
   function footer(file: ChangedFile) {
     const files = listed.map((item) => item.file);
@@ -135,6 +143,7 @@
     repository = { ...opened, files };
     recent = remember(localStorage, { root: opened.root, branch: opened.branch, at: Date.now() });
     marks = migrateMarks(localStorage, opened.root, opened.branch, files);
+    ignored = loadIgnored(localStorage, opened.root);
     stale = false;
     failed = "";
     stopWatching?.();
@@ -143,7 +152,7 @@
       state: () => invoke<string>("repository_state", { folder: opened.root }),
       paused: () => getCurrentWindow().isMinimized(),
       // With nothing being read, the first changes come in without asking.
-      changed: () => (showsByItself(files.length, selected) && !busy ? refresh(true) : (stale = true)),
+      changed: () => (showsByItself(split.shown.length, selected) && !busy ? refresh(true) : (stale = true)),
     });
   }
 
@@ -155,7 +164,7 @@
       const opened = await invoke<Repository>("open_repository", { folder: repository!.root });
       // Only reading it tells whether the Plan is another, or whether another branch took it away.
       const rewritten = opened.plan !== repository!.plan || opened.branch !== repository!.branch;
-      if (unasked && !showsByItself(repository!.files.length, selected, rewritten)) {
+      if (unasked && !showsByItself(split.shown.length, selected, rewritten)) {
         stale = true;
         return;
       }
@@ -198,10 +207,7 @@
       error = "";
       error = await openInstead(
         () => invoke<Repository>("open_repository", { folder }),
-        (opened) => {
-          if (!losesWork(session, running) || !repository || opened.root === repository.root) return true;
-          return ask(`Claude Code is still running in ${name}. Opening another folder ends it.`, "End it and open");
-        },
+        (opened) => !repository || opened.root === repository.root || mayEnd("folder"),
         (opened) => {
           selected = undefined;
           kept = undefined;
@@ -226,6 +232,53 @@
     });
     if (!dialog.open) question = undefined;
     return said;
+  }
+
+  /** Asks before ending what runs; `true` to go ahead. */
+  function mayEnd(leaving: Leaving) {
+    const question = closingQuestion(running, leaving, name ?? "");
+    return !question || ask(question.text, question.yes);
+  }
+
+  /** Back to the start screen. Its terminal goes with the page, and `claude` with the terminal. */
+  async function closeProject() {
+    if (busy) return;
+    busy = true;
+    try {
+      if (!(await mayEnd("project"))) return;
+      stopWatching?.();
+      repository = selected = kept = tip = undefined;
+      searching = stale = false;
+      gone = error = failed = "";
+    } finally {
+      busy = false;
+    }
+  }
+
+  function ignoreRule(rule: string) {
+    ignored = ignore(localStorage, repository!.root, rule);
+    if (split.hidden.some(({ file }) => file === selected)) {
+      selected = plan ? "plan" : listed[0]?.file;
+      kept = undefined;
+    }
+    // What had the focus left the list.
+    tick().then(() => document.querySelector<HTMLElement>('nav[aria-labelledby] [aria-current="true"]')?.focus());
+  }
+
+  /** The keys that ask for a menu. Taken here, so as not to depend on the browser's own event. */
+  const menuKey = (event: KeyboardEvent) => event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey);
+
+  /** The right button, Shift+F10 or the Menu key on a file of the list. */
+  function fileMenu(event: MouseEvent | KeyboardEvent, file: ChangedFile) {
+    event.preventDefault();
+    tip = undefined;
+    // Git follows it: it always shows.
+    if (!file.untracked) return;
+    const items = [
+      { label: "Ignore file", onpick: () => ignoreRule(file.path) },
+      ...foldersOf(file.path).map((folder) => ({ label: `Ignore folder ${folder}`, onpick: () => ignoreRule(folder) })),
+    ];
+    menu!.show(items, event.currentTarget as Element, event instanceof MouseEvent ? { x: event.clientX, y: event.clientY } : undefined);
   }
 
   $effect(() => {
@@ -314,7 +367,8 @@
 
   /** A file named in the terminal. */
   function openNamed(path: string) {
-    const file = listed.find((item) => item.file.path === path)?.file;
+    // An ignored one too: it is out of the list, not out of reach.
+    const file = repository!.files.find((file) => file.path === path);
     if (!file) return;
     if (shown === "agent") show("both");
     searching = false;
@@ -349,10 +403,7 @@
     const closing = getCurrentWindow().onCloseRequested(async (event) => {
       // Asked already: the answer to the question on screen is what counts.
       if (question) return event.preventDefault();
-      const text = "Claude Code is still running. Closing Crivo ends it.";
-      if (losesWork(session, running) && !(await ask(text, "End it and close"))) {
-        event.preventDefault();
-      }
+      if (!(await mayEnd("window"))) event.preventDefault();
     });
     return () => {
       small.removeEventListener("change", resized);
@@ -376,12 +427,12 @@
       unreadable = true;
     }
     const diff = text === null ? null : { old: text, patch: "" };
-    return { path, status: "unchanged", old_path: null, diff, unreadable, version: "" };
+    return { path, status: "unchanged", old_path: null, diff, unreadable, untracked: false, version: "" };
   }
 
   async function openHit(hit: Hit, query: string) {
     const open = selected && selected !== "plan" && selected.path === hit.path ? selected : undefined;
-    const file = listed.find((item) => item.file.path === hit.path)?.file ?? open ?? (await unchanged(hit.path));
+    const file = repository!.files.find((file) => file.path === hit.path) ?? open ?? (await unchanged(hit.path));
     if (file !== selected) choose(file);
     await tick();
     if (view && "reveal" in view) view.reveal(hit.line, hit.text, query);
@@ -395,6 +446,8 @@
   function keys(event: KeyboardEvent) {
     // A reload of the page would end the session. In the terminal, Claude Code has had the key by now.
     if (event.key === "F5" || (event.ctrlKey && event.key.toLowerCase() === "r")) event.preventDefault();
+    // In a menu or a list on top, the keys are its own.
+    if (event.target instanceof Element && event.target.closest("[popover]")) return;
     const inTerminal = event.target instanceof Element && Boolean(event.target.closest(".xterm"));
     // Claude Code's keys are its own.
     if (inTerminal && !forCrivo(event)) return;
@@ -486,6 +539,8 @@
       onfocus={(event) => hint(event, file.path)}
       onpointerleave={() => (tip = undefined)}
       onblur={() => (tip = undefined)}
+      oncontextmenu={(event) => fileMenu(event, file)}
+      onkeydown={(event) => menuKey(event) && fileMenu(event, file)}
     >
       <span class="folder">{file.path.slice(0, slash)}</span>{file.path.slice(slash)}
       {#if file.status !== "changed"}<span class="status">{file.status}</span>{/if}
@@ -550,6 +605,7 @@
     repository={repository && { name: name ?? "", branch: repository.branch, main: repository.main, root: repository.root }}
     {busy}
     onopen={() => openFolder()}
+    onclose={closeProject}
     onsearch={searchRepository}
     {notice}
     views={repository ? views : undefined}
@@ -669,7 +725,7 @@
           onclose={closeSearch}
         />
       {/key}
-      <nav aria-labelledby="files-title" hidden={searching || empty}>
+      <nav aria-labelledby="files-title" hidden={searching || (empty && !split.hidden.length)}>
         {#if plan}
           <button
             class="plan"
@@ -684,14 +740,14 @@
         {/if}
         <h2 id="files-title">
           <span class="title">{route ? "Diff map" : "Files"}</span>
-          {#if repository.files.length}<span class="count">{done} of {repository.files.length}</span>{/if}
+          {#if split.shown.length}<span class="count">{done} of {split.shown.length}</span>{/if}
         </h2>
         {#if read && "problem" in read}
           {@render note(`No plan. ${read.problem}`, "!")}
         {:else if !route}
           {@render note("The diff map has not been written yet.", "!")}
         {/if}
-        {#if repository.files.length === 0}
+        {#if split.shown.length === 0}
           {@render note("No changes yet", "–")}
         {:else if route}
           <ul class="route">
@@ -714,6 +770,10 @@
             {/each}
           </ul>
         {/if}
+        <Ignored
+          hidden={split.hidden}
+          onstop={(rules) => (ignored = stopIgnoring(localStorage, repository!.root, rules))}
+        />
       </nav>
       {#if selected === "plan" && plan}
         <PlanView bind:this={view} sections={plan.sections} />
@@ -734,11 +794,11 @@
       {:else if gone}
         <p class="gone">{gone} has no changes any more.</p>
       {:else if empty}
-        <div class="nothing">
+        <div class={["nothing", !split.hidden.length && "alone"]}>
           <span class="route-ahead" aria-hidden="true"></span>
           <div>
             <h2>No changes yet</h2>
-            <p>This branch matches {repository.main}. When the agent edits a file, it appears here with the reason it changed.</p>
+            <p>{split.hidden.length ? "Apart from the ignored files, this" : "This"} branch matches {repository.main}. When the agent edits a file, it appears here with the reason it changed.</p>
           </div>
         </div>
       {/if}
@@ -749,6 +809,7 @@
     </div>
     </div>
     </div>
+    <Menu bind:this={menu} label="Ignore" />
   {:else}
     <Start
       {recent}
@@ -1016,9 +1077,12 @@
     width: min(345px, 60cqi);
   }
 
+  .nothing.alone {
+    grid-column: 1 / -1;
+  }
+
   .nothing {
     display: flex;
-    grid-column: 1 / -1;
     align-self: center;
     gap: 24px;
     max-width: 460px;

@@ -43,9 +43,6 @@ pub struct Event {
     report: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     running: Option<Vec<String>>,
-    /// Something other than a subagent runs behind, a shell for one.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    behind: Option<bool>,
 }
 
 /// A hook's input, as Claude Code sends it. What is not named here is left out.
@@ -96,12 +93,6 @@ pub fn event(body: &[u8]) -> Option<Event> {
             .or_else(|| input("url")),
         subagent: input("subagent_type"),
         launched: text(&hook.tool_response, "agentId", 500),
-        behind: hook.background_tasks.as_ref().and_then(|tasks| {
-            tasks
-                .iter()
-                .any(|task| task.kind != "subagent")
-                .then_some(true)
-        }),
         running: hook.background_tasks.map(|tasks| {
             let agents = tasks.into_iter().filter(|task| task.kind == "subagent");
             agents.map(|task| task.id).collect()
@@ -303,14 +294,7 @@ mod tests {
             r#"{"hook_event_name":"Stop","last_assistant_message":"done for now",
             "background_tasks":[{"id":"a2","type":"subagent"},{"id":"b1","type":"shell"}]}"#,
         );
-        assert_eq!(
-            waiting,
-            json!({"event":"Stop","running":["a2"],"behind":true})
-        );
-        let alone = read(
-            r#"{"hook_event_name":"Stop","background_tasks":[{"id":"a2","type":"subagent"}]}"#,
-        );
-        assert_eq!(alone, json!({"event":"Stop","running":["a2"]}));
+        assert_eq!(waiting, json!({"event":"Stop","running":["a2"]}));
 
         let long = "é".repeat(5000);
         let cut = read(&format!(

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { apply, busy, clock, leave, newSession, see, type Hook, type Session } from "../src/agents.ts";
+import { apply, clock, leave, newSession, see, type Hook, type Session } from "../src/agents.ts";
 
 /** The session after `hooks`, one second apart. */
 const after = (hooks: Hook[], from: Session = newSession()) =>
@@ -105,17 +105,6 @@ test("a subagent that is gone without a word is not left working", () => {
   assert.deepEqual(ran({ event: "Stop" }).agents.map((agent) => agent.ended), [undefined, undefined]);
 });
 
-test("there is work to lose while anything runs, and if in doubt", () => {
-  // No hook was heard: they may be blocked by the person's settings.
-  assert.equal(busy(newSession(), true), true);
-  assert.equal(busy(newSession(), false), false);
-  const turn = after([{ event: "UserPromptSubmit" }, { event: "Stop" }]);
-  assert.equal(busy(turn, true), false);
-  assert.equal(busy(after([{ event: "UserPromptSubmit" }]), true), true);
-  assert.equal(busy(after([{ event: "PermissionRequest" }]), true), true);
-  assert.equal(busy(ran({ event: "Stop", running: ["a1"] }), true), true);
-});
-
 test("the time of an agent is in minutes and seconds", () => {
   assert.deepEqual([clock(0), clock(5999), clock(316_000), clock(3_600_000)], ["0:00", "0:05", "5:16", "60:00"]);
 });
@@ -176,14 +165,6 @@ test("a question refused or dropped, which gets no answer of its own", () => {
   assert.equal(state(permission(), { event: "Stop" }), "turn");
 });
 
-test("a command left running behind is work to lose, on their turn too", () => {
-  const left = after([{ event: "UserPromptSubmit" }, { event: "Stop", running: [], behind: true }]);
-  assert.equal(left.state, "turn");
-  assert.equal(busy(left, true), true);
-  // It ended: the next stop says so.
-  assert.equal(busy(after([{ event: "Stop", running: [] }], left), true), false);
-});
-
 test("a subagent that is resumed is the same one, at work again", () => {
   let session = ran(
     { event: "PreToolUse", agent: "a1", tool: "SubagentHandback", report: "one" },
@@ -207,7 +188,4 @@ test("a turn cut short by an API error is their turn", () => {
   assert.equal(after([{ event: "UserPromptSubmit" }, permission(), { event: "StopFailure" }]).state, "turn");
   // A subagent's error says nothing of Claude Code, which goes on.
   assert.equal(after([{ event: "UserPromptSubmit" }, { event: "StopFailure", agent: "a1" }]).state, "working");
-  // It lists nothing of what runs behind, so nothing of it is forgotten.
-  const behind = after([{ event: "Stop", running: [], behind: true }, { event: "UserPromptSubmit" }, { event: "StopFailure" }]);
-  assert.equal(behind.behind, true);
 });
