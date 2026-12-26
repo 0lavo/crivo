@@ -7,6 +7,7 @@
   import type { Hook } from "./agents";
   import { forCrivo } from "./keys";
   import { ignoreLinks } from "./links";
+  import { busy as active } from "./idle";
   import { findPaths } from "./paths";
   import type { Program } from "./terminals";
 
@@ -69,7 +70,8 @@
     error = "";
     term.reset();
     const output = new Channel<ArrayBuffer>((bytes) => {
-      if (mine === run) term.write(new Uint8Array(bytes));
+      // Told once it is parsed, not only when it arrives.
+      if (mine === run) term.write(new Uint8Array(bytes), active);
     });
     const events = new Channel<Hook>((hook) => {
       if (mine === run) onhook?.(hook);
