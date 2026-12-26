@@ -19,6 +19,7 @@
   import { forget, loadRecent, remember } from "./recent";
   import Search, { type Hit } from "./Search.svelte";
   import Sidebar from "./Sidebar.svelte";
+  import { openInstead } from "./open";
   import Start from "./Start.svelte";
   import Subagent from "./Subagent.svelte";
   import TitleBar from "./TitleBar.svelte";
@@ -142,15 +143,22 @@
       state: () => invoke<string>("repository_state", { folder: opened.root }),
       paused: () => getCurrentWindow().isMinimized(),
       // With nothing being read, the first changes come in without asking.
-      changed: () => (showsByItself(files.length, selected) && !busy ? refresh() : (stale = true)),
+      changed: () => (showsByItself(files.length, selected) && !busy ? refresh(true) : (stale = true)),
     });
   }
 
-  async function refresh() {
+  /** `unasked`: nobody pressed "Refresh", so nothing being read may change. */
+  async function refresh(unasked = false) {
     busy = true;
     failed = "";
     try {
       const opened = await invoke<Repository>("open_repository", { folder: repository!.root });
+      // Only reading it tells whether the Plan is another, or whether another branch took it away.
+      const rewritten = opened.plan !== repository!.plan || opened.branch !== repository!.branch;
+      if (unasked && !showsByItself(repository!.files.length, selected, rewritten)) {
+        stale = true;
+        return;
+      }
       // Taken now, not when the button was pressed: the reading went on meanwhile.
       const reading = view && "keep" in view ? view.keep() : undefined;
       const wasPlan = selected === "plan";
@@ -188,18 +196,21 @@
       const folder = known ?? (await open({ directory: true }));
       if (folder === null) return;
       error = "";
-      // Read before anything is given up: a wrong folder, or a file dropped by mistake, leaves what is open.
-      const opened = await invoke<Repository>("open_repository", { folder });
-      if (losesWork(session, running) && repository && opened.root !== repository.root) {
-        const text = `Claude Code is still running in ${name}. Opening another folder ends it.`;
-        if (!(await ask(text, "End it and open"))) return;
-      }
-      selected = undefined;
-      kept = undefined;
-      searching = false;
-      gone = "";
-      take(opened);
-      selected = plan ? "plan" : listed[0]?.file;
+      error = await openInstead(
+        () => invoke<Repository>("open_repository", { folder }),
+        (opened) => {
+          if (!losesWork(session, running) || !repository || opened.root === repository.root) return true;
+          return ask(`Claude Code is still running in ${name}. Opening another folder ends it.`, "End it and open");
+        },
+        (opened) => {
+          selected = undefined;
+          kept = undefined;
+          searching = false;
+          gone = "";
+          take(opened);
+          selected = plan ? "plan" : listed[0]?.file;
+        },
+      );
     } catch (reason) {
       error = String(reason);
     } finally {
@@ -529,7 +540,7 @@
       {:else}
         <span>The repository has changed.</span>
       {/if}
-      <button class="primary" onclick={refresh} disabled={busy}>Refresh</button>
+      <button class="primary" onclick={() => refresh()} disabled={busy}>Refresh</button>
     {/if}
   </div>
 {/snippet}

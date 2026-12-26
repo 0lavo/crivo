@@ -31,7 +31,10 @@ export function startsClosed(path: string, changedLines: number): boolean {
   return changedLines > 1000 || lockfiles.has(path.slice(path.lastIndexOf("/") + 1));
 }
 
-/** With no changes and no file on screen nothing is being read: what arrives can show by itself. */
-export function showsByItself(changes: number, open: object | "plan" | undefined): boolean {
-  return changes === 0 && (open === undefined || open === "plan");
+/**
+ * With no changes and no file on screen nothing is being read: what arrives can show by itself.
+ * Unless it is the Plan on screen, and it is no longer the one there.
+ */
+export function showsByItself(changes: number, open: object | "plan" | undefined, planChanged = false): boolean {
+  return changes === 0 && (open === undefined || (open === "plan" && !planChanged));
 }
