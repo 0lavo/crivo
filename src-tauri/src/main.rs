@@ -57,6 +57,17 @@ async fn read_file(folder: String, path: String) -> Result<Option<String>, Strin
         .map_err(|error| error.to_string())?
 }
 
+/// Which of these folders are still there.
+#[tauri::command]
+async fn existing_folders(folders: Vec<String>) -> Vec<bool> {
+    // Off the interface thread: a network drive can take seconds to answer.
+    tauri::async_runtime::spawn_blocking(move || {
+        folders.iter().map(|f| Path::new(f).is_dir()).collect()
+    })
+    .await
+    .unwrap_or_default()
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -64,7 +75,8 @@ fn main() {
             open_repository,
             repository_state,
             search,
-            read_file
+            read_file,
+            existing_folders
         ])
         .run(tauri::generate_context!())
         .expect("error while running Crivo");

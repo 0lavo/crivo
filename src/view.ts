@@ -36,7 +36,7 @@ const look = EditorView.theme({
   },
   ".cm-scroller": { fontFamily: '"IBM Plex Mono", monospace', fontSize: "14.5px", lineHeight: "24px" },
   ".cm-content": { caretColor: "var(--text)" },
-  ".cm-gutters": { backgroundColor: "var(--background)", color: "var(--dimmed)", border: "none" },
+  ".cm-gutters": { backgroundColor: "var(--sheet)", color: "var(--dimmed)", border: "none" },
   ".cm-gutterElement": { whiteSpace: "pre", textAlign: "right", paddingLeft: "8px" },
   // Fixed widths, so that the code always starts at the same place, whatever a column holds.
   ".cm-old-numbers, .cm-lineNumbers": { width: "calc(var(--digits) * 1ch + 8px)" },

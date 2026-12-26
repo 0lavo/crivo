@@ -1,8 +1,9 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
+  import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { tick } from "svelte";
+  import { onMount, tick } from "svelte";
   import { blockKeys } from "./blocks";
   import { readDiff } from "./diff";
   import { sortByPath, type ChangedFile } from "./files";
@@ -11,7 +12,10 @@
   import { migrateMarks, reviewedBlocks, reviewState, saveBlockMark, saveMark, type Marks } from "./marks";
   import { orderByMap, readPlan } from "./plan";
   import PlanView from "./PlanView.svelte";
+  import { forget, loadRecent, remember } from "./recent";
   import Search, { type Hit } from "./Search.svelte";
+  import Start from "./Start.svelte";
+  import TitleBar from "./TitleBar.svelte";
   import { watch } from "./watch";
 
   type Repository = {
@@ -42,6 +46,8 @@
   let help: HTMLElement;
   let searching = $state(false);
   let search = $state<Search>();
+  let recent = $state.raw(loadRecent(localStorage));
+  let exists = $state.raw<boolean[]>([]);
   const name = $derived(repository?.root.split("/").filter(Boolean).at(-1));
   const read = $derived(
     repository &&
@@ -78,6 +84,7 @@
       blocks: file.diff ? blockKeys(readDiff(file.diff.old, file.diff.patch), file.version) : [],
     }));
     repository = { ...opened, files };
+    recent = remember(localStorage, { root: opened.root, branch: opened.branch, at: Date.now() });
     marks = migrateMarks(localStorage, opened.root, opened.branch, files);
     stale = false;
     failed = "";
@@ -123,10 +130,11 @@
     }
   }
 
-  async function openFolder() {
+  async function openFolder(known?: string) {
+    if (busy) return;
     busy = true;
     try {
-      const folder = await open({ directory: true });
+      const folder = known ?? (await open({ directory: true }));
       if (folder === null) return;
       stopWatching?.();
       repository = undefined;
@@ -141,6 +149,26 @@
     } finally {
       busy = false;
     }
+  }
+
+  // Asked each time the start screen shows: folders come and go.
+  $effect(() => {
+    if (repository) return;
+    const folders = recent.map((p) => p.root);
+    exists = [];
+    invoke<boolean[]>("existing_folders", { folders }).then((found) => (exists = found));
+  });
+
+  onMount(() => {
+    const dropping = getCurrentWebview().onDragDropEvent(({ payload }) => {
+      if (payload.type === "drop" && payload.paths.length) openFolder(payload.paths[0]);
+    });
+    return () => void dropping.then((stop) => stop());
+  });
+
+  function searchRepository() {
+    searching = true;
+    tick().then(() => search?.focus());
   }
 
   /** A file that is not in the diff, only to read. */
@@ -186,11 +214,10 @@
     event.preventDefault();
     if (action === "help") help.togglePopover();
     else if (action === "find") view && "find" in view && view.find();
+    else if (action === "open") openFolder();
     else if (!repository || busy) return;
-    else if (action === "search") {
-      searching = true;
-      tick().then(() => search?.focus());
-    } else act(action);
+    else if (action === "search") searchRepository();
+    else act(action);
   }
 
   /** A box for text. The code is one to the browser, but it is only read. */
@@ -198,7 +225,7 @@
     target instanceof Element &&
     target.matches("input:not([type=checkbox]), textarea, select, [contenteditable]:not(.cm-content)");
 
-  function act(action: Exclude<Action, "help" | "find" | "search">) {
+  function act(action: Exclude<Action, "help" | "find" | "search" | "open">) {
     if (action === "plan") {
       if (plan) go("plan");
       return;
@@ -259,20 +286,33 @@
   </li>
 {/snippet}
 
-<main>
-  <header>
-    <button onclick={openFolder} disabled={busy}>Open folder</button>
-    <button popovertarget="shortcuts" aria-keyshortcuts="?">Shortcuts</button>
-    {#if repository}
-      <span class="name">{name}</span>
-      <h1>{repository.branch}</h1>
-      <span>compared with {repository.main}</span>
-      <span class="root">{repository.root}</span>
+{#snippet notice()}
+  <!-- In the title bar, so that nothing being read moves when it comes. -->
+  <div class="notice" role="status">
+    {#if stale && repository}
+      {#if failed}
+        <span role="alert" title={failed}>Refresh failed: {failed}</span>
+      {:else}
+        <span>The repository has changed.</span>
+      {/if}
+      <button class="primary" onclick={refresh} disabled={busy}>Refresh</button>
     {/if}
-  </header>
+  </div>
+{/snippet}
+
+<main>
+  <TitleBar
+    repository={repository && { name: name ?? "", branch: repository.branch, main: repository.main, root: repository.root }}
+    {busy}
+    onopen={() => openFolder()}
+    onsearch={searchRepository}
+    {notice}
+  />
   <div id="shortcuts" class="shortcuts" popover bind:this={help}>
     <h2>Shortcuts</h2>
     <dl>
+      <dt><kbd>Ctrl+O</kbd></dt>
+      <dd>Open folder</dd>
       <dt><kbd>J</kbd></dt>
       <dd>Next file</dd>
       <dt><kbd>K</kbd></dt>
@@ -304,124 +344,113 @@
     </dl>
   </div>
   {#if repository}
-    {#key repository.root}
-      <Search
-        bind:this={search}
-        folder={repository.root}
-        hidden={!searching}
-        onopen={openHit}
-        onclose={closeSearch}
-      />
-    {/key}
-    <nav aria-labelledby="files-title" hidden={searching}>
-      {#if plan}
-        <button
-          class="plan"
-          aria-current={selected === "plan"}
-          aria-keyshortcuts="p"
-          onclick={() => choose("plan")}>Plan <kbd>P</kbd></button
-        >
-      {/if}
-      <h2 id="files-title">
-        {route ? "Diff map" : "Files"}
-        {#if repository.files.length}<span class="count">{done} of {repository.files.length}</span>{/if}
-      </h2>
-      {#if read && "problem" in read}
-        <p class="note">No plan. {read.problem}</p>
-      {:else if !route}
-        <p class="note">The diff map has not been written yet.</p>
-      {/if}
-      {#if repository.files.length === 0}
-        <p>Nothing has changed since this branch left the main branch.</p>
-      {:else if route}
-        <ul class="route">
-          {#each mapped as { file, reason } (file.path)}
-            {@render item(file, reason)}
-          {/each}
-        </ul>
-        {#if off.length}
-          <p class="note">Off the map: the agent gave no reason for these</p>
+    <div class="sheet">
+      {#key repository.root}
+        <Search
+          bind:this={search}
+          folder={repository.root}
+          hidden={!searching}
+          onopen={openHit}
+          onclose={closeSearch}
+        />
+      {/key}
+      <nav aria-labelledby="files-title" hidden={searching}>
+        {#if plan}
+          <button
+            class="plan"
+            aria-current={selected === "plan"}
+            aria-keyshortcuts="p"
+            onclick={() => choose("plan")}>Plan <kbd>P</kbd></button
+          >
+        {/if}
+        <h2 id="files-title">
+          {route ? "Diff map" : "Files"}
+          {#if repository.files.length}<span class="count">{done} of {repository.files.length}</span>{/if}
+        </h2>
+        {#if read && "problem" in read}
+          <p class="note">No plan. {read.problem}</p>
+        {:else if !route}
+          <p class="note">The diff map has not been written yet.</p>
+        {/if}
+        {#if repository.files.length === 0}
+          <p>Nothing has changed since this branch left the main branch.</p>
+        {:else if route}
+          <ul class="route">
+            {#each mapped as { file, reason } (file.path)}
+              {@render item(file, reason)}
+            {/each}
+          </ul>
+          {#if off.length}
+            <p class="note">Off the map: the agent gave no reason for these</p>
+            <ul>
+              {#each off as { file } (file.path)}
+                {@render item(file, null)}
+              {/each}
+            </ul>
+          {/if}
+        {:else}
           <ul>
             {#each off as { file } (file.path)}
               {@render item(file, null)}
             {/each}
           </ul>
         {/if}
-      {:else}
-        <ul>
-          {#each off as { file } (file.path)}
-            {@render item(file, null)}
-          {/each}
-        </ul>
-      {/if}
-    </nav>
-    {#if selected === "plan" && plan}
-      <PlanView bind:this={view} sections={plan.sections} />
-    {:else if selected && selected !== "plan"}
-      {#key selected}
-        {const file = $derived(selected)}
-        <FileView
-          bind:this={view}
-          {file}
-          {reason}
-          reviewed={reviewState(marks, file) === "reviewed"}
-          onmark={(reviewed) => mark(file, reviewed)}
-          kept={kept?.path === file.path ? kept : undefined}
-          blocks={reviewedBlocks(marks, file)}
-          onblock={(index, reviewed) => markBlock(file, index, reviewed)}
-        />
-      {/key}
-    {:else if gone}
-      <p class="gone">{gone} has no changes any more.</p>
-    {/if}
-    <!-- Over the header, so that nothing being read moves when it comes. -->
-    <div class="notice" role="status">
-      {#if stale}
-        {#if failed}
-          <span role="alert">Refresh failed: {failed}</span>
-        {:else}
-          <span>The repository has changed.</span>
-        {/if}
-        <button onclick={refresh} disabled={busy}>Refresh</button>
+      </nav>
+      {#if selected === "plan" && plan}
+        <PlanView bind:this={view} sections={plan.sections} />
+      {:else if selected && selected !== "plan"}
+        {#key selected}
+          {const file = $derived(selected)}
+          <FileView
+            bind:this={view}
+            {file}
+            {reason}
+            reviewed={reviewState(marks, file) === "reviewed"}
+            onmark={(reviewed) => mark(file, reviewed)}
+            kept={kept?.path === file.path ? kept : undefined}
+            blocks={reviewedBlocks(marks, file)}
+            onblock={(index, reviewed) => markBlock(file, index, reviewed)}
+          />
+        {/key}
+      {:else if gone}
+        <p class="gone">{gone} has no changes any more.</p>
       {/if}
     </div>
-  {:else if error}
-    <p role="alert">{error}</p>
+  {:else}
+    <Start
+      {recent}
+      {exists}
+      {busy}
+      {error}
+      onopen={openFolder}
+      onremove={(root) => (recent = forget(localStorage, root))}
+    />
   {/if}
 </main>
 
 <style>
   main {
     display: grid;
-    grid-template: auto minmax(0, 1fr) / clamp(280px, 28%, 540px) 1fr;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
     height: 100vh;
   }
 
-  header {
-    grid-column: 1 / -1;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 4px 12px;
-    padding: 8px 12px;
-    border-bottom: 1px solid var(--separator);
+  /* The changes: a sheet laid on the background. */
+  .sheet {
+    display: grid;
+    grid-template: minmax(0, 1fr) / 345px minmax(0, 1fr);
+    min-height: 0;
+    border-top: 1px solid var(--separator);
+    border-left: 1px solid var(--separator);
+    border-top-left-radius: 9px;
+    background: var(--sheet);
+    margin-left: 8px;
   }
 
-  h1,
   h2 {
     margin: 0;
     font-size: 14px;
     font-weight: normal;
-  }
-
-  h1 {
-    padding: 0 8px;
-    background: var(--open-file);
-    font-size: 17px;
-  }
-
-  .name {
-    font-size: 14px;
   }
 
   .plan {
@@ -484,7 +513,7 @@
     height: 10px;
     border: 2px solid var(--route);
     border-radius: 50%;
-    background: var(--background);
+    background: var(--sheet);
     pointer-events: none;
   }
 
@@ -528,15 +557,6 @@
     clip-path: inset(50%);
   }
 
-  .root {
-    margin-left: auto;
-    color: var(--dimmed);
-    font-size: 12px;
-  }
-
-  h1,
-  .name,
-  .root,
   li button {
     font-family: "IBM Plex Mono", monospace;
     overflow-wrap: anywhere;
@@ -592,21 +612,38 @@
   }
 
   .notice {
-    position: fixed;
-    top: 5px;
-    right: 12px;
-    z-index: 10;
     display: flex;
     align-items: center;
-    gap: 12px;
-    max-width: min(640px, 60vw);
-    overflow-wrap: anywhere;
+    gap: 8px;
+    min-width: 0;
+    margin-right: 8px;
   }
 
-  .notice:not(:empty) {
-    padding: 2px 4px 2px 12px;
-    border: 1px solid var(--text);
-    background: var(--open-file);
+  .notice span {
+    overflow: hidden;
+    max-width: 280px;
+    text-overflow: ellipsis;
+  }
+
+  /* No room for the words in a narrow window: the button says it, and they stay for a screen reader. */
+  @media (max-width: 1199px) {
+    .notice span:not([role="alert"]) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      clip-path: inset(50%);
+    }
+
+    .notice span[role="alert"] {
+      max-width: 140px;
+    }
+  }
+
+  .notice button {
+    flex: none;
+    height: 28px;
+    padding: 0 12px;
+    border-radius: 5px;
   }
 
   .shortcuts h2 {
@@ -615,8 +652,9 @@
 
   .shortcuts {
     padding: 16px 24px;
-    border: 1px solid var(--text);
-    background: var(--open-file);
+    border: 1px solid var(--separator);
+    border-radius: 7px;
+    background: var(--sheet);
     color: var(--text);
   }
 
@@ -634,10 +672,5 @@
 
   dd {
     margin: 0;
-  }
-
-  p[role="alert"] {
-    grid-column: 1 / -1;
-    padding: 0 12px;
   }
 </style>

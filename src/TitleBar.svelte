@@ -1,0 +1,207 @@
+<script lang="ts">
+  import { getCurrentWindow } from "@tauri-apps/api/window";
+  import type { Snippet } from "svelte";
+  import { applyTheme, loadTheme, type Theme } from "./theme";
+
+  let {
+    repository,
+    busy,
+    onopen,
+    onsearch,
+    notice,
+  }: {
+    repository?: { name: string; branch: string; main: string; root: string };
+    busy: boolean;
+    onopen: () => void;
+    onsearch: () => void;
+    notice?: Snippet;
+  } = $props();
+
+  let theme = $state(loadTheme());
+  const window_ = getCurrentWindow();
+  const themes: [Theme, string][] = [
+    ["system", "System"],
+    ["dark", "Dark"],
+    ["light", "Light"],
+  ];
+</script>
+
+<!-- The drag region moves the window, and a double click on it maximises; buttons do neither. -->
+<header data-tauri-drag-region="deep">
+  <div class="where">
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+      {#each [0, 1, 2, 3, 4, 5, 6, 7, 8] as i (i)}
+        <circle
+          cx={3 + 6 * (i % 3)}
+          cy={3 + 6 * Math.floor(i / 3)}
+          r={i === 4 || i === 5 ? 1.9 : 2.3}
+          class={{ hole: i === 4 || i === 5 }}
+        />
+      {/each}
+    </svg>
+    {#if repository}
+      <button class="quiet name" title="Open another folder (Ctrl+O)" onclick={onopen} disabled={busy}>
+        {repository.name}
+      </button>
+      <h1 title={repository.root}>{repository.branch}</h1>
+      <span class="compared">compared with {repository.main}</span>
+    {/if}
+  </div>
+  <div class="right">
+    {@render notice?.()}
+    {#if repository}
+      <button class="quiet" aria-keyshortcuts="Control+Shift+F" onclick={onsearch}>Search</button>
+    {/if}
+    <button class="quiet" popovertarget="shortcuts" aria-keyshortcuts="?">Shortcuts</button>
+    <button class="quiet" popovertarget="settings">Settings</button>
+    <div class="controls">
+      <button class="quiet" aria-label="Minimize" onclick={() => window_.minimize()}>
+        <svg width="10" height="10" aria-hidden="true"><path d="M0 5.5H10" /></svg>
+      </button>
+      <button class="quiet" aria-label="Maximize" onclick={() => window_.toggleMaximize()}>
+        <svg width="10" height="10" aria-hidden="true"><path d="M.5.5h9v9h-9z" /></svg>
+      </button>
+      <button class="quiet close" aria-label="Close" onclick={() => window_.close()}>
+        <svg width="10" height="10" aria-hidden="true"><path d="M0 0L10 10M10 0L0 10" /></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<div id="settings" popover>
+  <fieldset>
+    <legend>Theme</legend>
+    {#each themes as [value, label] (value)}
+      <label><input type="radio" name="theme" {value} bind:group={theme} onchange={() => applyTheme(value)} />{label}</label>
+    {/each}
+  </fieldset>
+</div>
+
+<style>
+  header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    height: 46px;
+    padding-left: 18px;
+    white-space: nowrap;
+    user-select: none;
+  }
+
+  .where,
+  .right {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    min-width: 0;
+  }
+
+  /* The left side gives way first: the buttons are never squeezed. */
+  .where {
+    gap: 14px;
+  }
+
+  .right {
+    flex: none;
+    align-self: stretch;
+    justify-content: flex-end;
+    gap: 2px;
+  }
+
+  svg {
+    flex: none;
+    fill: var(--text);
+  }
+
+  circle.hole {
+    fill: none;
+    stroke: var(--route);
+    stroke-width: 0.9;
+  }
+
+  h1,
+  .name,
+  .compared {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  h1 {
+    margin: 0;
+    font: 14px "IBM Plex Mono", monospace;
+  }
+
+  .name {
+    padding: 0;
+    color: var(--text);
+    font-size: 14px;
+  }
+
+  .compared {
+    color: var(--dimmed);
+  }
+
+  .right > button {
+    flex: none;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 5px;
+  }
+
+  .controls {
+    display: flex;
+    align-self: stretch;
+    margin-left: 8px;
+  }
+
+  .controls button {
+    width: 46px;
+  }
+
+  .controls svg {
+    fill: none;
+    stroke: var(--secondary);
+  }
+
+  .close:hover {
+    background: #c42b1c;
+  }
+
+  .close:hover svg {
+    stroke: #fff;
+  }
+
+  #settings {
+    position: fixed;
+    inset: 46px 140px auto auto;
+    margin: 0;
+    padding: 8px 16px 12px;
+    border: 1px solid var(--separator);
+    border-radius: 7px;
+    background: var(--sheet);
+    color: var(--text);
+  }
+
+  fieldset {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    border: none;
+  }
+
+  legend {
+    padding: 4px 0 8px;
+    color: var(--secondary);
+  }
+
+  label {
+    display: flex;
+    gap: 8px;
+  }
+
+  input {
+    accent-color: var(--text);
+  }
+</style>
