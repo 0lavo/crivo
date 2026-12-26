@@ -16,7 +16,7 @@ O `portable-pty` traz `bitflags`, `cfg_aliases`, `downcast-rs`, `filedescriptor`
 
 ## Decisões
 
-- **Nenhum processo fica órfão.** Cada terminal tem um *job object* do Windows: quando o Crivo fecha o seu identificador, ou acaba de qualquer maneira, o Windows mata tudo o que está lá dentro. O que um PowerShell da Microsoft Store arranca não fica no *job*, e um processo cujo pai já acabou sai da árvore. Por isso cada terminal dá ao seu programa a variável `CRIVO_TERMINAL`, que tudo o que dele arranca herda. Ao fechar um terminal ou o Crivo, ou quando o programa do terminal sai, termina-se a árvore e o que tiver a marca. Para isso o Crivo lê o ambiente dos processos do computador, compara só essa variável e não guarda nada. Ver os limites em baixo.
+- **Nenhum processo fica órfão.** Cada terminal tem um *job object* do Windows: quando o Crivo fecha o seu identificador, ou acaba de qualquer maneira, o Windows mata tudo o que está lá dentro. O que um PowerShell da Microsoft Store arranca não fica no *job*, e um processo cujo pai já acabou sai da árvore. Por isso cada terminal dá ao seu programa a variável `CRIVO_TERMINAL`, que tudo o que dele arranca herda. Ao fechar um terminal ou o Crivo, ou quando o programa do terminal sai, lê-se a árvore, fecha-se o *job* (a shell morre e já não arranca mais nada) e procura-se o que sobrou, no máximo 5 vezes. Só se termina o que tem a marca desse terminal, ou o que estava na árvore com o mesmo número e a mesma hora de arranque. Para isso o Crivo lê o ambiente dos processos do computador, compara só essa variável e não guarda nada. Ver os limites em baixo.
 - **Vários terminais.** Cada um tem o seu pseudo-terminal, *job* e threads. Só o Claude principal recebe os hooks do Crivo; dos outros sabe-se se estão abertos.
 - **Os programas só se procuram em pastas absolutas do PATH** (o `claude` também em `~/.local/bin`): `claude.exe` ou `claude.cmd`, `codex.exe` ou `codex.cmd` (o nome do [repositório oficial](https://github.com/openai/codex)), `pwsh.exe` e, se não houver, `powershell.exe`. Uma entrada relativa correria um programa trazido pelo próprio repositório.
 - **Um PowerShell está parado** se o prompt voltou depois do último Enter e não tem processos seus. O Crivo junta ao prompt uma sequência que não se vê (`OSC 7771;p`; o ConPTY deita fora uma OSC sem parâmetro).
@@ -71,6 +71,7 @@ O que passava a meta era quase todo lixo por recolher no processo que desenha a 
 ## O que fica por resolver
 
 - Com o Crivo morto à força, um programa com janela ou consola própria arrancado de um PowerShell da Microsoft Store pode ficar a correr (medido num teste, não na app). Aceite: ao fechar normalmente não fica nada.
+- O `sysinfo` termina cada processo com `taskkill`, só pelo número: entre a leitura e o fecho há um instante em que o Windows podia já o ter dado a outro (lido no código, não observado).
 - Um programa arrancado com um ambiente novo (`Start-Process -UseNewEnvironment`) cujo pai já acabou não se encontra. Um programa arrancado como administrador também não se consegue terminar (nenhum dos dois foi testado).
 - Um editor, um browser ou um serviço de fundo (o do `git`, por exemplo) que só tenha arrancado a partir de um terminal termina com ele. Ao fechar, o Crivo pergunta antes; se for a shell a sair com `exit`, termina sem perguntar.
 
