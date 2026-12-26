@@ -19,6 +19,7 @@ O Claude Code guarda cada sessão num ficheiro em `~/.claude/projects/`. Lê-lo 
 - O texto que um subagente escreve entre ferramentas e o que ele pensa: só se veem os passos e o relatório.
 - O que aconteceu antes de o `claude` arrancar dentro do Crivo, e tudo quando a app fecha.
 - Um agente que acabe sem avisar só se dá por terminado no `Stop` seguinte, que diz quais ainda correm em fundo.
+- O pedido de permissão não diz a que chamada pertence, e recusá-lo não tem evento próprio (visto na versão 2.1.358). A pergunta casa-se com a resposta pela ferramenta e pelo que pede; recusada, sai com o `Interrupt` ou com o fim do subagente.
 - Se uma versão do Claude Code mudar os hooks, a lateral fica incompleta; o terminal e as diffs continuam.
 
 ## Dependências

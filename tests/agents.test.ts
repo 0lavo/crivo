@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { apply, busy, clock, leave, newSession, type Hook, type Session } from "../src/agents.ts";
+import { apply, busy, clock, leave, newSession, see, type Hook, type Session } from "../src/agents.ts";
 
 /** The session after `hooks`, one second apart. */
 const after = (hooks: Hook[], from: Session = newSession()) =>
@@ -88,9 +88,11 @@ const ran = (...hooks: Hook[]) => after([starts("a1", "explorer"), starts("a2", 
 
 test("a report is read once another agent is chosen, never while its subagent works", () => {
   let session = ran({ event: "SubagentStop", agent: "a1", kind: "explorer" });
-  session = leave(leave(session, "a2", 7000), "main", 7500);
+  session = leave(see(see(leave(session, "a2", 7000), "a2"), "main"), "a2", 7500);
   assert.deepEqual(session.agents.map((agent) => agent.read), [undefined, undefined]);
-  session = leave(session, "a1", 8000);
+  // Finished while its page was not on screen: still to be read.
+  assert.equal(leave(session, "a1", 7600).agents[0].read, undefined);
+  session = leave(see(session, "a1"), "a1", 8000);
   assert.deepEqual(session.agents.map((agent) => agent.read), [8000, undefined]);
   assert.equal(leave(session, "a1", 9000).agents[0].read, 8000);
 });
@@ -135,4 +137,49 @@ test("the task is not lost when the answer arrives before the subagent says it s
     starts("a2", "explorer"),
   ]);
   assert.deepEqual(session.agents.map((agent) => [agent.id, agent.task]), [["a1", "Dates"], ["a2", "Timers"]]);
+});
+
+const permission = (agent?: string): Hook => ({ event: "PermissionRequest", tool: "Write", path: "C:/r/a.ts", agent });
+
+test("a question stays until it is that one that is answered", () => {
+  const read = { tool: "Read", path: "C:/r/b.ts" };
+  const others: Hook[] = [
+    { event: "PreToolUse", agent: "a2", ...read },
+    { event: "PostToolUse", agent: "a2", ...read },
+    { event: "PreToolUse", ...read },
+    { event: "PostToolUse", ...read },
+    // The same file and tool, by someone else.
+    { event: "PostToolUse", agent: "a2", tool: "Write", path: "C:/r/a.ts" },
+  ];
+  for (const asker of [undefined, "a1"]) {
+    const asked = after([{ event: "UserPromptSubmit" }, permission(asker)]);
+    for (const other of others) assert.equal(apply(asked, other, 0).state, "asking", JSON.stringify([asker, other]));
+    const answer = { event: "PostToolUse", tool: "Write", path: "C:/r/a.ts", agent: asker };
+    assert.equal(apply(asked, answer, 0).state, "working");
+    assert.deepEqual(asked.asks.map((ask) => ask.agent), [asker]);
+  }
+});
+
+test("a question refused or dropped, which gets no answer of its own", () => {
+  const state = (...hooks: Hook[]) => after([{ event: "UserPromptSubmit" }, ...hooks]).state;
+  // Esc, or "No" to Claude Code.
+  assert.equal(state(permission(), { event: "Interrupt" }), "turn");
+  assert.equal(state(permission("a1"), { event: "Interrupt" }), "turn");
+  // "No" to a subagent: all that comes is its end.
+  assert.equal(state(permission("a1"), { event: "SubagentStop", agent: "a2" }), "asking");
+  assert.equal(state(permission("a1"), { event: "SubagentStop", agent: "a1" }), "working");
+  assert.equal(state(permission("a1"), { event: "Stop", running: [] }), "turn");
+  // Claude Code going on by itself says nothing of what a subagent behind it asks.
+  assert.equal(state(permission("a1"), { event: "Stop", running: ["a1"] }), "asking");
+  assert.equal(state(permission("a1"), { event: "UserPromptSubmit" }), "asking");
+  assert.equal(state(permission(), { event: "UserPromptSubmit" }), "working");
+  assert.equal(state(permission(), { event: "Stop" }), "turn");
+});
+
+test("a command left running behind is work to lose, on their turn too", () => {
+  const left = after([{ event: "UserPromptSubmit" }, { event: "Stop", running: [], behind: true }]);
+  assert.equal(left.state, "turn");
+  assert.equal(busy(left, true), true);
+  // It ended: the next stop says so.
+  assert.equal(busy(after([{ event: "Stop", running: [] }], left), true), false);
 });

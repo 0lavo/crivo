@@ -1,8 +1,10 @@
 <script lang="ts">
-  import { clock, type Agent } from "./agents";
+  import { clock, type Agent, type Ask } from "./agents";
 
   type Props = {
     agents: Agent[];
+    /** Open questions: a subagent with one needs the person. */
+    asks: Ask[];
     selected: string;
     /** Claude Code's own line, and its ring. */
     main: { line: string; ring: "needs" | "working" | "off" };
@@ -11,7 +13,7 @@
     narrow: boolean;
     onpick: (id: string) => void;
   };
-  let { agents, selected, main, now, narrow, onpick }: Props = $props();
+  let { agents, asks, selected, main, now, narrow, onpick }: Props = $props();
 
   const rows = $derived([
     { id: "main", name: "Claude Code", time: "", line: main.line, ring: main.ring },
@@ -22,7 +24,10 @@
         name: agent.name,
         time: agent.ended === undefined ? clock(now - agent.started) : "Report",
         line: agent.task,
-        ring: agent.ended === undefined ? ("working" as const) : ("needs" as const),
+        ring:
+          agent.ended === undefined && !asks.some((ask) => ask.agent === agent.id)
+            ? ("working" as const)
+            : ("needs" as const),
       })),
   ]);
   /** The reports already read, in the order they were. */
@@ -30,8 +35,21 @@
   /** Six to a line, and thirty to begin with. */
   const empty = $derived(Math.max(30, Math.ceil(holes.length / 6) * 6) - holes.length);
 
-  let pointed = $state<string>();
-  const shown = $derived(holes.find((agent) => agent.id === pointed));
+  /** The row or hole under the pointer or the focus, and where it is on screen. */
+  let pointed = $state<{ id: string; top: number }>();
+  const shown = $derived(holes.find((agent) => agent.id === pointed?.id));
+  /** The narrow sidebar has no room for names: they show beside it, one at a time. */
+  const tip = $derived.by(() => {
+    if (!narrow || !pointed) return;
+    const row = rows.find((row) => row.id === pointed!.id);
+    const name = row ? `${row.name}: ${row.line}` : shown && `${shown.name}: ${shown.task}`;
+    return name ? { text: name, top: pointed.top } : undefined;
+  });
+
+  function point(event: Event, id: string) {
+    const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    pointed = { id, top: box.top + box.height / 2 };
+  }
 
   const states = { needs: "needs you", working: "working", off: "not running" };
 </script>
@@ -45,8 +63,11 @@
           class="row"
           aria-current={selected === row.id}
           aria-label="{row.name}, {states[row.ring]}: {row.line}"
-          title={narrow ? `${row.name}: ${row.line}` : undefined}
           onclick={() => onpick(row.id)}
+          onpointerenter={(event) => point(event, row.id)}
+          onpointerleave={() => (pointed = undefined)}
+          onfocus={(event) => point(event, row.id)}
+          onblur={() => (pointed = undefined)}
         >
           <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
             <circle class={row.ring} cx="9" cy="9" r="6.5" />
@@ -78,11 +99,10 @@
           class="hole"
           aria-current={selected === agent.id}
           aria-label="{agent.name}: {agent.task}"
-          title={narrow ? `${agent.name}: ${agent.task}` : undefined}
           onclick={() => onpick(agent.id)}
-          onpointerenter={() => (pointed = agent.id)}
+          onpointerenter={(event) => point(event, agent.id)}
           onpointerleave={() => (pointed = undefined)}
-          onfocus={() => (pointed = agent.id)}
+          onfocus={(event) => point(event, agent.id)}
           onblur={() => (pointed = undefined)}
         ></button>
       {/each}
@@ -92,6 +112,9 @@
       {/each}
     </div>
   </div>
+  {#if tip}
+    <span class="tip" aria-hidden="true" style:top="{tip.top}px">{tip.text}</span>
+  {/if}
 </nav>
 
 <style>
@@ -258,6 +281,23 @@
 
   nav.narrow {
     width: 64px;
+  }
+
+  .tip {
+    position: fixed;
+    z-index: 20;
+    left: 68px;
+    width: max-content;
+    max-width: 320px;
+    padding: 4px 8px;
+    border: 1px solid var(--separator);
+    border-radius: 5px;
+    background: var(--open-file);
+    font-size: 13px;
+    line-height: 18px;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+    transform: translateY(-50%);
   }
 
   .narrow .text {

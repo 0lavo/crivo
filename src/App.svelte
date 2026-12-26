@@ -5,7 +5,7 @@
   import { open } from "@tauri-apps/plugin-dialog";
   import { onMount, tick, untrack } from "svelte";
   import Agent from "./Agent.svelte";
-  import { apply, busy as losesWork, leave as leaveAgent, newSession, type Hook } from "./agents";
+  import { apply, busy as losesWork, leave as leaveAgent, newSession, see, type Hook } from "./agents";
   import { confirm } from "./confirm";
   import { blockKeys } from "./blocks";
   import { readDiff } from "./diff";
@@ -266,6 +266,21 @@
     if (shown === "changes") show("both");
     else if (id === "main") tick().then(() => agent?.focus());
   }
+
+  const root = $derived(repository?.root);
+  // Another folder: in "Changes" no new `claude` starts to clear the last one's agents. An effect,
+  // to run after the old terminal is gone: what it reads while torn down is still the old session.
+  $effect(() => {
+    root;
+    untrack(newClaude);
+  });
+
+  // A report counts as seen only if its page is on screen: in "Changes" it is not.
+  $effect(() => {
+    if (subagent && shown !== "changes" && subagent.ended !== undefined && !subagent.seen) {
+      session = see(session, subagent.id);
+    }
+  });
 
   // The clock, only while some subagent is at work.
   $effect(() => {
@@ -579,7 +594,7 @@
   </div>
   {#if repository}
     <div class="project">
-    <Sidebar agents={session.agents} selected={chosen} main={{ line: mainLine, ring: mainRing }} {now} {narrow} onpick={pick} />
+    <Sidebar agents={session.agents} asks={session.asks} selected={chosen} main={{ line: mainLine, ring: mainRing }} {now} {narrow} onpick={pick} />
     <div class="body" bind:this={body}>
     {#if started === repository.root}
       <div class="agent" hidden={shown === "changes"} style:flex={shown === "both" ? `0 0 ${divide}%` : "1"}>

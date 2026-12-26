@@ -13,6 +13,7 @@ export type Hook = {
   launched?: string;
   report?: string;
   running?: string[];
+  behind?: boolean;
 };
 
 /** Claude Code itself: it needs the person when `ready`, `asking` or on their `turn`. */
@@ -27,16 +28,24 @@ export type Agent = {
   task: string;
   started: number;
   ended?: number;
+  /** Its report has been on screen. */
+  seen?: boolean;
   /** When its report was read and left behind. */
   read?: number;
   steps: Step[];
   report: string;
 };
 
+/** A question put to the person in the terminal, and by whom: no `agent` is Claude Code itself. */
+export type Ask = { agent?: string; what: string };
+
 export type Session = {
   state: State;
-  /** What the state goes back to once the question is answered. */
-  before: State;
+  /** What Claude Code is at, under any question still open. */
+  doing: State;
+  asks: Ask[];
+  /** A command was left running when Claude Code last stopped. */
+  behind: boolean;
   /** In the order they started. */
   agents: Agent[];
   /** Tasks given out whose subagent has not started. `agent` once the answer says who took it. */
@@ -45,7 +54,15 @@ export type Session = {
   heard: boolean;
 };
 
-export const newSession = (): Session => ({ state: "ready", before: "ready", agents: [], given: [], heard: false });
+export const newSession = (): Session => ({
+  state: "ready",
+  doing: "ready",
+  asks: [],
+  behind: false,
+  agents: [],
+  given: [],
+  heard: false,
+});
 
 /** The most steps kept of a subagent. */
 const STEPS = 500;
@@ -88,19 +105,32 @@ function change(agent: Agent, hook: Hook, now: number): Agent {
   return { ...agent, steps };
 }
 
-const asks = (hook: Hook) =>
+const asking = (hook: Hook) =>
   hook.event === "PermissionRequest" || (hook.event === "PreToolUse" && hook.tool === "AskUserQuestion");
 
-/** Claude Code's own state after `hook`. */
-function state(session: Session, hook: Hook): Pick<Session, "state" | "before"> {
-  const { state, before } = session;
-  if (asks(hook)) return { state: "asking", before: state === "asking" ? before : state };
-  if (hook.event === "UserPromptSubmit") return { state: "working", before };
-  if (hook.event === "Stop" || hook.event === "Interrupt") return { state: "turn", before };
+/** The questions still open after `hook`. */
+function questions(asks: Ask[], hook: Hook): Ask[] {
+  // `PermissionRequest` names no call: what is asked for is what tells one from another.
+  const what = [hook.agent, hook.tool, hook.command ?? hook.path ?? hook.pattern].join("\n");
+  if (asking(hook)) return [...asks.filter((ask) => ask.what !== what), { agent: hook.agent, what }];
+  if (hook.event.startsWith("PostToolUse")) return asks.filter((ask) => ask.what !== what);
+  // A refusal has no answer of its own. Esc takes the question off the screen; a new prompt or the
+  // end of a turn settle Claude Code's own; a subagent's end settles its own.
+  if (hook.event === "Interrupt") return [];
+  if (hook.event === "SubagentStop") return asks.filter((ask) => ask.agent !== hook.agent);
+  if (hook.event === "UserPromptSubmit" || (hook.event === "Stop" && !hook.agent)) {
+    const running = hook.running;
+    return asks.filter((ask) => ask.agent && (!running || running.includes(ask.agent)));
+  }
+  return asks;
+}
+
+/** What Claude Code is at after `hook`. A subagent's tools say nothing of it. */
+function activity(doing: State, hook: Hook): State {
+  if (hook.event === "UserPromptSubmit") return "working";
+  if (hook.event === "Stop" || hook.event === "Interrupt") return "turn";
   const tool = hook.event === "PreToolUse" || hook.event.startsWith("PostToolUse");
-  // Answered: back to what was going on. A subagent's tools say nothing else of Claude Code.
-  if (state === "asking") return { state: tool ? (hook.agent ? before : "working") : state, before };
-  return { state: tool && !hook.agent ? "working" : state, before };
+  return tool && !hook.agent ? "working" : doing;
 }
 
 /** The subagents and the tasks not yet taken, after `hook`. */
@@ -139,21 +169,29 @@ function subagents(session: Session, hook: Hook, now: number): Pick<Session, "ag
 }
 
 export function apply(session: Session, hook: Hook, now: number): Session {
-  return { ...state(session, hook), ...subagents(session, hook, now), heard: true };
+  const asks = questions(session.asks, hook);
+  const doing = activity(session.doing, hook);
+  const behind = hook.event === "Stop" && !hook.agent ? Boolean(hook.behind) : session.behind;
+  return { state: asks.length ? "asking" : doing, doing, asks, behind, ...subagents(session, hook, now), heard: true };
 }
 
+const mark = (session: Session, id: string, change: (agent: Agent) => Agent): Session => ({
+  ...session,
+  agents: session.agents.map((agent) => (agent.id === id && agent.ended !== undefined ? change(agent) : agent)),
+});
+
+/** The page of `id` is on screen: once its subagent is done, that shows the report. */
+export const see = (session: Session, id: string) => mark(session, id, (agent) => ({ ...agent, seen: true }));
+
 /** What becomes of `id` when another agent is chosen: a report that was on screen is read. */
-export function leave(session: Session, id: string, now: number): Session {
-  const agents = session.agents.map((agent) =>
-    agent.id === id && agent.ended !== undefined && agent.read === undefined ? { ...agent, read: now } : agent,
-  );
-  return { ...session, agents };
-}
+export const leave = (session: Session, id: string, now: number) =>
+  mark(session, id, (agent) => (agent.seen ? { ...agent, read: agent.read ?? now } : agent));
 
 /** Whether ending `claude` would lose work. In doubt, it would. */
 export function busy(session: Session, running: boolean): boolean {
   const idle = session.state === "ready" || session.state === "turn";
-  return running && (!session.heard || !idle || session.agents.some((agent) => agent.ended === undefined));
+  const working = !idle || session.behind || session.agents.some((agent) => agent.ended === undefined);
+  return running && (!session.heard || working);
 }
 
 export function clock(ms: number): string {
