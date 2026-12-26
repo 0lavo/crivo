@@ -74,7 +74,7 @@
   function choose(next: ChangedFile | "plan") {
     selected = next;
     kept = undefined;
-    gone = "";
+    gone = error = "";
   }
 
   /** Puts on screen what was just read, and watches for it to change. */
@@ -136,13 +136,14 @@
     try {
       const folder = known ?? (await open({ directory: true }));
       if (folder === null) return;
-      stopWatching?.();
-      repository = undefined;
+      error = "";
+      // Read before anything is given up: a wrong folder, or a file dropped by mistake, leaves what is open.
+      const opened = await invoke<Repository>("open_repository", { folder });
       selected = undefined;
       kept = undefined;
-      stale = searching = false;
-      error = failed = gone = "";
-      take(await invoke<Repository>("open_repository", { folder }));
+      searching = false;
+      gone = "";
+      take(opened);
       selected = plan ? "plan" : listed[0]?.file;
     } catch (reason) {
       error = String(reason);
@@ -289,6 +290,9 @@
 {#snippet notice()}
   <!-- In the title bar, so that nothing being read moves when it comes. -->
   <div class="notice" role="status">
+    {#if error && repository}
+      <span role="alert" title={error}>{error}</span>
+    {/if}
     {#if stale && repository}
       {#if failed}
         <span role="alert" title={failed}>Refresh failed: {failed}</span>
