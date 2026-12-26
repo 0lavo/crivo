@@ -7,6 +7,8 @@
     "allowJs": true,
     "checkJs": true,
     "noEmit": true,
+    // Node runs the tests as they are, and needs the extension to find a module.
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,

@@ -1,0 +1,65 @@
+/** "Automatic plan": what Crivo asks Claude Code for when a request ends without one. */
+import { splitIgnored } from "./ignore.ts";
+import { readPlan } from "./plan.ts";
+
+export type Changes = { branch: string; plan: string | null; files: { path: string; untracked: boolean }[] };
+
+/** The most files named in one request: a generated folder can hold thousands. */
+const NAMED = 20;
+
+/** What is wrong with the plan after a request that changed `files`; null when nothing is. */
+export function planProblem({ branch, plan: text, files }: Changes, ignored: string[]): string | null {
+  // The plan's own folder, in case its `.gitignore` is missing.
+  const changed = splitIgnored(files, ignored).shown.filter((file) => !file.path.startsWith(".crivo/"));
+  if (!changed.length) return null;
+  const open = ` The open branch is "${branch}".`;
+  const plan = readPlan(text, branch);
+  if ("problem" in plan) return plan.problem + open;
+  const named = new Set(plan.entries.map((entry) => entry.path));
+  const missing = changed.filter((file) => !named.has(file.path)).map((file) => file.path);
+  if (!missing.length) return null;
+  const more = missing.length > NAMED ? ` and ${missing.length - NAMED} more` : "";
+  const list = missing.slice(0, NAMED).join(", ") + more;
+  return `The Diff map in .crivo/revisao.md does not name these changed files: ${list}.` + open;
+}
+
+/** What of a hook tells a request's start and end. `ask`: Claude Code waits for the answer. */
+export type Turn = { event: string; ask?: number; running?: string[] };
+
+/**
+ * Follows one session of Claude Code and says, for each hook it waits on, what to ask it for: only
+ * ever at a `Stop`, and once per request. `snapshot` and `changes` fail outside a Git repository.
+ */
+export function autoPlan<Snapshot>(
+  snapshot: () => Promise<Snapshot>,
+  changes: (before: Snapshot) => Promise<Changes>,
+  ignored: () => string[],
+) {
+  /** The request being followed, and its files as it began. `waiting` for its subagents. */
+  let request: { before: Promise<Snapshot | null>; asked: boolean; waiting?: boolean } | undefined;
+
+  return async ({ event, ask, running }: Turn): Promise<string | null> => {
+    if (event === "Interrupt" || event === "StopFailure") request = undefined;
+    // Claude Code waits on no other hook, and on none with the option off.
+    if (ask === undefined) return null;
+    // While subagents work, what comes is still the same request.
+    if (event === "UserPromptSubmit" && !request?.waiting) {
+      request = { before: snapshot().catch(() => null), asked: false };
+      await request.before;
+    }
+    if (event !== "Stop" || !request) return null;
+    const mine = request;
+    mine.waiting = Boolean(running?.length);
+    if (mine.waiting) return null;
+    const before = await mine.before;
+    if (before === null || mine.asked) return null;
+    try {
+      const problem = planProblem(await changes(before), ignored());
+      mine.asked = problem !== null;
+      return problem;
+    } catch {
+      // Claude is never held over something Crivo could not read.
+      return null;
+    }
+  };
+}
