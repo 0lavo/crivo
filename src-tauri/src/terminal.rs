@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{Sender, channel};
 
 use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Manager, State};
 
@@ -100,14 +101,27 @@ struct Session {
     input: Sender<String>,
     master: Box<dyn MasterPty + Send>,
     _settings: Option<Settings>,
+    pid: Option<u32>,
+}
+
+impl Drop for Session {
+    // Before the fields: once the job and the terminal are gone, the tree cannot be followed.
+    fn drop(&mut self) {
+        if let Some(pid) = self.pid {
+            end_descendants(pid);
+        }
+    }
 }
 
 impl Terminal {
     /// Crivo is leaving: what it holds is not dropped then, and the settings file would stay.
-    /// The processes end by themselves, with their jobs.
+    /// The processes in a job end by themselves; what broke away from one is ended here.
     pub fn quit(&self) {
         for session in self.sessions.lock().unwrap().values_mut() {
             session._settings = None;
+            if let Some(pid) = session.pid {
+                end_descendants(pid);
+            }
         }
     }
 
@@ -142,11 +156,52 @@ pub fn let_ctrl_c_through() {
     unsafe { SetConsoleCtrlHandler(std::ptr::null(), 0) };
 }
 
-/// Whether the shell in `job` has programs of its own running. In doubt, it has.
-fn has_programs(job: &win32job::Job) -> bool {
-    // The shell itself is one.
-    job.query_process_id_list()
-        .map_or(true, |ids| ids.len() > 1)
+/// Every process on this computer, with which one started it.
+fn processes() -> Option<System> {
+    let mut system = System::new().ok()?;
+    let only = ProcessRefreshKind::nothing();
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, only);
+    Some(system)
+}
+
+/// What `root` started, and what that started. The job does not tell: what the Store's
+/// PowerShell starts does not stay in it.
+// shortcut: a process whose parent has already ended is not found; hold the Store's PowerShell
+// in a job from its first instruction if one is ever left behind.
+fn descendants(system: &System, root: Pid) -> Vec<Pid> {
+    let mut found = vec![root];
+    let mut next = 0;
+    while let Some(parent) = found.get(next).and_then(|pid| system.process(*pid)) {
+        // Windows reuses numbers: one older than its "parent" was started by an earlier owner.
+        let children: Vec<Pid> = system
+            .processes()
+            .iter()
+            .filter(|(pid, child)| {
+                child.parent() == Some(parent.pid())
+                    && child.start_time() >= parent.start_time()
+                    && !found.contains(pid)
+            })
+            .map(|(pid, _)| *pid)
+            .collect();
+        found.extend(children);
+        next += 1;
+    }
+    found.split_off(1)
+}
+
+/// Whether the shell has programs of its own running. In doubt, it has.
+fn has_programs(shell: u32) -> bool {
+    processes().is_none_or(|system| !descendants(&system, Pid::from_u32(shell)).is_empty())
+}
+
+/// Ends what `root` started. Call it while `root` runs: after, there is no tree to follow.
+fn end_descendants(root: u32) {
+    let Some(system) = processes() else { return };
+    for pid in descendants(&system, Pid::from_u32(root)) {
+        if let Some(process) = system.process(pid) {
+            process.kill();
+        }
+    }
 }
 
 /// The first of `names` in `folders`, taking the folders in order.
@@ -278,6 +333,7 @@ fn start(
     let (input, typed) = channel::<String>();
 
     let session = Session {
+        pid: child.process_id(),
         job,
         input,
         master: pair.master,
@@ -357,9 +413,11 @@ pub fn terminal_resize(terminal: State<Terminal>, id: u32, cols: u16, rows: u16)
 #[tauri::command]
 pub fn terminal_busy(terminal: State<Terminal>, id: u32) -> bool {
     let sessions = terminal.sessions.lock().unwrap();
-    sessions
-        .get(&id)
-        .is_some_and(|session| has_programs(&session.job))
+    sessions.get(&id).is_some_and(|session| {
+        // The job also holds one whose parent already ended.
+        let in_job = session.job.query_process_id_list();
+        in_job.is_ok_and(|ids| ids.len() > 1) || session.pid.is_some_and(has_programs)
+    })
 }
 
 /// The agents "New" can start: those found on this computer.
@@ -492,27 +550,36 @@ mod tests {
     }
 
     #[test]
-    fn a_shell_has_programs_of_its_own_only_while_one_runs() {
-        use std::os::windows::io::AsRawHandle;
-        let job = job().unwrap();
+    fn what_a_shell_starts_is_seen_and_ended_with_no_job_to_hold_it() {
+        // No job: what a PowerShell from the Store starts does not stay in one.
         let mut shell = std::process::Command::new("cmd.exe")
             .arg("/k")
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::null())
             .spawn()
             .unwrap();
-        job.assign_process(shell.as_raw_handle() as isize).unwrap();
-        assert!(!has_programs(&job));
+        assert!(!has_programs(shell.id()));
+        let soon = |wanted: &dyn Fn() -> bool| {
+            let started = std::time::Instant::now();
+            while !wanted() {
+                assert!(started.elapsed().as_secs() < 10, "not within 10 s");
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+        };
 
+        // A child and a grandchild.
         let typed = shell.stdin.as_mut().unwrap();
-        typed.write_all(b"ping -n 30 127.0.0.1\r\n").unwrap();
-        let started = std::time::Instant::now();
-        while !has_programs(&job) {
-            assert!(started.elapsed().as_secs() < 10, "ping was not seen");
-            std::thread::sleep(std::time::Duration::from_millis(50));
-        }
-        // With the job go the shell and what it runs.
-        drop(job);
+        typed.write_all(b"cmd /c ping -n 30 127.0.0.1\r\n").unwrap();
+        soon(&|| descendants(&processes().unwrap(), Pid::from_u32(shell.id())).len() == 2);
+        assert!(has_programs(shell.id()));
+
+        let left = descendants(&processes().unwrap(), Pid::from_u32(shell.id()));
+        end_descendants(shell.id());
+        soon(&|| {
+            let now = processes().unwrap();
+            left.iter().all(|pid| now.process(*pid).is_none())
+        });
+        shell.kill().unwrap();
         shell.wait().unwrap();
     }
 
