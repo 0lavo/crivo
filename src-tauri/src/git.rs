@@ -38,6 +38,8 @@ pub struct ChangedFile {
     pub diff: Option<FileDiff>,
     /// Another program holds the file, or there is no permission to read it.
     pub unreadable: bool,
+    /// Git does not follow it yet: only these can be ignored in Crivo.
+    pub untracked: bool,
     /// Changes whenever the content does: what a "reviewed" mark is kept against.
     pub version: String,
 }
@@ -259,6 +261,7 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
                 old_path: record.old_path,
                 diff,
                 unreadable: false,
+                untracked: false,
                 version: record.new_blob.unwrap_or_default(),
             },
         );
@@ -281,6 +284,7 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
                 old_path: None,
                 diff: None,
                 unreadable: false,
+                untracked: true,
                 version: String::new(),
             });
         // Also in the diff: taken out of the index but still on disk.
@@ -1385,6 +1389,30 @@ mod tests {
             .files;
         assert!(files[0].unreadable && files[0].diff.is_none());
         assert!(!files[1].unreadable && files[1].diff.is_some());
+    }
+
+    #[test]
+    fn says_which_files_git_does_not_track_yet() {
+        let dir = branched(&["kept.txt"]);
+        write(&dir.0, "committed.txt", "a\n");
+        commit_all(&dir.0);
+        write(&dir.0, "staged.txt", "b\n");
+        run(&dir.0, &["add", "staged.txt"]);
+        // Out of the index and still on disk: a change to what Git tracked, not a new file.
+        run(&dir.0, &["rm", "-q", "--cached", "kept.txt"]);
+        write(&dir.0, "new.txt", "c\n");
+        write(&dir.0, ".impeccable/state.json", "{}\n");
+
+        let folder = dir.0.to_str().unwrap().to_string();
+        let untracked: Vec<String> = tauri::async_runtime::block_on(crate::open_repository(folder))
+            .unwrap()
+            .files
+            .into_iter()
+            .filter(|file| file.untracked)
+            .map(|file| file.path)
+            .collect();
+
+        assert_eq!(untracked, [".impeccable/state.json", "new.txt"]);
     }
 
     #[test]
