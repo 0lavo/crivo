@@ -2,7 +2,7 @@
 //! with it, and with Crivo, however Crivo ends.
 
 use std::collections::HashMap;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{Sender, channel};
 
 use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
-use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Manager, State};
 
@@ -102,13 +102,15 @@ struct Session {
     master: Box<dyn MasterPty + Send>,
     _settings: Option<Settings>,
     pid: Option<u32>,
+    /// What every program started in this terminal carries (see `MARK`).
+    mark: String,
 }
 
 impl Drop for Session {
     // Before the fields: once the job and the terminal are gone, the tree cannot be followed.
     fn drop(&mut self) {
-        if let Some(pid) = self.pid {
-            end_descendants(pid);
+        if let Some(system) = processes() {
+            end_programs(&system, self.pid, &self.mark);
         }
     }
 }
@@ -117,10 +119,11 @@ impl Terminal {
     /// Crivo is leaving: what it holds is not dropped then, and the settings file would stay.
     /// The processes in a job end by themselves; what broke away from one is ended here.
     pub fn quit(&self) {
+        let system = processes();
         for session in self.sessions.lock().unwrap().values_mut() {
             session._settings = None;
-            if let Some(pid) = session.pid {
-                end_descendants(pid);
+            if let Some(system) = &system {
+                end_programs(system, session.pid, &session.mark);
             }
         }
     }
@@ -156,18 +159,20 @@ pub fn let_ctrl_c_through() {
     unsafe { SetConsoleCtrlHandler(std::ptr::null(), 0) };
 }
 
-/// Every process on this computer, with which one started it.
+/// A variable each terminal gives its program, and that what it starts inherits. It finds what
+/// neither the job nor the tree holds: the Store's PowerShell leaves what it starts out of its
+/// job, and a process whose parent has ended is in no tree.
+const MARK: &str = "CRIVO_TERMINAL";
+
+/// Every process on this computer, with which one started it and its environment.
 fn processes() -> Option<System> {
     let mut system = System::new().ok()?;
-    let only = ProcessRefreshKind::nothing();
+    let only = ProcessRefreshKind::nothing().with_environ(UpdateKind::Always);
     system.refresh_processes_specifics(ProcessesToUpdate::All, true, only);
     Some(system)
 }
 
-/// What `root` started, and what that started. The job does not tell: what the Store's
-/// PowerShell starts does not stay in it.
-// shortcut: a process whose parent has already ended is not found; hold the Store's PowerShell
-// in a job from its first instruction if one is ever left behind.
+/// What `root` started, and what that started.
 fn descendants(system: &System, root: Pid) -> Vec<Pid> {
     let mut found = vec![root];
     let mut next = 0;
@@ -189,15 +194,32 @@ fn descendants(system: &System, root: Pid) -> Vec<Pid> {
     found.split_off(1)
 }
 
-/// Whether the shell has programs of its own running. In doubt, it has.
-fn has_programs(shell: u32) -> bool {
-    processes().is_none_or(|system| !descendants(&system, Pid::from_u32(shell)).is_empty())
+/// What still runs of a terminal, its own program left out: what descends from it, and what
+/// carries its mark.
+// shortcut: one started with a new environment, whose parent has ended, is not found.
+fn programs(system: &System, shell: Option<u32>, mark: &str) -> Vec<Pid> {
+    let shell = shell.map(Pid::from_u32);
+    let mut found = shell.map_or_else(Vec::new, |shell| descendants(system, shell));
+    let carried = OsString::from(format!("{MARK}={mark}"));
+    let marked: Vec<Pid> = system
+        .processes()
+        .iter()
+        .filter(|(pid, process)| process.environ().contains(&carried) && !found.contains(pid))
+        .map(|(pid, _)| *pid)
+        .collect();
+    found.extend(marked);
+    found.retain(|pid| Some(*pid) != shell);
+    found
 }
 
-/// Ends what `root` started. Call it while `root` runs: after, there is no tree to follow.
-fn end_descendants(root: u32) {
-    let Some(system) = processes() else { return };
-    for pid in descendants(&system, Pid::from_u32(root)) {
+/// Whether the shell has programs of its own running. In doubt, it has.
+fn has_programs(shell: Option<u32>, mark: &str) -> bool {
+    processes().is_none_or(|system| !programs(&system, shell, mark).is_empty())
+}
+
+/// Ends what a terminal started. Call it while its program runs, if it still does.
+fn end_programs(system: &System, shell: Option<u32>, mark: &str) {
+    for pid in programs(system, shell, mark) {
         if let Some(process) = system.process(pid) {
             process.kill();
         }
@@ -220,6 +242,7 @@ fn launch(
     kind: Program,
     folder: &Path,
     settings: Option<&Path>,
+    mark: &str,
 ) -> Result<CommandBuilder, String> {
     // The pseudo-terminal would start in the home folder instead, without a word.
     if !folder.is_dir() {
@@ -253,6 +276,7 @@ fn launch(
     }
     command.cwd(folder);
     command.env("COLORTERM", "truecolor");
+    command.env(MARK, mark);
     Ok(command)
 }
 
@@ -305,7 +329,8 @@ fn start(
         .flatten()
         .and_then(|json| Settings::write(&app, id, &json));
     let file = settings.as_ref().map(|settings| settings.0.as_path());
-    let command = launch(program, kind, Path::new(&folder), file)?;
+    let mark = format!("{}-{id}", std::process::id());
+    let command = launch(program, kind, Path::new(&folder), file, &mark)?;
 
     let failed = |error: &dyn std::fmt::Display| format!("{title} did not start: {error}");
     let pair = native_pty_system()
@@ -334,6 +359,7 @@ fn start(
 
     let session = Session {
         pid: child.process_id(),
+        mark,
         job,
         input,
         master: pair.master,
@@ -410,14 +436,18 @@ pub fn terminal_resize(terminal: State<Terminal>, id: u32, cols: u16, rows: u16)
 }
 
 /// Whether a shell has programs of its own running; `false` once it is gone.
+/// `async`: reading what runs on the computer takes a moment.
 #[tauri::command]
-pub fn terminal_busy(terminal: State<Terminal>, id: u32) -> bool {
-    let sessions = terminal.sessions.lock().unwrap();
-    sessions.get(&id).is_some_and(|session| {
-        // The job also holds one whose parent already ended.
+pub async fn terminal_busy(app: AppHandle, id: u32) -> bool {
+    let terminal = app.state::<Terminal>();
+    let found = terminal.sessions.lock().unwrap().get(&id).map(|session| {
+        // The job also holds one whose parent ended, started with a new environment.
         let in_job = session.job.query_process_id_list();
-        in_job.is_ok_and(|ids| ids.len() > 1) || session.pid.is_some_and(has_programs)
-    })
+        let held = in_job.is_ok_and(|ids| ids.len() > 1);
+        (held, session.pid, session.mark.clone())
+    });
+    // The list of sessions is let go by now: typing goes on while the processes are read.
+    found.is_some_and(|(held, pid, mark)| held || has_programs(pid, &mark))
 }
 
 /// The agents "New" can start: those found on this computer.
@@ -481,7 +511,14 @@ mod tests {
             std::fs::write(folder.join("claude.cmd"), script).unwrap();
 
             let output = output_of(
-                launch(folder.join("claude.cmd"), Program::Main, &repository, None).unwrap(),
+                launch(
+                    folder.join("claude.cmd"),
+                    Program::Main,
+                    &repository,
+                    None,
+                    "test",
+                )
+                .unwrap(),
             );
 
             let ran = format!("ran:{}\\\"", folder.display());
@@ -499,7 +536,8 @@ mod tests {
         std::fs::write(root.join("claude.cmd"), "@echo args:%*:end\r\n").unwrap();
         let given = |settings: &str| {
             let settings = Some(Path::new(settings));
-            output_of(launch(root.join("claude.cmd"), Program::Main, &root, settings).unwrap())
+            let claude = root.join("claude.cmd");
+            output_of(launch(claude, Program::Main, &root, settings, "test").unwrap())
         };
 
         let output = given("C:\\a (b) & c\\hooks.json");
@@ -517,7 +555,7 @@ mod tests {
     fn does_not_start_in_another_folder_when_the_opened_one_is_gone() {
         let gone = std::env::temp_dir().join("crivo-no-such-folder");
         let claude = PathBuf::from("C:\\claude.exe");
-        assert!(launch(claude, Program::Main, &gone, None).is_err());
+        assert!(launch(claude, Program::Main, &gone, None, "test").is_err());
     }
 
     #[test]
@@ -558,7 +596,9 @@ mod tests {
             .stdout(std::process::Stdio::null())
             .spawn()
             .unwrap();
-        assert!(!has_programs(shell.id()));
+        // A mark nothing carries: only the tree tells here.
+        let busy = || has_programs(Some(shell.id()), "none");
+        assert!(!busy());
         let soon = |wanted: &dyn Fn() -> bool| {
             let started = std::time::Instant::now();
             while !wanted() {
@@ -571,10 +611,10 @@ mod tests {
         let typed = shell.stdin.as_mut().unwrap();
         typed.write_all(b"cmd /c ping -n 30 127.0.0.1\r\n").unwrap();
         soon(&|| descendants(&processes().unwrap(), Pid::from_u32(shell.id())).len() == 2);
-        assert!(has_programs(shell.id()));
+        assert!(has_programs(Some(shell.id()), "none"));
 
         let left = descendants(&processes().unwrap(), Pid::from_u32(shell.id()));
-        end_descendants(shell.id());
+        end_programs(&processes().unwrap(), Some(shell.id()), "none");
         soon(&|| {
             let now = processes().unwrap();
             left.iter().all(|pid| now.process(*pid).is_none())
@@ -584,10 +624,68 @@ mod tests {
     }
 
     #[test]
+    fn nothing_a_shell_started_outlives_its_session() {
+        // The real PowerShell: what the Store's starts does not stay in a job.
+        let_ctrl_c_through();
+        // An address of its own, to tell these two pings from any other.
+        let address = format!("127.9.{}.1", std::process::id() % 250);
+        let shell = Program::Shell.find_here().expect("PowerShell");
+        let pair = native_pty_system().openpty(size(120, 40)).unwrap();
+        let mut reader = pair.master.try_clone_reader().unwrap();
+        let mut writer = pair.master.take_writer().unwrap();
+        let mark = format!("test-{}", std::process::id());
+        let folder = std::env::temp_dir();
+        let command = launch(shell, Program::Shell, &folder, None, &mark).unwrap();
+        let job = job().unwrap();
+        let mut child = pair.slave.spawn_command(command).unwrap();
+        job.assign_process(child.as_raw_handle().unwrap() as isize)
+            .unwrap();
+        let session = Session {
+            pid: child.process_id(),
+            job,
+            input: channel().0,
+            master: pair.master,
+            _settings: None,
+            mark,
+        };
+        writer.write_all(b"\x1b[1;1R").unwrap();
+        std::thread::spawn(move || {
+            let mut buffer = [0u8; 4096];
+            while matches!(reader.read(&mut buffer), Ok(read) if read > 0) {}
+        });
+        // One with a console of its own, one whose parent ends at once; then the shell leaves.
+        let typed = format!(
+            "Start-Process -WindowStyle Hidden ping -ArgumentList '-n','30','{address}'; \
+             Start-Process -WindowStyle Hidden cmd -ArgumentList '/c','start /b ping -n 30 {address}'; \
+             Start-Sleep 2; exit\r"
+        );
+        writer.write_all(typed.as_bytes()).unwrap();
+        child.wait().unwrap();
+        drop(session);
+
+        let pings = || {
+            let mut system = System::new().unwrap();
+            let with_commands = ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always);
+            system.refresh_processes_specifics(ProcessesToUpdate::All, true, with_commands);
+            let mine = system.processes().values().filter(|process| {
+                process.name().eq_ignore_ascii_case("ping.exe")
+                    && process.cmd().iter().any(|part| *part == *address)
+            });
+            mine.map(|process| {
+                let pid = process.pid();
+                process.kill();
+                pid
+            })
+            .collect::<Vec<_>>()
+        };
+        assert_eq!(pings(), Vec::<Pid>::new(), "left running");
+    }
+
+    #[test]
     fn powershell_marks_each_prompt_through_the_pseudo_terminal() {
         let shell = Program::Shell.find_here().expect("PowerShell");
         let folder = std::env::temp_dir();
-        let command = launch(shell, Program::Shell, &folder, None).unwrap();
+        let command = launch(shell, Program::Shell, &folder, None, "test").unwrap();
         let output = typing_into(command, "exit\r");
         assert!(output.contains("\x1b]7771;p\x07"), "{output:?}");
     }
@@ -603,7 +701,7 @@ mod tests {
         let pair = native_pty_system().openpty(size(120, 40)).unwrap();
         let mut reader = pair.master.try_clone_reader().unwrap();
         let mut writer = pair.master.take_writer().unwrap();
-        let command = launch(shell, Program::Shell, &folder, None).unwrap();
+        let command = launch(shell, Program::Shell, &folder, None, "test").unwrap();
         let mut child = pair.slave.spawn_command(command).unwrap();
         writer.write_all(b"\x1b[1;1R").unwrap();
         let (sent, received) = channel::<Vec<u8>>();

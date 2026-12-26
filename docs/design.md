@@ -27,7 +27,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 ### Fechar
 - "Close project" volta ao ecrã inicial sem fechar o Crivo, e termina tudo o que o projeto tinha a correr, com o que isso lançou. As marcas e as preferências ficam.
 - Fechar o Crivo, fechar o projeto ou trocar de pasta pergunta quando algo se perde, e diz o quê: o Claude Code aberto, mesmo parado (a caixa dele pode ter texto escrito e não enviado), cada agente aberto pelo "New" e cada terminal com um comando a correr. Um PowerShell parado não pergunta. Fechar um destes terminais também pergunta. "Cancel" tem o foco.
-- Um PowerShell tem um comando a correr se o prompt não voltou depois de um Enter ou se tem programas seus. Um programa aberto a partir dele (um editor, por exemplo) conta, e termina com ele.
+- Um PowerShell tem um comando a correr se o prompt não voltou depois de um Enter ou se tem programas seus. Um programa aberto a partir dele (um editor, por exemplo) conta, mesmo depois de o comando acabar, e termina com ele.
 - Não há hooks `SessionEnd` a esperar (verificado no meu PC): o Claude Code termina de imediato.
 
 ### Ícone
