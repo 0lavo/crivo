@@ -4,7 +4,6 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { open } from "@tauri-apps/plugin-dialog";
   import { onMount, tick, untrack } from "svelte";
-  import Agent from "./Agent.svelte";
   import { apply, leave as leaveAgent, newSession, see, type Hook } from "./agents";
   import { closingQuestion, type Leaving } from "./closing";
   import { confirm } from "./confirm";
@@ -26,6 +25,8 @@
   import { openInstead } from "./open";
   import Start from "./Start.svelte";
   import Subagent from "./Subagent.svelte";
+  import TerminalPane from "./TerminalPane.svelte";
+  import { addExtra, renameExtra, type Extra, type Program } from "./terminals";
   import TitleBar from "./TitleBar.svelte";
   import { watch } from "./watch";
 
@@ -66,14 +67,17 @@
   let left = $state(loadDivide(localStorage));
   let dragging = $state(false);
   let body = $state<HTMLElement>();
-  let agent = $state<Agent>();
+  let agent = $state<TerminalPane>();
+  /** The terminals "New" opened, and each one's page. */
+  let extras = $state.raw<Extra[]>([]);
+  let panes = $state<Record<number, TerminalPane>>({});
   /** The folder whose agent was shown: `claude` starts then, and not before. */
   let started = $state("");
   /** `claude` is running. */
   let running = $state(false);
   /** What its hooks told of the session: its subagents and their reports. */
   let session = $state.raw(newSession());
-  /** The agent on screen: "main" for Claude Code, or a subagent. */
+  /** What is on screen: "main" for Claude Code, a subagent, or "term:" and a terminal's key. */
   let chosen = $state("main");
   /** For the time the agents have been at work. */
   let now = $state(Date.now());
@@ -207,6 +211,7 @@
         () => invoke<Repository>("open_repository", { folder }),
         (opened) => !repository || opened.root === repository.root || mayEnd("folder"),
         (opened) => {
+          if (opened.root !== repository?.root) extras = [];
           selected = undefined;
           kept = undefined;
           searching = false;
@@ -233,10 +238,46 @@
   }
 
   /** Asks before ending what runs; `true` to go ahead. */
-  function mayEnd(leaving: Leaving) {
-    const question = closingQuestion(running, leaving, name ?? "");
+  async function mayEnd(leaving: Leaving) {
+    const lost = running ? ["Claude Code"] : [];
+    for (const extra of extras) {
+      const open = await losing(extra);
+      if (open) lost.push(open);
+    }
+    const question = closingQuestion(lost, leaving, name ?? "");
     return !question || ask(question.text, question.yes);
   }
+
+  /** What ending this terminal would lose, by name; an idle PowerShell loses nothing. */
+  async function losing(extra: Extra) {
+    if (!extra.open) return;
+    if (extra.program !== "shell") return extra.name;
+    if (await panes[extra.key]?.busy()) return `${extra.name} (running a command)`;
+  }
+
+  const termId = (extra: Extra) => `term:${extra.key}`;
+  const extra = $derived(extras.find((extra) => termId(extra) === chosen));
+  /** The keyboard to the terminal on screen. */
+  const focusTerminal = () => (extra ? panes[extra.key] : agent)?.focus();
+
+  function newTerminal(program: Program) {
+    extras = addExtra(extras, program);
+    pick(termId(extras.at(-1)!));
+  }
+
+  async function closeTerminal(key: number) {
+    const closing = extras.find((extra) => extra.key === key)!;
+    const open = await losing(closing);
+    const question = open && closingQuestion([open], "terminal", name ?? "");
+    if (question && !(await ask(question.text, question.yes))) return;
+    if (chosen === termId(closing)) chosen = "main";
+    extras = extras.filter((extra) => extra.key !== key);
+    await tick();
+    focusTerminal();
+  }
+
+  const setOpen = (key: number, open: boolean) =>
+    (extras = extras.map((extra) => (extra.key === key ? { ...extra, open } : extra)));
 
   /** Back to the start screen. Its terminal goes with the page, and `claude` with the terminal. */
   async function closeProject() {
@@ -246,6 +287,8 @@
       if (!(await mayEnd("project"))) return;
       stopWatching?.();
       repository = selected = kept = tip = undefined;
+      extras = [];
+      chosen = "main";
       searching = stale = false;
       gone = error = failed = "";
     } finally {
@@ -288,7 +331,7 @@
   function show(next: View) {
     shown = next;
     saveView(localStorage, next);
-    tick().then(() => (next === "agent" ? agent?.focus() : next === "changes" && focusChanges()));
+    tick().then(() => (next === "agent" ? focusTerminal() : next === "changes" && focusChanges()));
   }
 
   /** The code, or else the list of files. */
@@ -326,7 +369,8 @@
     if (id !== chosen) session = leaveAgent(session, chosen, Date.now());
     chosen = id;
     if (shown === "changes") show("both");
-    else if (id === "main") tick().then(() => agent?.focus());
+    // A subagent's page is only read.
+    if (id === "main" || id.startsWith("term:")) tick().then(focusTerminal);
   }
 
   const root = $derived(repository?.root);
@@ -354,13 +398,13 @@
   /** F6: out of the terminal to the changes, or back into it. */
   async function leave(inTerminal: boolean) {
     if (inTerminal ? shown === "agent" : shown === "changes") show("both");
-    if (!inTerminal && chosen !== "main") {
+    if (!inTerminal && subagent) {
       session = leaveAgent(session, chosen, Date.now());
       chosen = "main";
     }
     await tick();
     if (inTerminal) focusChanges();
-    else agent?.focus();
+    else focusTerminal();
   }
 
   /** A file named in the terminal. */
@@ -627,6 +671,8 @@
       <dd>Leave the terminal, or go back to it</dd>
       <dt><kbd>Shift+Enter</kbd></dt>
       <dd>In the terminal, a new line</dd>
+      <dt><kbd>F2</kbd></dt>
+      <dd>In the sidebar, rename the terminal</dd>
       <dt><kbd>J</kbd></dt>
       <dd>Next file</dd>
       <dt><kbd>K</kbd></dt>
@@ -659,15 +705,30 @@
   </div>
   {#if repository}
     <div class="project">
-    <Sidebar agents={session.agents} asks={session.asks} selected={chosen} main={{ line: mainLine, ring: mainRing }} {now} {narrow} onpick={pick} />
+    <Sidebar
+      agents={session.agents}
+      asks={session.asks}
+      selected={chosen}
+      main={{ line: mainLine, ring: mainRing }}
+      {extras}
+      {now}
+      {narrow}
+      onpick={pick}
+      installed={() => invoke<Program[]>("installed_agents")}
+      onnew={newTerminal}
+      onclose={closeTerminal}
+      onrename={(key, name) => (extras = renameExtra(extras, key, name))}
+    />
     <div class="body" bind:this={body}>
     {#if started === repository.root}
       <div class="agent" hidden={shown === "changes"} style:flex={shown === "both" ? `0 0 ${divide}%` : "1"}>
         <!-- Hidden and not removed: the terminal goes on behind a subagent's page. -->
-        <div class="terminal" hidden={Boolean(subagent)}>
+        <div class="terminal" hidden={Boolean(subagent || extra)}>
           {#key repository.root}
-            <Agent
+            <TerminalPane
               bind:this={agent}
+              program="main"
+              title="Claude Code"
               folder={repository.root}
               paths={repository.files.map((file) => file.path)}
               onopen={openNamed}
@@ -678,6 +739,21 @@
             />
           {/key}
         </div>
+        {#each extras as item (item.key)}
+          <div class="terminal" hidden={chosen !== termId(item)}>
+            <TerminalPane
+              bind:this={panes[item.key]}
+              program={item.program}
+              title={item.name}
+              folder={repository.root}
+              paths={repository.files.map((file) => file.path)}
+              onopen={openNamed}
+              onrunning={(open) => setOpen(item.key, open)}
+              status={item.open ? "Open" : "Closed"}
+              focused
+            />
+          </div>
+        {/each}
         {#if subagent}
           <Subagent agent={subagent} folder={repository.root} {now} />
         {/if}

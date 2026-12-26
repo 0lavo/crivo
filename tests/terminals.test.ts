@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { addExtra, renameExtra, type Extra, type Program } from "../src/terminals.ts";
+
+const added = (...programs: Program[]) => programs.reduce<Extra[]>(addExtra, []);
+const names = (list: Extra[]) => list.map((extra) => extra.name);
+
+test("each terminal has a name of its own, and a second Claude Code is not the first", () => {
+  assert.deepEqual(names(added("shell", "shell", "claude", "codex", "claude", "shell")), [
+    "Terminal",
+    "Terminal 2",
+    // "Claude Code" is the one the sidebar always has.
+    "Claude Code 2",
+    "Codex",
+    "Claude Code 3",
+    "Terminal 3",
+  ]);
+});
+
+test("a new one takes the first free name, and a key never used before", () => {
+  const two = added("shell", "shell", "shell");
+  const without = two.filter((extra) => extra.name !== "Terminal 2");
+  const again = addExtra(without, "shell");
+  assert.deepEqual(names(again), ["Terminal", "Terminal 3", "Terminal 2"]);
+  assert.equal(new Set(again.map((extra) => extra.key)).size, 3);
+  // The key of the last one, once closed, is not taken up again: its terminal is another.
+  const last = added("shell", "shell");
+  assert.notEqual(addExtra(last.slice(0, 1), "shell")[1].key, last[1].key);
+});
+
+test("a terminal is renamed, and an empty name leaves it as it was", () => {
+  const list = added("shell", "shell");
+  const renamed = renameExtra(list, list[1].key, "  dev server ");
+  assert.deepEqual(names(renamed), ["Terminal", "dev server"]);
+  assert.deepEqual(names(renameExtra(renamed, list[1].key, "   ")), ["Terminal", "dev server"]);
+});
