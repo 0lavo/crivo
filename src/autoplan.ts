@@ -63,3 +63,10 @@ export function autoPlan<Snapshot>(
     }
   };
 }
+
+type Store = Pick<Storage, "getItem" | "setItem">;
+
+/** The "Automatic plan" setting, read as each session of Claude Code starts. */
+export const loadAutoPlan = (store: Store) => store.getItem("autoPlan") !== "off";
+
+export const saveAutoPlan = (store: Store, on: boolean) => store.setItem("autoPlan", on ? "on" : "off");

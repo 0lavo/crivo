@@ -5,6 +5,7 @@
   import { open } from "@tauri-apps/plugin-dialog";
   import { onMount, tick, untrack } from "svelte";
   import { apply, leave as leaveAgent, newSession, see, type Hook } from "./agents";
+  import { autoPlan, type Changes } from "./autoplan";
   import { closingQuestion, type Leaving } from "./closing";
   import { confirm } from "./confirm";
   import { blockKeys } from "./blocks";
@@ -77,6 +78,8 @@
   let running = $state(false);
   /** What its hooks told of the session: its subagents and their reports. */
   let session = $state.raw(newSession());
+  /** "Automatic plan": what to ask that session's Claude Code for. */
+  let follow: ReturnType<typeof autoPlan>;
   /** What is on screen: "main" for Claude Code, a subagent, or "term:" and a terminal's key. */
   let chosen = $state("main");
   /** For the time the agents have been at work. */
@@ -351,6 +354,11 @@
   function newClaude() {
     session = newSession();
     chosen = "main";
+    follow = autoPlan(
+      () => invoke("request_snapshot", { folder: started }),
+      (before) => invoke<Changes>("request_changes", { folder: started, before }),
+      () => loadIgnored(localStorage, started),
+    );
   }
 
   function claudeRuns(yes: boolean) {
@@ -359,9 +367,15 @@
     if (!yes) session = apply(session, { event: "Stop", running: [] }, Date.now());
   }
 
-  function hooked(hook: Hook) {
+  async function hooked(hook: Hook) {
     now = Date.now();
     session = apply(session, hook, now);
+    const problem = await follow(hook);
+    if (hook.ask === undefined) return;
+    // Claude Code waits for this answer, also when there is nothing to ask.
+    await invoke("hook_reply", { ask: hook.ask, problem });
+    // It goes on: without this the sidebar would say "Your turn" until its next tool.
+    if (problem) session = apply(session, { event: "PreToolUse" }, Date.now());
   }
 
   /** Another agent is chosen: the report left on screen counts as read. */

@@ -5,6 +5,7 @@
   import "@xterm/xterm/css/xterm.css";
   import { onMount } from "svelte";
   import type { Hook } from "./agents";
+  import { loadAutoPlan } from "./autoplan";
   import { forCrivo } from "./keys";
   import { ignoreLinks } from "./links";
   import { busy as active } from "./idle";
@@ -86,7 +87,9 @@
     onrunning(true);
     try {
       const size = { cols: term.cols, rows: term.rows };
-      const id = await invoke<number>("terminal_start", { program, folder, ...size, output, ended: end, events });
+      // Read here: a change of the setting counts from the next session.
+      const autoPlan = loadAutoPlan(localStorage);
+      const id = await invoke<number>("terminal_start", { program, folder, ...size, output, ended: end, events, autoPlan });
       if (mine !== run) return void invoke("terminal_stop", { id });
       if (ended) return;
       session = id;

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { autoPlan, planProblem, type Changes } from "../src/autoplan.ts";
+import { autoPlan, loadAutoPlan, planProblem, saveAutoPlan, type Changes } from "../src/autoplan.ts";
+import { readPlan } from "../src/plan.ts";
 
 const plan = (entries: string) => `---
 branch: feat/x
@@ -137,4 +139,34 @@ test("goes on without the plan when the changes cannot be read", async () => {
   );
   await hook({ event: "UserPromptSubmit", ask: 1 });
   assert.equal(await hook({ event: "Stop", ask: 2 }), null);
+});
+
+test("the example in the rule Claude is given is read as it is written", () => {
+  const rule = readFileSync(new URL("../src-tauri/src/plan_rule.md", import.meta.url), "utf8");
+  const example = rule.match(/```markdown\r?\n([\s\S]*?)```/)![1];
+  const read = readPlan(example, "feat/name");
+
+  assert.ok("entries" in read, JSON.stringify(read));
+  assert.deepEqual(
+    read.sections.map((section) => section.title),
+    ["Request", "Plan"],
+  );
+  assert.deepEqual(
+    read.entries.map((entry) => entry.path),
+    ["src/types.ts", "src/save.ts"],
+  );
+});
+
+test("the automatic plan is on until it is turned off", () => {
+  const held = new Map<string, string>();
+  const store = {
+    getItem: (key: string) => held.get(key) ?? null,
+    setItem: (key: string, value: string) => void held.set(key, value),
+  };
+
+  assert.equal(loadAutoPlan(store), true);
+  saveAutoPlan(store, false);
+  assert.equal(loadAutoPlan(store), false);
+  saveAutoPlan(store, true);
+  assert.equal(loadAutoPlan(store), true);
 });
