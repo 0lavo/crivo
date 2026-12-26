@@ -73,6 +73,7 @@ async fn existing_folders(folders: Vec<String>) -> Vec<bool> {
 }
 
 fn main() {
+    terminal::let_ctrl_c_through();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(terminal::Terminal::default())

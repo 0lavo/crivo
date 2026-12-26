@@ -130,6 +130,18 @@ fn job() -> Result<win32job::Job, win32job::JobError> {
     win32job::Job::create_with_limit_info(&limits)
 }
 
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn SetConsoleCtrlHandler(handler: *const std::ffi::c_void, add: i32) -> i32;
+}
+
+/// Whoever starts Crivo may have told it to ignore Ctrl+C, and what it starts would inherit that:
+/// nothing in its terminals could then be interrupted. Called once, before any of them.
+pub fn let_ctrl_c_through() {
+    // SAFETY: with no handler and `FALSE` the function only clears that flag of this process.
+    unsafe { SetConsoleCtrlHandler(std::ptr::null(), 0) };
+}
+
 /// Whether the shell in `job` has programs of its own running. In doubt, it has.
 fn has_programs(job: &win32job::Job) -> bool {
     // The shell itself is one.
@@ -511,6 +523,54 @@ mod tests {
         let command = launch(shell, Program::Shell, &folder, None).unwrap();
         let output = typing_into(command, "exit\r");
         assert!(output.contains("\x1b]7771;p\x07"), "{output:?}");
+    }
+
+    #[test]
+    fn ctrl_c_interrupts_even_if_whoever_started_crivo_ignored_it() {
+        // As inherited from a parent that ignores it.
+        // SAFETY: only sets that flag of the test process, which the next call clears.
+        unsafe { SetConsoleCtrlHandler(std::ptr::null(), 1) };
+        let_ctrl_c_through();
+        let shell = Program::Shell.find_here().expect("PowerShell");
+        let folder = std::env::temp_dir();
+        let pair = native_pty_system().openpty(size(120, 40)).unwrap();
+        let mut reader = pair.master.try_clone_reader().unwrap();
+        let mut writer = pair.master.take_writer().unwrap();
+        let command = launch(shell, Program::Shell, &folder, None).unwrap();
+        let mut child = pair.slave.spawn_command(command).unwrap();
+        writer.write_all(b"\x1b[1;1R").unwrap();
+        let (sent, received) = channel::<Vec<u8>>();
+        std::thread::spawn(move || {
+            let mut buffer = [0u8; 4096];
+            while let Ok(read) = reader.read(&mut buffer) {
+                if read == 0 || sent.send(buffer[..read].to_vec()).is_err() {
+                    break;
+                }
+            }
+        });
+        let mut output = Vec::new();
+        let mut prompts = |wanted: usize| {
+            let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            loop {
+                let text = String::from_utf8_lossy(&output).into_owned();
+                if text.matches("\x1b]7771;p\x07").count() >= wanted {
+                    return true;
+                }
+                if std::time::Instant::now() > end {
+                    return false;
+                }
+                if let Ok(part) = received.recv_timeout(std::time::Duration::from_millis(100)) {
+                    output.extend(part);
+                }
+            }
+        };
+        assert!(prompts(1), "no first prompt");
+        writer.write_all(b"Start-Sleep 60\r").unwrap();
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        writer.write_all(b"\x03").unwrap();
+        let back = prompts(2);
+        child.kill().unwrap();
+        assert!(back, "Ctrl+C did not bring the prompt back");
     }
 
     #[test]
