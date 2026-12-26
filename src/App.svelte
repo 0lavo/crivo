@@ -75,7 +75,7 @@
   function take(opened: Repository) {
     const files = sortByPath(opened.files).map((file) => ({
       ...file,
-      blocks: file.diff ? blockKeys(readDiff(file.diff.old, file.diff.patch)) : [],
+      blocks: file.diff ? blockKeys(readDiff(file.diff.old, file.diff.patch), file.version) : [],
     }));
     repository = { ...opened, files };
     marks = migrateMarks(localStorage, opened.root, opened.branch, files);

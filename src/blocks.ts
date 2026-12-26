@@ -20,12 +20,16 @@ const AROUND = 3;
 /**
  * What tells each block of a file apart, in their order: `content:place/count@context`, where the
  * place and the count are among those with the same content and surroundings.
+ *
+ * Bytes that are not UTF-8 all arrive as the same character, so in such a file the text does not
+ * say whether a block changed: the keys also carry the file's `version`.
  */
-export function blockKeys(diff: ReturnType<typeof readDiff>): string[] {
+export function blockKeys(diff: ReturnType<typeof readDiff>, version = ""): string[] {
   const old = diff.oldDoc.split("\n");
   // The empty line `readDiff` adds for a change at the end comes and goes with the other blocks.
   if (diff.tail) old.pop();
   const current = diff.newDoc.split("\n");
+  const lossy = diff.oldDoc.includes("\uFFFD") || diff.newDoc.includes("\uFFFD");
   const blocks = diff.changes.map((c) => {
     const content = fingerprint(JSON.stringify([old.slice(c.fromA, c.toA), current.slice(c.fromB, c.toB)]));
     // From the old file, which a change to a neighbouring block leaves alone.
@@ -39,7 +43,7 @@ export function blockKeys(diff: ReturnType<typeof readDiff>): string[] {
   return blocks.map(({ content, context, alike }) => {
     const place = seen.get(alike) ?? 0;
     seen.set(alike, place + 1);
-    return `${content}:${place}/${count.get(alike)}@${context}`;
+    return `${content}:${place}/${count.get(alike)}@${context}${lossy ? `#${version}` : ""}`;
   });
 }
 
