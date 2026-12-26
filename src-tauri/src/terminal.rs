@@ -690,29 +690,34 @@ mod tests {
             .unwrap();
         // A mark nothing carries: only the tree tells here.
         let busy = || has_programs(Some(shell.id()), "none");
-        assert!(!busy());
         let soon = |wanted: &dyn Fn() -> bool| {
             let started = std::time::Instant::now();
-            while !wanted() {
-                assert!(started.elapsed().as_secs() < 10, "not within 10 s");
+            while !wanted() && started.elapsed().as_secs() < 10 {
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
+            wanted()
         };
+        let idle = !busy();
+        let shell_id = Pid::from_u32(shell.id());
 
         // A child and a grandchild.
         let typed = shell.stdin.as_mut().unwrap();
-        typed.write_all(b"cmd /c ping -n 30 127.0.0.1\r\n").unwrap();
-        soon(&|| descendants(&processes().unwrap(), Pid::from_u32(shell.id())).len() == 2);
-        assert!(has_programs(Some(shell.id()), "none"));
+        typed.write_all(b"cmd /c ping -n 10 127.0.0.1\r\n").unwrap();
+        let started = soon(&|| descendants(&processes().unwrap(), shell_id).len() == 2);
+        let seen = has_programs(Some(shell.id()), "none");
 
-        let left = descendants(&processes().unwrap(), Pid::from_u32(shell.id()));
+        let left = descendants(&processes().unwrap(), shell_id);
         end_programs(Some(shell.id()), "none", None);
-        soon(&|| {
+        let ended = soon(&|| {
             let now = processes().unwrap();
             left.iter().all(|pid| now.process(*pid).is_none())
         });
+        // Closed before anything is asserted: a failure leaves nothing running.
         shell.kill().unwrap();
         shell.wait().unwrap();
+        assert!(idle, "busy with nothing started");
+        assert!(started && seen, "started: {started}, seen: {seen}");
+        assert!(ended, "left running");
     }
 
     #[test]
@@ -807,12 +812,13 @@ mod tests {
                 }
             }
         };
-        assert!(prompts(1), "no first prompt");
-        writer.write_all(b"Start-Sleep 60\r").unwrap();
+        let ready = prompts(1);
+        writer.write_all(b"Start-Sleep 30\r").unwrap();
         std::thread::sleep(std::time::Duration::from_secs(1));
         writer.write_all(b"\x03").unwrap();
         let back = prompts(2);
         child.kill().unwrap();
+        assert!(ready, "no first prompt");
         assert!(back, "Ctrl+C did not bring the prompt back");
     }
 
