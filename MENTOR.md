@@ -11,10 +11,10 @@ Regras deste ficheiro (mandam sobre /retomar e /fechar):
 Ler e perceber, numa app desktop, as diffs do código que o Claude Code escreve. Detalhe em [docs/mvp.md](docs/mvp.md), [decisões](docs/adr/) e [glossário](GLOSSARY.md).
 
 ## Onde estamos
-O novo design (#34 a #41) e o plano automático ([#42](https://github.com/0lavo/crivo/issues/42), em `feat/auto-plan`) estão feitos e no GitHub, em branches empilhadas, sem PR nem merge: vou usá-los uns dias antes de rever. A cópia para esse uso está em `%LOCALAPPDATA%\Programs\Crivo\crivo.exe`, no PC. Na main está a fase 1, menos as medições no portátil da [#4](https://github.com/0lavo/crivo/issues/4) e da [#6](https://github.com/0lavo/crivo/issues/6), em pausa por decisão minha.
+O novo design (#34 a #41) e o plano automático ([#42](https://github.com/0lavo/crivo/issues/42), em `feat/auto-plan`) estão no GitHub, em branches empilhadas, sem PR nem merge: vou usá-los uns dias antes de rever. À #42 falta a prova real na app e o verificador (ver `.crivo/progresso.md`). A cópia para esse uso está em `%LOCALAPPDATA%\Programs\Crivo\crivo.exe`, no PC. Na main está a fase 1, menos as medições no portátil da [#4](https://github.com/0lavo/crivo/issues/4) e da [#6](https://github.com/0lavo/crivo/issues/6), em pausa por decisão minha.
 
 ## Próximo passo
-Experimentar o plano automático no Hermes, com o `.crivo/design-3/crivo.exe`, e continuar o uso real nos outros projetos. Só depois: o que está por corrigir (`.crivo/progresso.md`), as decisões por confirmar (`.crivo/progresso.md` e `.crivo/progresso-34-38.md`), os PRs, a começar na base da pilha, e o merge. No fim, rever o Caminho.
+Acabar a prova da #42 e depois experimentar o plano automático no Hermes, com o `.crivo/design-3/crivo.exe`, e continuar o uso real nos outros projetos. Só depois: o que está por corrigir (`.crivo/progresso.md`), as decisões por confirmar (`.crivo/progresso.md` e `.crivo/progresso-34-38.md`), os PRs, a começar na base da pilha, e o merge. No fim, rever o Caminho.
 
 ## Caminho
 - [ ] Fase 1: rever no Crivo as alterações de uma branch, com plano, ordem e marcas  ← atual
