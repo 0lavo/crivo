@@ -11,9 +11,34 @@ use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Manager, State};
 
+use crate::hooks::{Event, Hooks};
+
 /// What Tauri keeps between calls: the running session, if any.
 #[derive(Default)]
-pub struct Terminal(Mutex<Option<Session>>);
+pub struct Terminal {
+    session: Mutex<Option<Session>>,
+    hooks: Hooks,
+}
+
+/// The file handed to `--settings`, there as long as its session.
+struct Settings(PathBuf);
+
+impl Drop for Settings {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+impl Settings {
+    /// In Crivo's own folder: nothing is written to the user's settings or the repository's.
+    fn write(app: &AppHandle, id: u32, json: &str) -> Option<Self> {
+        let folder = app.path().app_local_data_dir().ok()?;
+        std::fs::create_dir_all(&folder).ok()?;
+        let path = folder.join(format!("hooks-{}-{id}.json", std::process::id()));
+        std::fs::write(&path, json).ok()?;
+        Some(Settings(path))
+    }
+}
 
 struct Session {
     id: u32,
@@ -23,18 +48,30 @@ struct Session {
     // What is typed goes to a thread that writes it: a write blocks while `claude` does not read.
     input: Sender<String>,
     master: Box<dyn MasterPty + Send>,
+    _settings: Option<Settings>,
 }
 
 impl Terminal {
+    /// Crivo is leaving: what it holds is not dropped then, and the settings file would stay.
+    /// The processes end by themselves, with the job.
+    pub fn quit(&self) {
+        if let Some(session) = self.session.lock().unwrap().as_mut() {
+            session._settings = None;
+        }
+    }
+
     /// Ends the session, if there is one, without waiting for it.
     pub fn end(&self) {
-        let session = self.0.lock().unwrap().take();
+        let session = self.session.lock().unwrap().take();
         std::thread::spawn(move || drop(session));
     }
 
     /// The session, if it is still the one with this `id`.
     fn take(&self, id: u32) -> Option<Session> {
-        self.0.lock().unwrap().take_if(|session| session.id == id)
+        self.session
+            .lock()
+            .unwrap()
+            .take_if(|session| session.id == id)
     }
 }
 
@@ -57,7 +94,11 @@ fn claude() -> Option<PathBuf> {
 }
 
 /// How to run what was found, in `folder`.
-fn launch(program: PathBuf, folder: &Path) -> Result<CommandBuilder, String> {
+fn launch(
+    program: PathBuf,
+    folder: &Path,
+    settings: Option<&Path>,
+) -> Result<CommandBuilder, String> {
     // The pseudo-terminal would start in the home folder instead, without a word.
     if !folder.is_dir() {
         let gone = folder.display();
@@ -65,14 +106,25 @@ fn launch(program: PathBuf, folder: &Path) -> Result<CommandBuilder, String> {
             "Claude Code did not start: {gone} is not a folder any more."
         ));
     }
-    let mut command = if program
+    let is_script = program
         .extension()
-        .is_some_and(|extension| extension == "exe")
-    {
-        CommandBuilder::new(program)
-    } else {
-        script(&program)
+        .is_none_or(|extension| extension != "exe");
+    // What `cmd` cuts a script's arguments at, when no space puts them in quotes. The path holds
+    // the user's name; without the settings, the sidebar only shows Claude Code.
+    let cut = |path: &Path| {
+        let path = path.to_string_lossy();
+        !path.contains(' ') && path.contains(['&', '^'])
     };
+    let settings = settings.filter(|path| !is_script || !cut(path));
+    let mut command = if is_script {
+        script(&program)
+    } else {
+        CommandBuilder::new(program)
+    };
+    if let Some(settings) = settings {
+        command.arg("--settings");
+        command.arg(settings);
+    }
     command.cwd(folder);
     command.env("COLORTERM", "truecolor");
     Ok(command)
@@ -111,11 +163,19 @@ fn start(
     (cols, rows): (u16, u16),
     output: Channel<InvokeResponseBody>,
     ended: Channel<()>,
+    events: Channel<Event>,
 ) -> Result<u32, String> {
     static NEXT: AtomicU32 = AtomicU32::new(1);
     let program =
         claude().ok_or("Claude Code is not installed: the claude command was not found.")?;
-    let command = launch(program, Path::new(&folder))?;
+    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    let settings = app
+        .state::<Terminal>()
+        .hooks
+        .settings(events)
+        .and_then(|json| Settings::write(&app, id, &json));
+    let file = settings.as_ref().map(|settings| settings.0.as_path());
+    let command = launch(program, Path::new(&folder), file)?;
 
     let failed = |error: &dyn std::fmt::Display| format!("Claude Code did not start: {error}");
     let pair = native_pty_system()
@@ -144,15 +204,20 @@ fn start(
     let mut writer = pair.master.take_writer().map_err(|error| failed(&error))?;
     let (input, typed) = channel::<String>();
 
-    let id = NEXT.fetch_add(1, Ordering::Relaxed);
     let session = Session {
         id,
         _job: job,
         input,
         master: pair.master,
+        _settings: settings,
     };
     // The one before, if any, is dropped here, outside the lock: it dies now.
-    let previous = app.state::<Terminal>().0.lock().unwrap().replace(session);
+    let previous = app
+        .state::<Terminal>()
+        .session
+        .lock()
+        .unwrap()
+        .replace(session);
     drop(previous);
 
     // Ends when the session is dropped and its sender with it.
@@ -193,8 +258,10 @@ pub async fn terminal_start(
     rows: u16,
     output: Channel<InvokeResponseBody>,
     ended: Channel<()>,
+    events: Channel<Event>,
 ) -> Result<u32, String> {
-    tauri::async_runtime::spawn_blocking(move || start(app, folder, (cols, rows), output, ended))
+    let size = (cols, rows);
+    tauri::async_runtime::spawn_blocking(move || start(app, folder, size, output, ended, events))
         .await
         .map_err(|error| error.to_string())?
 }
@@ -202,7 +269,7 @@ pub async fn terminal_start(
 #[tauri::command]
 pub fn terminal_write(terminal: State<Terminal>, id: u32, data: String) {
     if let Some(session) = terminal
-        .0
+        .session
         .lock()
         .unwrap()
         .as_ref()
@@ -215,7 +282,7 @@ pub fn terminal_write(terminal: State<Terminal>, id: u32, data: String) {
 #[tauri::command]
 pub fn terminal_resize(terminal: State<Terminal>, id: u32, cols: u16, rows: u16) {
     if let Some(session) = terminal
-        .0
+        .session
         .lock()
         .unwrap()
         .as_ref()
@@ -267,7 +334,7 @@ mod tests {
             let script = "@call crivo-probe\r\n@echo \"ran:%~dp0\"\r\n";
             std::fs::write(folder.join("claude.cmd"), script).unwrap();
 
-            let output = output_of(launch(folder.join("claude.cmd"), &repository).unwrap());
+            let output = output_of(launch(folder.join("claude.cmd"), &repository, None).unwrap());
 
             let ran = format!("ran:{}\\\"", folder.display());
             assert!(output.contains(&ran), "{name}: {output:?}");
@@ -278,9 +345,30 @@ mod tests {
     }
 
     #[test]
+    fn hands_the_script_its_settings_whole_or_not_at_all() {
+        let root = std::env::temp_dir().join(format!("crivo-settings-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("claude.cmd"), "@echo args:%*:end\r\n").unwrap();
+        let given = |settings: &str| {
+            let settings = Some(Path::new(settings));
+            output_of(launch(root.join("claude.cmd"), &root, settings).unwrap())
+        };
+
+        let output = given("C:\\a (b) & c\\hooks.json");
+        assert!(
+            output.contains("args:--settings \"C:\\a (b) & c\\hooks.json\":end"),
+            "{output:?}"
+        );
+        // With no space it goes unquoted, and `cmd` would cut it at the `&`: better without.
+        let output = given("C:\\R&D\\hooks.json");
+        assert!(output.contains("args::end"), "{output:?}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn does_not_start_in_another_folder_when_the_opened_one_is_gone() {
         let gone = std::env::temp_dir().join("crivo-no-such-folder");
-        assert!(launch(PathBuf::from("C:\\claude.exe"), &gone).is_err());
+        assert!(launch(PathBuf::from("C:\\claude.exe"), &gone, None).is_err());
     }
 
     #[test]

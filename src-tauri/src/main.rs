@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod git;
+mod hooks;
 mod terminal;
 
 use std::io::ErrorKind;
@@ -92,6 +93,11 @@ fn main() {
             terminal::terminal_resize,
             terminal::terminal_stop
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Crivo");
+        .build(tauri::generate_context!())
+        .expect("error while running Crivo")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                app.state::<terminal::Terminal>().quit();
+            }
+        });
 }
