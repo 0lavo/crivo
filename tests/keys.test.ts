@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { neighbour, nextPending, shortcut } from "../src/keys.ts";
+import { afterReview, neighbour, nextPending, shortcut } from "../src/keys.ts";
 
 const press = (key: string, held = {}) => ({ key, ctrlKey: false, altKey: false, metaKey: false, ...held });
 
@@ -65,4 +65,15 @@ test("Ctrl+O opens a folder, also while typing", () => {
   assert.equal(shortcut(press, false), "open");
   assert.equal(shortcut(press, true), "open");
   assert.equal(shortcut({ ...press, ctrlKey: false }, false), undefined);
+});
+
+test("what the footer offers: mark, the next file, or nothing left", () => {
+  const files = ["a.ts", "b.ts", "src/c.ts"];
+  const reviewed = (done: string[]) => (file: string) => done.includes(file);
+  assert.deepEqual(afterReview(files, "a.ts", reviewed([])), { button: "Mark reviewed", next: "b.ts" });
+  // Reviewed already: the button only moves on.
+  assert.deepEqual(afterReview(files, "a.ts", reviewed(["a.ts"])), { button: "Next file", next: "b.ts" });
+  // The only one left: there is nowhere to go after it.
+  assert.deepEqual(afterReview(files, "b.ts", reviewed(["a.ts", "src/c.ts"])), { button: "Mark reviewed", next: undefined });
+  assert.deepEqual(afterReview(files, "b.ts", reviewed(files)), { button: "All reviewed", next: undefined });
 });

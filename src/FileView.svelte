@@ -16,15 +16,25 @@
   type Props = {
     file: ChangedFile;
     reason?: string | null;
-    reviewed: boolean;
-    onmark: (reviewed: boolean) => void;
+    /** There is a diff map, and it says nothing about this file. */
+    offMap?: boolean;
+    /** What is under a file of the diff; nothing for one that is only read. */
+    footer?: {
+      button: "Mark reviewed" | "Next file" | "All reviewed";
+      next?: string;
+      busy: boolean;
+      reviewed: boolean;
+      /** The same as R. */
+      onreview: () => void;
+      onunmark: () => void;
+    };
     /** Read once, when the file is drawn after a refresh. */
     kept?: Kept;
     /** Which of the file's blocks are reviewed. */
     blocks?: boolean[];
     onblock?: (index: number, reviewed: boolean) => void;
   };
-  let { file, reason, reviewed, onmark, kept, blocks, onblock }: Props = $props();
+  let { file, reason, offMap, footer, kept, blocks, onblock }: Props = $props();
 
   const diff = $derived(file.diff && readDiff(file.diff.old, file.diff.patch));
   const added = $derived(diff?.changes.reduce((sum, c) => sum + c.toB - c.fromB, 0));
@@ -33,6 +43,8 @@
   const closed = $derived(diff && !opened && startsClosed(file.path, added! + removed!));
   /** Not part of the diff: a search result, only to read. */
   const unchanged = $derived(file.status === "unchanged");
+  const slash = $derived(file.path.lastIndexOf("/") + 1);
+  const done = $derived(blocks?.filter(Boolean).length ?? 0);
   let whole = $state(untrack(() => kept?.whole ?? false));
   let shown: ReturnType<typeof showDiff> | undefined;
   let show = $state<HTMLButtonElement>();
@@ -122,30 +134,29 @@
 
 <section aria-label={file.path} tabindex="-1" bind:this={panel}>
   <header>
-    <h2>{file.path}</h2>
-    <span class="status">{file.status}{file.old_path ? ` from ${file.old_path}` : ""}</span>
-    {#if !unchanged}
-      {#if diff}
+    <div class="line">
+      <h2><span class="folder">{file.path.slice(0, slash)}</span>{file.path.slice(slash)}</h2>
+      <span class="status">{file.status}{file.old_path ? ` from ${file.old_path}` : ""}</span>
+      {#if !unchanged && diff}
         <span class="added">+{added}</span>
         <span class="removed">−{removed}</span>
       {/if}
-      <div class="actions">
-        {#if diff && !closed}
-          <button
-            aria-pressed={whole}
-            onclick={() => {
-              whole = !whole;
-              shown?.setWhole(whole);
-            }}>Whole file</button
-          >
-        {/if}
-        <label>
-          <input type="checkbox" checked={reviewed} onchange={(event) => onmark(event.currentTarget.checked)} />
-          Mark file reviewed
-        </label>
-      </div>
+      {#if !unchanged && diff && !closed}
+        <button
+          class="whole"
+          aria-pressed={whole}
+          onclick={() => {
+            whole = !whole;
+            shown?.setWhole(whole);
+          }}>Whole file</button
+        >
+      {/if}
+    </div>
+    {#if reason}
+      <p class="reason">{reason}</p>
+    {:else if offMap}
+      <p class="reason none">The agent gave no reason for this change.</p>
     {/if}
-    {#if reason}<p class="reason">{reason}</p>{/if}
   </header>
   {#if finding}
     <div class="anchor">
@@ -211,6 +222,34 @@
   {:else}
     <p>binary</p>
   {/if}
+  {#if footer}
+    <footer>
+      <span class="count">
+        {#if blocks?.length}{done} of {blocks.length} {blocks.length === 1 ? "block" : "blocks"} reviewed{/if}
+      </span>
+      <span class="next">
+        {#if footer.next}
+          Next: {footer.next}
+        {:else}
+          {footer.button === "All reviewed" ? "Everything is reviewed" : "This is the last one"}
+        {/if}
+      </span>
+      {#if footer.reviewed}
+        <button
+          class="quiet"
+          onclick={() => {
+            footer.onunmark();
+            focus();
+          }}>Unmark</button
+        >
+      {/if}
+      <!-- One button whatever it says, so that the focus stays on it. -->
+      <button class="primary review" disabled={footer.busy || footer.button === "All reviewed"} onclick={footer.onreview}>
+        {footer.button}
+        <kbd aria-hidden="true">R</kbd>
+      </button>
+    </footer>
+  {/if}
 </section>
 
 <style>
@@ -222,20 +261,26 @@
   }
 
   header {
+    padding: 16px 30px;
+    border-bottom: 1px solid var(--separator);
+  }
+
+  .line {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 4px 12px;
-    padding: 8px 12px;
-    border-bottom: 1px solid var(--separator);
+    gap: 4px 14px;
+    min-height: 30px;
+    align-content: center;
   }
 
   h2 {
     margin: 0;
-    font: 14.5px/24px "IBM Plex Mono", monospace;
+    font: 13.5px/24px "IBM Plex Mono", monospace;
     overflow-wrap: anywhere;
   }
 
+  .folder,
   .status {
     color: var(--secondary);
   }
@@ -248,29 +293,76 @@
     color: var(--removed-sign);
   }
 
-  .actions {
+  .whole {
+    align-self: center;
+    height: 30px;
+    margin-left: auto;
+    padding: 0 12px;
+    border: 1px solid var(--route);
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+  }
+
+  .whole[aria-pressed="true"] {
+    background: var(--chosen);
+  }
+
+  /* The largest text of the header: why the file changed comes before how. */
+  .reason {
+    max-width: 46ch;
+    margin: 8px 0 0;
+    padding: 0;
+    color: var(--text);
+    font: clamp(21px, 1.4vw, 27px)/1.3 "Source Serif 4", serif;
+    text-wrap: pretty;
+  }
+
+  .none {
+    color: var(--secondary);
+  }
+
+  footer {
     display: flex;
     align-items: center;
     gap: 16px;
-    margin-left: auto;
+    padding: 12px 24px 12px 30px;
+    border-top: 1px solid var(--separator);
+    color: var(--secondary);
+    white-space: nowrap;
   }
 
-  label {
+  /* The counts and the name give way; the buttons never. */
+  .count,
+  .next {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .next {
+    margin-left: auto;
+    color: var(--dimmed);
+  }
+
+  footer button {
+    flex: none;
+    height: 38px;
+    padding: 0 16px;
+    border-radius: 7px;
+  }
+
+  .review {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 12px;
   }
 
-  input {
-    accent-color: var(--text);
+  .review:disabled {
+    opacity: 0.6;
   }
 
-  .reason {
-    flex-basis: 100%;
-    margin: 0;
-    padding: 0;
-    color: var(--text);
-    font: 19px/1.45 "Source Serif 4", serif;
+  kbd {
+    font: 12.5px "IBM Plex Mono", monospace;
   }
 
   .editor {

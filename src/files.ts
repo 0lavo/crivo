@@ -30,3 +30,8 @@ const lockfiles = new Set([
 export function startsClosed(path: string, changedLines: number): boolean {
   return changedLines > 1000 || lockfiles.has(path.slice(path.lastIndexOf("/") + 1));
 }
+
+/** With no changes and no file on screen nothing is being read: what arrives can show by itself. */
+export function showsByItself(changes: number, open: object | "plan" | undefined): boolean {
+  return changes === 0 && (open === undefined || open === "plan");
+}

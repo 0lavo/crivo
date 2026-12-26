@@ -35,7 +35,9 @@ const look = EditorView.theme({
     zIndex: "300",
   },
   ".cm-scroller": { fontFamily: '"IBM Plex Mono", monospace', fontSize: "14.5px", lineHeight: "24px" },
-  ".cm-content": { caretColor: "var(--text)" },
+  // The room there is, no more: with lines wrapped the editor can keep the width of a wider window
+  // as flex-basis, and the file would scroll sideways.
+  ".cm-content": { caretColor: "var(--text)", flexBasis: "0 !important", minWidth: "0" },
   ".cm-gutters": { backgroundColor: "var(--sheet)", color: "var(--dimmed)", border: "none" },
   ".cm-gutterElement": { whiteSpace: "pre", textAlign: "right", paddingLeft: "8px" },
   // Fixed widths, so that the code always starts at the same place, whatever a column holds.
@@ -63,8 +65,16 @@ const look = EditorView.theme({
   // The library draws every removed line, however many. Off screen they are not laid out, which
   // cuts the longest task after "show" on a 30,000-line lockfile from about 600 to 340 ms. The page
   // still does not respond for 650 to 710 ms: an exception in ADR 0005.
-  ".cm-deletedChunk .cm-deletedLine": { contentVisibility: "auto", containIntrinsicSize: "auto 24px" },
-  ".cm-collapsedLines": { background: "var(--open-file)", color: "var(--secondary)" },
+  // Only the height is kept: a width remembered from a wider window would scroll sideways.
+  ".cm-deletedChunk .cm-deletedLine": { contentVisibility: "auto", containIntrinsicHeight: "auto 24px" },
+  // One number or sign for each removed line, placed where its line ends up once wrapped.
+  ".cm-rows": { position: "relative" },
+  ".cm-rows span": { position: "absolute" },
+  ".cm-old-numbers .cm-rows span": { right: "0" },
+  ".cm-signs .cm-rows span": { left: "0" },
+  // A band the colour of the app behind, saying how much is folded away.
+  ".cm-collapsedLines": { background: "var(--background)", color: "var(--dimmed)", fontSize: "13px" },
+  ".cm-collapsedLines::before, .cm-collapsedLines::after": { content: '""' },
   ".cm-content > .cm-line.cm-phantom": { height: "0", lineHeight: "0", overflow: "hidden", padding: "0" },
   // With everything selected, we light the file's lines. The browser would also light the removed
   // ones, which are not copied, and stops short of the last line before a folded bar.
@@ -113,6 +123,45 @@ class Mark extends GutterMarker {
 const linesBetween = (doc: Text, from: number, to: number) =>
   from === to ? 0 : doc.lineAt(Math.min(to, doc.length + 1) - 1).number - doc.lineAt(from).number + 1;
 
+/** The margin beside removed lines: empty, and filled once they are on screen. */
+class Rows extends GutterMarker {
+  constructor(
+    readonly position: number,
+    readonly sign: boolean,
+  ) {
+    super();
+    this.elementClass = sign ? "removed" : "";
+  }
+  eq(other: Rows) {
+    return other.position === this.position && other.sign === this.sign;
+  }
+  toDOM() {
+    const rows = document.createElement("div");
+    rows.className = "cm-rows";
+    rows.dataset.at = String(this.position);
+    if (this.sign) rows.dataset.sign = "";
+    return rows;
+  }
+}
+
+/** Calls `then` for those of `lines`, in order down the page, between `top` and `bottom`. */
+function eachBetween(
+  lines: NodeListOf<Element>,
+  top: number,
+  bottom: number,
+  then: (element: Element, index: number) => void,
+) {
+  let low = 0;
+  let high = lines.length;
+  // The first one that does not end above, found by halves.
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (lines[middle].getBoundingClientRect().bottom < top) low = middle + 1;
+    else high = middle;
+  }
+  for (let i = low; i < lines.length && lines[i].getBoundingClientRect().top <= bottom; i++) then(lines[i], i);
+}
+
 /** The removed lines that the widget at `position` shows. */
 const removedAt = (view: EditorView, position: number) =>
   getChunks(view.state)?.chunks.find((c) => c.fromB === position && c.toA > c.fromA);
@@ -132,18 +181,12 @@ function oldNumbers(original: Text, phantom: boolean) {
       }
       return new Mark(String(view.state.doc.lineAt(line.from).number + offset));
     },
-    widgetMarker(view, _widget, block) {
-      const c = removedAt(view, block.from);
-      if (!c) return null;
-      const first = original.lineAt(c.fromA).number;
-      const count = linesBetween(original, c.fromA, c.toA);
-      return new Mark(Array.from({ length: count }, (_, i) => first + i).join("\n"));
-    },
+    widgetMarker: (view, _widget, block) => (removedAt(view, block.from) ? new Rows(block.from, false) : null),
   });
 }
 
 /** `+` or `−`, with the bar: the difference does not rest on colour alone. */
-function signs(original: Text) {
+function signs() {
   return gutter({
     class: "cm-signs",
     lineMarker(view, line) {
@@ -152,11 +195,7 @@ function signs(original: Text) {
         getChunks(view.state)?.chunks.some((c) => line.from >= c.fromB && line.from < c.toB);
       return changed ? new Mark("+", "added") : null;
     },
-    widgetMarker(view, _widget, block) {
-      const c = removedAt(view, block.from);
-      if (!c) return null;
-      return new Mark(Array(linesBetween(original, c.fromA, c.toA)).fill("−").join("\n"), "removed");
-    },
+    widgetMarker: (view, _widget, block) => (removedAt(view, block.from) ? new Rows(block.from, true) : null),
   });
 }
 
@@ -349,18 +388,8 @@ export function showDiff(
   // again on every scroll.
   function paint() {
     const area = view.scrollDOM.getBoundingClientRect();
-    /** Calls `then` for those of `lines`, in order down the page, that are on screen. */
-    const onScreen = (lines: NodeListOf<Element>, then: (element: Element, index: number) => void) => {
-      let low = 0;
-      let high = lines.length;
-      // The first one that does not end above the screen, found by halves.
-      while (low < high) {
-        const middle = (low + high) >> 1;
-        if (lines[middle].getBoundingClientRect().bottom < area.top) low = middle + 1;
-        else high = middle;
-      }
-      for (let i = low; i < lines.length && lines[i].getBoundingClientRect().top <= area.bottom; i++) then(lines[i], i);
-    };
+    const onScreenOnly = (lines: NodeListOf<Element>, then: (element: Element, index: number) => void) =>
+      eachBetween(lines, area.top, area.bottom, then);
     const found = new Highlight();
     const current = new Highlight();
     const light = (element: Element, removed: boolean, line: number) => {
@@ -371,14 +400,14 @@ export function showDiff(
       }
     };
     if (sought) {
-      onScreen(view.contentDOM.querySelectorAll(":scope > .cm-line:not(.cm-phantom)"), (element) =>
+      onScreenOnly(view.contentDOM.querySelectorAll(":scope > .cm-line:not(.cm-phantom)"), (element) =>
         light(element, false, view.state.doc.lineAt(view.posAtDOM(element)).number),
       );
       for (const chunk of view.contentDOM.querySelectorAll(".cm-deletedChunk")) {
         const removed = removedAt(view, view.posAtDOM(chunk));
         if (!removed) continue;
         const first = original.lineAt(removed.fromA).number;
-        onScreen(chunk.querySelectorAll(".cm-deletedLine"), (element, i) => light(element, true, first + i));
+        onScreenOnly(chunk.querySelectorAll(".cm-deletedLine"), (element, i) => light(element, true, first + i));
       }
     }
     CSS.highlights.set("found", found);
@@ -389,14 +418,49 @@ export function showDiff(
     painting = requestAnimationFrame(paint);
   };
 
+  let aligning = 0;
+  /** Puts the old number and the "−" of each removed line beside it: only those near the screen,
+      as there can be 30 000. */
+  function align() {
+    const area = view.scrollDOM.getBoundingClientRect();
+    for (const chunk of view.contentDOM.querySelectorAll(".cm-deletedChunk")) {
+      const position = view.posAtDOM(chunk);
+      const removed = removedAt(view, position);
+      if (!removed) continue;
+      const first = original.lineAt(removed.fromA).number;
+      const top = chunk.getBoundingClientRect().top;
+      const rows: { line: number; y: number }[] = [];
+      // A screen more each way, so that scrolling does not show them blank.
+      eachBetween(chunk.querySelectorAll(".cm-deletedLine"), area.top - area.height, area.bottom + area.height, (line, i) =>
+        rows.push({ line: first + i, y: line.getBoundingClientRect().top - top }),
+      );
+      for (const column of view.dom.querySelectorAll<HTMLElement>(`.cm-rows[data-at="${position}"]`)) {
+        column.replaceChildren(
+          ...rows.map(({ line, y }) => {
+            const row = document.createElement("span");
+            row.textContent = column.dataset.sign === undefined ? String(line) : "−";
+            row.style.top = `${y}px`;
+            return row;
+          }),
+        );
+      }
+    }
+  }
+  const follow = () => {
+    cancelAnimationFrame(aligning);
+    aligning = requestAnimationFrame(align);
+  };
+
   /** Once the editor has drawn what was just asked of it. */
   const drawn = (then: () => void) =>
     requestAnimationFrame(() => requestAnimationFrame(() => view.dom.isConnected && then()));
 
-  /** Scrolls a long line until the characters `from`–`to` are on screen. */
-  function sideways(line: Element | null | undefined, from: number, to: number) {
+  /** A line wrapped over many rows: scrolls until the characters `from`–`to` are on screen. */
+  function bring(line: Element | null | undefined, from: number, to: number) {
     const box = line && stretch(line, from, to)?.getBoundingClientRect();
-    if (box) view.scrollDOM.scrollLeft += Math.max(0, box.right - view.scrollDOM.getBoundingClientRect().right + 40);
+    if (!box) return;
+    const area = view.scrollDOM.getBoundingClientRect();
+    if (box.top < area.top || box.bottom > area.bottom) view.scrollDOM.scrollTop += box.top - area.top - area.height / 2;
   }
 
   /** The drawn line that starts at `position`. */
@@ -432,7 +496,7 @@ export function showDiff(
       const line = chunkAt(position)?.querySelectorAll(".cm-deletedLine")[match.line - 1 - change.fromA];
       if (!line) return;
       line.scrollIntoView({ block: "center" });
-      sideways(line, match.from, match.to);
+      bring(line, match.from, match.to);
     });
   }
 
@@ -447,7 +511,7 @@ export function showDiff(
     view.focus();
     goTo(at);
     repaint();
-    if (first) drawn(() => sideways(lineAt(line.from), first[0], first[1]));
+    if (first) drawn(() => bring(lineAt(line.from), first[0], first[1]));
   }
 
   const view = new EditorView({
@@ -457,9 +521,13 @@ export function showDiff(
       // Git ends lines at "\n" only; a lone "\r" must not split one.
       EditorState.lineSeparator.of("\n"),
       EditorState.readOnly.of(true),
+      EditorView.lineWrapping,
       look,
       selecting,
-      EditorView.updateListener.of(() => sought && repaint()),
+      EditorView.updateListener.of(() => {
+        follow();
+        if (sought) repaint();
+      }),
       // The editor moves the caret itself: the browser stops short next to a folded bar.
       keymap.of(standardKeymap),
       start.blocks ? boxes : [],
@@ -467,7 +535,7 @@ export function showDiff(
       lineNumbers({
         formatNumber: (n, state) => (phantom && n === state.doc.lines ? "" : String(n)),
       }),
-      signs(original),
+      signs(),
       syntaxHighlighting(colours),
       language.of([]),
       merged.of(merge()),
@@ -523,7 +591,17 @@ export function showDiff(
   }
   if (at) goTo(at);
 
-  view.scrollDOM.addEventListener("scroll", () => sought && repaint());
+  view.scrollDOM.addEventListener("scroll", () => {
+    follow();
+    if (sought) repaint();
+  });
+  // Off screen, removed lines are laid out late, and wrap anew with another width: the editor has
+  // to measure them again, or the margin below them drifts.
+  const resized = new ResizeObserver(() => {
+    view.requestMeasure();
+    follow();
+  });
+  resized.observe(view.contentDOM);
 
   // On the document, and ahead of the editor: with every line folded away nothing is highlighted,
   // and a copy then goes to the page, not to the editor.
@@ -590,6 +668,8 @@ export function showDiff(
       document.removeEventListener("cut", copy, true);
       document.removeEventListener("selectionchange", elsewhere);
       cancelAnimationFrame(painting);
+      cancelAnimationFrame(aligning);
+      resized.disconnect();
       CSS.highlights.delete("found");
       CSS.highlights.delete("found-current");
       view.destroy();

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { sortByPath, startsClosed } from "../src/files.ts";
+import { sortByPath, startsClosed, showsByItself } from "../src/files.ts";
 
 test("files are listed in alphabetical order, ignoring case and accents", () => {
   const files = ["zebra.txt", "README.md", "árvore.txt", "docs/b.md", "Cargo.toml"].map((path) => ({ path }));
@@ -33,4 +33,15 @@ test("starts a lockfile closed, wherever it is and however little changed", () =
 test("starts closed a file with more than 1000 changed lines", () => {
   assert.equal(startsClosed("src/a.ts", 1000), false);
   assert.equal(startsClosed("src/a.ts", 1001), true);
+});
+
+test("what arrives shows by itself only with no changes and no file being read", () => {
+  const file = { path: "a.ts" };
+  assert.equal(showsByItself(0, undefined), true);
+  // The plan alone is not a change: the first files still arrive by themselves.
+  assert.equal(showsByItself(0, "plan"), true);
+  // A search result is open and being read.
+  assert.equal(showsByItself(0, file), false);
+  assert.equal(showsByItself(2, undefined), false);
+  assert.equal(showsByItself(2, "plan"), false);
 });

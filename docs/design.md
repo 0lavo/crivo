@@ -32,7 +32,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - Com "reduzir movimento" do Windows nada se anima.
 
 ### Alterações
-- O Diff map é a lista da esquerda da folha, de cima para baixo pela ordem do Mapa da diff. Com a folha abaixo de 880 px encolhe para os pontos (60 px); o nome do ficheiro vê-se ao apontar e pelo teclado.
+- O Diff map é a lista da esquerda da folha, de cima para baixo pela ordem do Mapa da diff. Com a folha abaixo de 880 px encolhe para os pontos (60 px); o nome do ficheiro vê-se ao apontar e pelo teclado, e o "Plan" fica só "P".
 - É uma lista simples, sem árvore de pastas, porque a árvore estragava a ordem. Cada ficheiro mostra o nome e, mais discreto, o caminho da pasta.
 - "Plan" é o primeiro item, aberto ao começar a review, e há um atalho para voltar a ele.
 - Os ficheiros "off the map" vão para o fim, marcados como tal. Sem mapa, a ordem é alfabética e a app diz porque não há plano.
@@ -42,7 +42,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 ### Ficheiro aberto
 - Vê-se um de cada vez.
 - O cabeçalho tem o caminho, o estado, `+` e `−` e "Whole file"; por baixo, o motivo do mapa, que é o texto maior do cabeçalho.
-- O rodapé tem os blocos revistos, o próximo ficheiro e "Mark reviewed" (o mesmo que R). Com o ficheiro revisto, o botão diz "Next file" e há "Unmark" para desmarcar o ficheiro inteiro.
+- O rodapé tem os blocos revistos, o próximo ficheiro e "Mark reviewed" (o mesmo que R). Com o ficheiro revisto, o botão diz "Next file" e há "Unmark" para desmarcar o ficheiro inteiro; com tudo revisto diz "All reviewed".
 - O código adapta-se à largura: as linhas compridas partem e não há scroll horizontal. A continuação não tem número, e copiar dá o texto original.
 - Números de linha antigos e novos, com uma barra verde ou vermelha ao lado e `+` e `−`, para não depender só da cor.
 - As duas colunas de números têm sempre a mesma largura: a do maior número de linha das duas versões, com um mínimo de 4 algarismos.
