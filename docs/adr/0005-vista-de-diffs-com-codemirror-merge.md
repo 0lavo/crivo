@@ -33,7 +33,7 @@ No portátil, o `.gitignore` e um ficheiro da série sintética têm um p95 de 3
 
 O `core/tauri/src/test/mock_runtime.rs` (142 linhas alteradas) demorou 245 ms a abrir na 1.ª corrida do portátil e 91 ms na 2.ª: falha a meta de 200 ms numa delas. Fica como exceção e a meta não muda. Volta a ser medido na app ([#6](https://github.com/0lavo/crivo/issues/6)).
 
-Um `package-lock.json` com 30 000 linhas todas mudadas, depois do "show", deixa a app 650 a 710 ms sem responder (PC; no portátil está por medir): passa os 500 ms. Fica como exceção e a meta não muda, porque o ficheiro começa fechado ([#8](https://github.com/0lavo/crivo/issues/8)) e só para a app quando carrego em "show". No mesmo ficheiro, "Whole file" também passa os 500 ms (cerca de 650 ms no PC).
+Um `package-lock.json` com 30 000 linhas todas mudadas começa fechado ([#8](https://github.com/0lavo/crivo/issues/8)) e só para a app quando carrego em "show". Chegou a ser uma exceção à meta dos 500 ms, com 650 a 710 ms no "show" e cerca de 650 ms no "Whole file" (PC). Com as linhas a partir ([#36](https://github.com/0lavo/crivo/issues/36)) mede 376 ms no "show" e 432 ms no "Whole file" (PC, uma corrida; no portátil está por medir): cumpre a meta. A meta não muda.
 
 Medido outra vez no PC com as marcas por bloco ([#13](https://github.com/0lavo/crivo/issues/13)), três a seis corridas, na maior paragem. No `package-lock.json` de 30 000 linhas: abrir o repositório 71 a 73 ms, "show" 642 a 751 ms, "Whole file" 569 a 622 ms. No mesmo ficheiro com uma linha em cada cinco mudada (6000 blocos): abrir o repositório 67 a 70 ms, "show" até 76 ms, "Whole file" sem paragens acima de 50 ms. As metas não mudam.
 
