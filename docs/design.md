@@ -17,22 +17,31 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - "Settings" tem só o tema: System (o do Windows), Dark ou Light. Guarda-se.
 
 ### Terminal
-- Um terminal verdadeiro: o Claude Code desenha o seu próprio ecrã; o Crivo dá-lhe a letra e as cores do tema.
+- Um terminal verdadeiro, um por cada Claude Code, agente ou PowerShell aberto: cada um desenha o seu próprio ecrã; o Crivo dá-lhe a letra e as cores do tema.
 - "Agent", "Both" e "Changes" com Ctrl+1, Ctrl+2 e Ctrl+3; a escolha fica guardada. Em "Changes" o `claude` só arranca quando se mostra o agente.
 - A divisão tem três pontos: arrasta-se, move-se com as setas, duplo clique repõe, entre 20% e 78%, e fica guardada. Antes de ser movida, o agente tem 60% sem alterações e 33% com elas.
-- Com o foco no terminal, as teclas são do Claude Code; F6 sai dele (e volta). Ctrl+1, Ctrl+2 e Ctrl+3 continuam a ser do Crivo. Shift+Enter faz uma linha nova; Ctrl+V cola; Ctrl+C com texto selecionado copia. F5 e Ctrl+R não recarregam a app; se a página recarregar de outra forma, a sessão acaba.
+- Com o foco no terminal, as teclas são do Claude Code; F6 sai dele (e volta). Ctrl+1, Ctrl+2 e Ctrl+3 continuam a ser do Crivo. Shift+Enter faz uma linha nova num agente (no PowerShell é do PowerShell); Ctrl+V cola; Ctrl+C com texto selecionado copia. F5 e Ctrl+R não recarregam a app; se a página recarregar de outra forma, a sessão acaba.
 - Um caminho de um ficheiro alterado, escrito no terminal, abre a sua diff ao clicar. É a única coisa clicável: uma ligação escrita no terminal (OSC 8) é só texto, para o Crivo nunca abrir uma página web.
-- Quando o `claude` termina, diz isso e oferece abrir outro.
+- Quando o programa de um terminal termina, diz isso e oferece abrir outro.
 
 ### Fechar
-- "Close project" volta ao ecrã inicial sem fechar o Crivo, e termina o Claude Code do projeto com tudo o que ele lançou. As marcas e as preferências ficam.
-- Fechar o Crivo, fechar o projeto ou trocar de pasta pergunta sempre que o Claude Code está aberto, mesmo parado: a caixa dele pode ter texto escrito e não enviado. Sem ele aberto, não pergunta. "Cancel" tem o foco.
+- "Close project" volta ao ecrã inicial sem fechar o Crivo, e termina tudo o que o projeto tinha a correr, com o que isso lançou. As marcas e as preferências ficam.
+- Fechar o Crivo, fechar o projeto ou trocar de pasta pergunta quando algo se perde, e diz o quê: o Claude Code aberto, mesmo parado (a caixa dele pode ter texto escrito e não enviado), cada agente aberto pelo "New" e cada terminal com um comando a correr. Um PowerShell parado não pergunta. Fechar um destes terminais também pergunta. "Cancel" tem o foco.
+- Um PowerShell tem um comando a correr se o prompt não voltou depois de um Enter ou se tem programas seus. Um programa aberto a partir dele (um editor, por exemplo) conta, e termina com ele.
 - Não há hooks `SessionEnd` a esperar (verificado no meu PC): o Claude Code termina de imediato.
 
 ### Ícone
 - Uma grelha de 3 × 3 furos que desenha um C: em cima e em baixo os três acesos, no meio só o da esquerda. Fundo `#0a0b0d`, acesos `#dcdee1`, apagados só com contorno `#34383e`. Os cantos do fundo têm um raio de 22% do lado e fora deles é transparente.
 - A 16, 24 e 32 px os dois apagados saem e os acesos são maiores, para o C se ler.
 - As fontes são `src-tauri/icons/icon.svg` e `icon-small.svg`; `node src-tauri/icons/make.mjs` gera os tamanhos.
+
+### New
+- Um botão "New" logo por baixo do último agente com nome e acima dos furos; com muitos, a lista faz scroll e o botão fica à vista. Na lateral estreita é um "+", com o nome ao apontar. O botão direito na lateral abre o mesmo menu.
+- "Terminal" abre um PowerShell (o `pwsh`, se houver) na pasta do projeto. "Agent ›" mostra os agentes encontrados no PC (Claude Code e Codex) e abre o escolhido num terminal novo, na mesma pasta.
+- Cada um fica na lateral com nome e "Open" ou "Closed". "Working", "Your turn", "Needs you" e os subagentes são só do Claude principal; os outros não recebem os hooks do Crivo.
+- Passa-se de uns para os outros sem perder o que têm escrito. Muda-se o nome com o botão direito, Shift+F10, F2 ou duplo clique; fecha-se com o "×" ou pelo menu.
+- "Agents N" conta o Claude Code, os subagentes e os agentes do "New". Os PowerShell não contam.
+- Dois agentes na mesma pasta podem misturar alterações, e o Crivo não diz quem fez o quê.
 
 ### Lateral dos agentes
 - Em cima, com nome, tarefa e tempo: o Claude Code e os subagentes a trabalhar ou com relatório por ler. O anel cheio de luz quer dizer que precisa de mim; o arco a rodar, que está a trabalhar.
