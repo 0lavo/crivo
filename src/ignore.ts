@@ -44,3 +44,16 @@ export const stopIgnoring = (store: Store, root: string, rules: string[]) =>
 /** Every folder that holds `path`, the outermost first, as rules. */
 export const foldersOf = (path: string) =>
   [...path.matchAll(/\//g)].map((slash) => path.slice(0, slash.index + 1));
+
+/**
+ * The file that was open, after another reading: under the same name, or else the one it was renamed
+ * to. An ignored one too, which is out of the list and not without changes.
+ */
+export function reopened<T extends { path: string; old_path: string | null }>(
+  split: { shown: T[]; hidden: { file: T }[] },
+  path: string | undefined,
+) {
+  if (path === undefined) return undefined;
+  const all = [...split.shown, ...split.hidden.map(({ file }) => file)];
+  return all.find((file) => file.path === path) ?? all.find((file) => file.old_path === path);
+}

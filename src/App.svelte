@@ -12,7 +12,7 @@
   import { readDiff } from "./diff";
   import { showsByItself, sortByPath, type ChangedFile } from "./files";
   import FileView, { type Kept } from "./FileView.svelte";
-  import { foldersOf, ignore, loadIgnored, splitIgnored, stopIgnoring } from "./ignore";
+  import { foldersOf, ignore, loadIgnored, reopened, splitIgnored, stopIgnoring } from "./ignore";
   import Ignored from "./Ignored.svelte";
   import { afterReview, forCrivo, neighbour, nextPending, shortcut, type Action } from "./keys";
   import { clampDivide, defaultDivide, loadDivide, loadView, saveDivide, saveView, startedIn, type View } from "./layout";
@@ -176,9 +176,7 @@
       const outside = selected && selected !== "plan" && selected.status === "unchanged" ? selected : undefined;
       take(opened);
       // Under the same name, or else the file it was renamed to.
-      const same = (
-        listed.find((item) => item.file.path === path) ?? listed.find((item) => item.file.old_path === path)
-      )?.file;
+      const same = reopened(split, path);
       gone = !wasPlan && path && !same ? path : "";
       kept = same && reading && { ...reading, path: same.path };
       if (wasPlan && plan) selected = "plan";

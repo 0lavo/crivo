@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { foldersOf, ignore, loadIgnored, splitIgnored, stopIgnoring } from "../src/ignore.ts";
+import { foldersOf, ignore, loadIgnored, reopened, splitIgnored, stopIgnoring } from "../src/ignore.ts";
 
 const file = (path: string, untracked = true) => ({ path, untracked });
 const paths = (files: { path: string }[]) => files.map((file) => file.path);
@@ -49,4 +49,14 @@ test("a damaged record ignores nothing", () => {
 test("the folders a file can be ignored with, the outermost first", () => {
   assert.deepEqual(foldersOf("README.md"), []);
   assert.deepEqual(foldersOf(".impeccable/design/a.json"), [".impeccable/", ".impeccable/design/"]);
+});
+
+test("an ignored file that is open is found again after another reading", () => {
+  const moved = { path: "new-name.ts", untracked: false, old_path: "old-name.ts" };
+  const files = [{ ...file("a.ts"), old_path: null }, { ...file("notes/n.txt"), old_path: null }, moved];
+  const split = splitIgnored(files, ["notes/"]);
+  // Out of the list, and still changed: it is not said to have no changes.
+  assert.equal(reopened(split, "notes/n.txt")?.path, "notes/n.txt");
+  assert.equal(reopened(split, "old-name.ts")?.path, "new-name.ts");
+  assert.equal(reopened(split, "gone.ts"), undefined);
 });
