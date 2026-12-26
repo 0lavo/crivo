@@ -11,7 +11,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - **Projeto aberto:** barra de título; lateral dos agentes; o terminal com o Claude Code à esquerda; as alterações à direita, numa folha com o canto de cima à esquerda arredondado. A folha tem o Diff map e o ficheiro aberto.
 
 ### Barra de título
-- É do Crivo, não do Windows, e tem 46 px. À esquerda o símbolo, o nome do repositório (abre outra pasta), a branch e "compared with <branch principal>". Ao centro "Agent / Both / Changes". À direita "Search", "Shortcuts", "Settings" e os três botões da janela.
+- É do Crivo, não do Windows, e tem 46 px. À esquerda o símbolo, o nome do repositório (abre outra pasta), "Close project" (abaixo de 1200 px, um "×" com o mesmo nome), a branch e "compared with <branch principal>". Ao centro "Agent / Both / Changes". À direita "Search", "Shortcuts", "Settings" e os três botões da janela.
 - A janela redimensiona-se pelas bordas e cantos, encosta aos lados do ecrã, maximiza com duplo clique e arrasta-se pela barra.
 - O aviso de "Refresh" fica dentro da barra, antes de "Search": nunca tapa os botões da janela nem move o que se está a ler.
 - "Settings" tem só o tema: System (o do Windows), Dark ou Light. Guarda-se.
@@ -22,7 +22,17 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - A divisão tem três pontos: arrasta-se, move-se com as setas, duplo clique repõe, entre 20% e 78%, e fica guardada. Antes de ser movida, o agente tem 60% sem alterações e 33% com elas.
 - Com o foco no terminal, as teclas são do Claude Code; F6 sai dele (e volta). Ctrl+1, Ctrl+2 e Ctrl+3 continuam a ser do Crivo. Shift+Enter faz uma linha nova; Ctrl+V cola; Ctrl+C com texto selecionado copia. F5 e Ctrl+R não recarregam a app; se a página recarregar de outra forma, a sessão acaba.
 - Um caminho de um ficheiro alterado, escrito no terminal, abre a sua diff ao clicar. É a única coisa clicável: uma ligação escrita no terminal (OSC 8) é só texto, para o Crivo nunca abrir uma página web.
-- Quando o `claude` termina, diz isso e oferece abrir outro. Trocar de pasta ou fechar o Crivo com o agente a trabalhar pede confirmação.
+- Quando o `claude` termina, diz isso e oferece abrir outro.
+
+### Fechar
+- "Close project" volta ao ecrã inicial sem fechar o Crivo, e termina o Claude Code do projeto com tudo o que ele lançou. As marcas e as preferências ficam.
+- Fechar o Crivo, fechar o projeto ou trocar de pasta pergunta sempre que o Claude Code está aberto, mesmo parado: a caixa dele pode ter texto escrito e não enviado. Sem ele aberto, não pergunta. "Cancel" tem o foco.
+- Não há hooks `SessionEnd` a esperar (verificado no meu PC): o Claude Code termina de imediato.
+
+### Ícone
+- Uma grelha de 3 × 3 furos que desenha um C: em cima e em baixo os três acesos, no meio só o da esquerda. Fundo `#0a0b0d`, acesos `#dcdee1`, apagados só com contorno `#34383e`.
+- A 16, 24 e 32 px os dois apagados saem e os acesos são maiores, para o C se ler.
+- As fontes são `src-tauri/icons/icon.svg` e `icon-small.svg`; `node src-tauri/icons/make.mjs` gera os tamanhos.
 
 ### Lateral dos agentes
 - Em cima, com nome, tarefa e tempo: o Claude Code e os subagentes a trabalhar ou com relatório por ler. O anel cheio de luz quer dizer que precisa de mim; o arco a rodar, que está a trabalhar.
@@ -38,6 +48,10 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - "Plan" é o primeiro item, aberto ao começar a review, e há um atalho para voltar a ele.
 - Os ficheiros "off the map" vão para o fim, marcados como tal. Sem mapa, a ordem é alfabética e a app diz porque não há plano.
 - Cada ficheiro mostra se é novo, apagado ou renomeado; o cabeçalho do ficheiro diz sempre o estado.
+- "Ignore": pelo botão direito, Shift+F10 ou a tecla de menu num ficheiro que o Git ainda não segue, "Ignore file" ou "Ignore folder <pasta>", uma por cada pasta acima dele. Num ficheiro seguido não há menu: aparece sempre.
+- Os ignorados guardam-se por repositório nos dados do Crivo, sem tocar no repositório. Saem da lista, do "n of N" e do "All reviewed", e nunca ficam revistos. Um ignorado que passe a ser seguido volta à lista.
+- Com algum ignorado, a lista acaba em "N ignored" (só o número quando está estreita). Abre quais são, cada um com "Stop ignoring"; se veio de uma pasta, o botão diz qual, porque volta a pasta toda.
+- A pesquisa e os caminhos no terminal continuam a abrir um ficheiro ignorado, só para ler.
 - Sem alterações: "No changes yet". Só neste caso, em que não há nada a ser lido, as primeiras alterações aparecem sozinhas. Com o plano aberto e o texto dele mudado, o ecrã fica como está e aparece "Refresh".
 
 ### Ficheiro aberto

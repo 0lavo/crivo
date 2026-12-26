@@ -41,6 +41,8 @@ O MVP é a Fase 1 (ler as alterações). A Fase 3 (o agente dentro do Crivo) pas
 
 - Um terminal verdadeiro com o Claude Code na pasta aberta: um projeto e uma sessão de cada vez. "Agent / Both / Changes" e uma divisão que se arrasta.
 - Uma lateral com essa sessão e os subagentes que ela lança: quem trabalha, quem precisa de mim e o relatório de cada um. Ver subagentes não é orquestrar: o Crivo não lança sessões, não as corre em paralelo e não manda nos subagentes.
+- "Ignore": tirar da lista, só no Crivo, ficheiros e pastas que o Git ainda não segue.
+- "Close project": voltar ao ecrã inicial sem fechar o Crivo.
 - Um ecrã inicial com os projetos recentes e a escolha do tema (System, Dark, Light).
 - O Crivo continua útil sem o Claude Code instalado: diz isso na zona do agente e as alterações funcionam na mesma.
 
