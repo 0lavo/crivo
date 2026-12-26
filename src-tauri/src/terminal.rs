@@ -26,6 +26,12 @@ struct Session {
 }
 
 impl Terminal {
+    /// Ends the session, if there is one, without waiting for it.
+    pub fn end(&self) {
+        let session = self.0.lock().unwrap().take();
+        std::thread::spawn(move || drop(session));
+    }
+
     /// The session, if it is still the one with this `id`.
     fn take(&self, id: u32) -> Option<Session> {
         self.0.lock().unwrap().take_if(|session| session.id == id)
@@ -47,18 +53,24 @@ fn claude() -> Option<CommandBuilder> {
     let path = std::env::var_os("PATH").unwrap_or_default();
     let home = std::env::var_os("USERPROFILE").map(|home| PathBuf::from(home).join(".local/bin"));
     let folders = std::env::split_paths(&path).chain(home);
-    let found = find_program(folders, &["claude.exe", "claude.cmd"])?;
-    if found
+    find_program(folders, &["claude.exe", "claude.cmd"]).map(launch)
+}
+
+/// How to run what was found.
+fn launch(program: PathBuf) -> CommandBuilder {
+    if program
         .extension()
         .is_some_and(|extension| extension == "exe")
     {
-        return Some(CommandBuilder::new(found));
+        return CommandBuilder::new(program);
     }
     // npm installs a script, which only the command interpreter can run.
     let mut command = CommandBuilder::new(std::env::var_os("ComSpec").unwrap_or("cmd.exe".into()));
     command.arg("/c");
-    command.arg(found);
-    Some(command)
+    // With `call` first, `cmd` keeps the quotes around the path, whatever it holds.
+    command.arg("call");
+    command.arg(program);
+    command
 }
 
 fn size(cols: u16, rows: u16) -> PtySize {
@@ -200,6 +212,24 @@ pub async fn terminal_stop(app: AppHandle, id: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn runs_a_script_from_a_folder_the_command_interpreter_would_split() {
+        let root = std::env::temp_dir().join(format!("crivo-launch-{}", std::process::id()));
+        let folder = root.join("a (b) & c");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("claude.cmd"), "@echo ran\r\n").unwrap();
+
+        let command = launch(folder.join("claude.cmd"));
+        let argv = command.get_argv();
+        let output = std::process::Command::new(&argv[0])
+            .args(&argv[1..])
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "ran");
+
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn finds_the_first_program_and_never_one_from_a_relative_folder() {

@@ -22,3 +22,13 @@ test("the whole path of a file inside the folder counts, whatever its case", () 
 test("part of another path is not the file", () => {
   assert.deepEqual(found("other/src/server.ts src/server.tsx mysrc/server.ts C:\\dev\\else\\server.ts"), []);
 });
+
+test("brackets in a name, a space in the folder and an @ before it do not hide the file", () => {
+  const app = "C:/dev/my app";
+  const files = ["src/routes/[id]/+page.svelte", "app/(auth)/login.tsx", "src/a.ts"];
+  const named = (line: string) => findPaths(line, app, files).map(({ from, to }) => line.slice(from, to));
+  assert.deepEqual(named("Update(src/routes/[id]/+page.svelte)"), ["src/routes/[id]/+page.svelte"]);
+  assert.deepEqual(named("Edited app/(auth)/login.tsx, then [src/a.ts]"), ["app/(auth)/login.tsx", "src/a.ts"]);
+  assert.deepEqual(named("Wrote C:\\dev\\my app\\src\\a.ts:3."), ["C:\\dev\\my app\\src\\a.ts"]);
+  assert.deepEqual(named("@src/a.ts"), ["src/a.ts"]);
+});

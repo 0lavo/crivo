@@ -5,6 +5,7 @@
   import { open } from "@tauri-apps/plugin-dialog";
   import { onMount, tick } from "svelte";
   import Agent from "./Agent.svelte";
+  import { confirm } from "./confirm";
   import { blockKeys } from "./blocks";
   import { readDiff } from "./diff";
   import { showsByItself, sortByPath, type ChangedFile } from "./files";
@@ -61,7 +62,6 @@
   let running = $state(false);
   let question = $state<{ text: string; yes: string }>();
   let dialog: HTMLDialogElement;
-  let answer: ((yes: boolean) => void) | undefined;
   let exists = $state.raw<boolean[]>([]);
   const name = $derived(repository?.root.split("/").filter(Boolean).at(-1));
   const read = $derived(
@@ -197,16 +197,12 @@
   }
 
   /** Asks in a dialog of the page; Escape answers no. */
-  function ask(text: string, yes: string): Promise<boolean> {
+  async function ask(text: string, yes: string) {
     question = { text, yes };
-    tick().then(() => dialog.showModal());
-    return new Promise((resolve) => (answer = resolve));
-  }
-
-  function answered() {
+    await tick();
+    const said = await confirm(dialog);
     question = undefined;
-    answer?.(dialog.returnValue === "yes");
-    answer = undefined;
+    return said;
   }
 
   $effect(() => {
@@ -308,11 +304,11 @@
   }
 
   function keys(event: KeyboardEvent) {
+    // A reload of the page would end the session. In the terminal, Claude Code has had the key by now.
+    if (event.key === "F5" || (event.ctrlKey && event.key.toLowerCase() === "r")) event.preventDefault();
     const inTerminal = event.target instanceof Element && Boolean(event.target.closest(".xterm"));
     // Claude Code's keys are its own.
     if (inTerminal && !forCrivo(event)) return;
-    // A reload of the page would end the session.
-    if (event.key === "F5" || (event.ctrlKey && event.key.toLowerCase() === "r")) return event.preventDefault();
     // The list of shortcuts closes itself.
     if (event.key === "Escape") {
       if (help.matches(":popover-open")) return;
@@ -469,7 +465,7 @@
     {notice}
     views={repository ? views : undefined}
   />
-  <dialog bind:this={dialog} onclose={answered} aria-labelledby="question">
+  <dialog bind:this={dialog} aria-labelledby="question">
     <form method="dialog">
       <p id="question">{question?.text}</p>
       <!-- First, so that it has the focus: Enter by habit ends nothing. -->

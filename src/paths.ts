@@ -1,21 +1,27 @@
 /** Where a changed file is named in a line of text: `from`–`to` in characters. */
 export type Named = { from: number; to: number; path: string };
 
+// What can stand right before and right after a path, besides the ends of the line.
+const before = /[\s()[\]{}<>"'`,;|=@]/;
+// A line number, or the full stop of a sentence, may come first.
+const after = /^(:\d+)*[.:]*($|[\s()[\]{}<>"'`,;|])/;
+
 /** The paths of `changed` in `line`, as written: relative or from `root`, with `/` or `\`. */
 export function findPaths(line: string, root: string, changed: string[]): Named[] {
   const plain = line.replaceAll("\\", "/");
   const base = `${root.replaceAll("\\", "/").replace(/\/$/, "").toLowerCase()}/`;
   const found: Named[] = [];
-  // Each run of what a path may hold; a space or a bracket ends it. ponytail: a path with spaces
-  // is not found, and neither is one that Claude Code cuts across two lines.
-  for (const word of plain.matchAll(/[^\s()[\]{}<>"'`,;|]+/g)) {
-    // A line number or the full stop of a sentence is not part of the name.
-    let name = word[0].replace(/(:\d+)*[.:]*$/, "");
-    const length = name.length;
-    if (name.toLowerCase().startsWith(base)) name = name.slice(base.length);
-    name = name.replace(/^\.\//, "");
-    const path = changed.find((path) => path === name);
-    if (path) found.push({ from: word.index, to: word.index + length, path });
+  // Each changed file is looked for, as names hold spaces and brackets. ponytail: one that
+  // Claude Code cuts across two lines is not found.
+  for (const path of changed) {
+    for (let at = plain.indexOf(path); at >= 0; at = plain.indexOf(path, at + 1)) {
+      const to = at + path.length;
+      let from = at;
+      if (plain.slice(0, from).toLowerCase().endsWith(base)) from -= base.length;
+      else if (plain.slice(0, from).endsWith("./")) from -= 2;
+      // Otherwise it is the end of the path of another file.
+      if ((from === 0 || before.test(plain[from - 1])) && after.test(plain.slice(to))) found.push({ from, to, path });
+    }
   }
-  return found;
+  return found.sort((a, b) => a.from - b.from);
 }

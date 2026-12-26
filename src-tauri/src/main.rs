@@ -7,6 +7,8 @@ mod terminal;
 use std::io::ErrorKind;
 use std::path::Path;
 
+use tauri::Manager;
+
 // `async` plus `spawn_blocking` keeps `git` off the interface thread.
 #[tauri::command]
 async fn open_repository(folder: String) -> Result<git::Repository, String> {
@@ -73,6 +75,12 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(terminal::Terminal::default())
+        // A page loaded again has no terminal to show the session in.
+        .on_page_load(|webview, payload| {
+            if payload.event() == tauri::webview::PageLoadEvent::Started {
+                webview.state::<terminal::Terminal>().end();
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             open_repository,
             repository_state,
