@@ -14,7 +14,7 @@ use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Manager, State};
 
-use crate::hooks::{Event, Hooks};
+use crate::hooks::{Event, Hooks, PLAN_RULE};
 
 /// What Tauri keeps between calls: the running sessions, by their number.
 #[derive(Default)]
@@ -73,23 +73,23 @@ impl Program {
     }
 }
 
-/// The file handed to `--settings`, there as long as its session.
-struct Settings(PathBuf);
+/// A file handed to `claude`, there as long as its session.
+struct Handed(PathBuf);
 
-impl Drop for Settings {
+impl Drop for Handed {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
     }
 }
 
-impl Settings {
+impl Handed {
     /// In Crivo's own folder: nothing is written to the user's settings or the repository's.
-    fn write(app: &AppHandle, id: u32, json: &str) -> Option<Self> {
+    fn write(app: &AppHandle, name: &str, content: &str) -> Option<Self> {
         let folder = app.path().app_local_data_dir().ok()?;
         std::fs::create_dir_all(&folder).ok()?;
-        let path = folder.join(format!("hooks-{}-{id}.json", std::process::id()));
-        std::fs::write(&path, json).ok()?;
-        Some(Settings(path))
+        let path = folder.join(name);
+        std::fs::write(&path, content).ok()?;
+        Some(Handed(path))
     }
 }
 
@@ -100,7 +100,8 @@ struct Session {
     // What is typed goes to a thread that writes it: a write blocks while the program does not read.
     input: Sender<String>,
     master: Box<dyn MasterPty + Send>,
-    _settings: Option<Settings>,
+    /// The settings of its hooks, and the rule of the review file.
+    _handed: [Option<Handed>; 2],
     pid: Option<u32>,
     /// What every program started in this terminal carries (see `MARK`).
     mark: String,
@@ -118,7 +119,7 @@ impl Terminal {
     /// What broke away from a job would outlive Crivo, so it is ended here.
     pub fn quit(&self) {
         for session in self.sessions.lock().unwrap().values_mut() {
-            session._settings = None;
+            session._handed = [None, None];
             end_programs(session.pid, &session.mark, session.job.take());
         }
     }
@@ -262,6 +263,7 @@ fn launch(
     kind: Program,
     folder: &Path,
     settings: Option<&Path>,
+    rule: Option<&Path>,
     mark: &str,
 ) -> Result<CommandBuilder, String> {
     // The pseudo-terminal would start in the home folder instead, without a word.
@@ -276,20 +278,27 @@ fn launch(
         .extension()
         .is_none_or(|extension| extension != "exe");
     // What `cmd` cuts a script's arguments at, when no space puts them in quotes. The path holds
-    // the user's name; without the settings, the sidebar only shows Claude Code.
+    // the user's name; without the settings, the sidebar only shows Claude Code, and without
+    // the rule it is told of the review file at the end of a request.
     let cut = |path: &Path| {
         let path = path.to_string_lossy();
         !path.contains(' ') && path.contains(['&', '^'])
     };
-    let settings = settings.filter(|path| !is_script || !cut(path));
+    let handed = [
+        ("--settings", settings),
+        // Added to the system prompt: the user's CLAUDE.md stays as it is.
+        ("--append-system-prompt-file", rule),
+    ];
     let mut command = if is_script {
         script(&program)
     } else {
         CommandBuilder::new(program)
     };
-    if let Some(settings) = settings {
-        command.arg("--settings");
-        command.arg(settings);
+    for (flag, file) in handed {
+        if let Some(file) = file.filter(|path| !is_script || !cut(path)) {
+            command.arg(flag);
+            command.arg(file);
+        }
     }
     if kind == Program::Shell {
         command.args(["-NoLogo", "-NoExit", "-Command", MARK_PROMPT]);
@@ -327,6 +336,7 @@ fn size(cols: u16, rows: u16) -> PtySize {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn start(
     app: AppHandle,
     kind: Program,
@@ -335,6 +345,7 @@ fn start(
     output: Channel<InvokeResponseBody>,
     ended: Channel<()>,
     events: Channel<Event>,
+    auto_plan: bool,
 ) -> Result<u32, String> {
     static NEXT: AtomicU32 = AtomicU32::new(1);
     let title = kind.title();
@@ -343,14 +354,27 @@ fn start(
         _ => format!("{title} did not start: it was not found on this computer."),
     })?;
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
-    // Only Claude Code itself reports to the sidebar: the others just run.
-    let settings = (kind == Program::Main)
-        .then(|| app.state::<Terminal>().hooks.settings(events, false))
+    // Only Claude Code itself reports to the sidebar and gets the rule: the others just run.
+    let main = kind == Program::Main;
+    let process = std::process::id();
+    let settings = main
+        .then(|| app.state::<Terminal>().hooks.settings(events, auto_plan))
         .flatten()
-        .and_then(|json| Settings::write(&app, id, &json));
-    let file = settings.as_ref().map(|settings| settings.0.as_path());
+        .and_then(|json| Handed::write(&app, &format!("hooks-{process}-{id}.json"), &json));
+    let rule = (main && auto_plan)
+        .then(|| Handed::write(&app, &format!("plan-rule-{process}-{id}.md"), PLAN_RULE))
+        .flatten();
+    let path = |file: &Option<Handed>| file.as_ref().map(|file| file.0.clone());
+    let (hooks_file, rule_file) = (path(&settings), path(&rule));
     let mark = format!("{}-{id}", std::process::id());
-    let command = launch(program, kind, Path::new(&folder), file, &mark)?;
+    let command = launch(
+        program,
+        kind,
+        Path::new(&folder),
+        hooks_file.as_deref(),
+        rule_file.as_deref(),
+        &mark,
+    )?;
 
     let failed = |error: &dyn std::fmt::Display| format!("{title} did not start: {error}");
     let pair = native_pty_system()
@@ -383,7 +407,7 @@ fn start(
         job: Some(job),
         input,
         master: pair.master,
-        _settings: settings,
+        _handed: [settings, rule],
     };
     app.state::<Terminal>()
         .sessions
@@ -432,10 +456,11 @@ pub async fn terminal_start(
     output: Channel<InvokeResponseBody>,
     ended: Channel<()>,
     events: Channel<Event>,
+    auto_plan: bool,
 ) -> Result<u32, String> {
     let size = (cols, rows);
     tauri::async_runtime::spawn_blocking(move || {
-        start(app, program, folder, size, output, ended, events)
+        start(app, program, folder, size, output, ended, events, auto_plan)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -565,7 +590,15 @@ mod tests {
         let pair = native_pty_system().openpty(size(120, 40)).unwrap();
         let mut reader = pair.master.try_clone_reader().unwrap();
         let mut writer = pair.master.take_writer().unwrap();
-        let command = launch(shell, Program::Shell, &std::env::temp_dir(), None, mark).unwrap();
+        let command = launch(
+            shell,
+            Program::Shell,
+            &std::env::temp_dir(),
+            None,
+            None,
+            mark,
+        )
+        .unwrap();
         let job = job().unwrap();
         let child = pair.slave.spawn_command(command).unwrap();
         job.assign_process(child.as_raw_handle().unwrap() as isize)
@@ -588,7 +621,7 @@ mod tests {
             job: Some(job),
             input,
             master: pair.master,
-            _settings: None,
+            _handed: [None, None],
             mark: mark.to_string(),
         };
         (session, child)
@@ -614,6 +647,7 @@ mod tests {
                     Program::Main,
                     &repository,
                     None,
+                    None,
                     "test",
                 )
                 .unwrap(),
@@ -635,7 +669,7 @@ mod tests {
         let given = |settings: &str| {
             let settings = Some(Path::new(settings));
             let claude = root.join("claude.cmd");
-            output_of(launch(claude, Program::Main, &root, settings, "test").unwrap())
+            output_of(launch(claude, Program::Main, &root, settings, None, "test").unwrap())
         };
 
         let output = given("C:\\a (b) & c\\hooks.json");
@@ -646,6 +680,14 @@ mod tests {
         // With no space it goes unquoted, and `cmd` would cut it at the `&`: better without.
         let output = given("C:\\R&D\\hooks.json");
         assert!(output.contains("args::end"), "{output:?}");
+        // With the automatic plan, the rule too: added to the system prompt, not in its place.
+        let claude = root.join("claude.cmd");
+        let settings = Some(Path::new("C:\\a b\\hooks.json"));
+        let rule = Some(Path::new("C:\\a b\\rule.md"));
+        let output =
+            output_of(launch(claude, Program::Main, &root, settings, rule, "test").unwrap());
+        let args = "args:--settings \"C:\\a b\\hooks.json\" --append-system-prompt-file \"C:\\a b\\rule.md\":end";
+        assert!(output.contains(args), "{output:?}");
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -653,7 +695,7 @@ mod tests {
     fn does_not_start_in_another_folder_when_the_opened_one_is_gone() {
         let gone = std::env::temp_dir().join("crivo-no-such-folder");
         let claude = PathBuf::from("C:\\claude.exe");
-        assert!(launch(claude, Program::Main, &gone, None, "test").is_err());
+        assert!(launch(claude, Program::Main, &gone, None, None, "test").is_err());
     }
 
     #[test]
@@ -774,7 +816,7 @@ mod tests {
     fn powershell_marks_each_prompt_through_the_pseudo_terminal() {
         let shell = Program::Shell.find_here().expect("PowerShell");
         let folder = std::env::temp_dir();
-        let command = launch(shell, Program::Shell, &folder, None, "test").unwrap();
+        let command = launch(shell, Program::Shell, &folder, None, None, "test").unwrap();
         let output = typing_into(command, "exit\r");
         assert!(output.contains("\x1b]7771;p\x07"), "{output:?}");
     }
@@ -790,7 +832,7 @@ mod tests {
         let pair = native_pty_system().openpty(size(120, 40)).unwrap();
         let mut reader = pair.master.try_clone_reader().unwrap();
         let mut writer = pair.master.take_writer().unwrap();
-        let command = launch(shell, Program::Shell, &folder, None, "test").unwrap();
+        let command = launch(shell, Program::Shell, &folder, None, None, "test").unwrap();
         let mut child = pair.slave.spawn_command(command).unwrap();
         writer.write_all(b"\x1b[1;1R").unwrap();
         let (sent, received) = channel::<Vec<u8>>();
