@@ -95,8 +95,8 @@ impl Settings {
 
 struct Session {
     // A Windows job object: closing its handle kills every process in it, children included.
-    // First, as fields are dropped in this order: the processes end before their terminal closes.
-    job: win32job::Job,
+    // `None` once it was closed.
+    job: Option<win32job::Job>,
     // What is typed goes to a thread that writes it: a write blocks while the program does not read.
     input: Sender<String>,
     master: Box<dyn MasterPty + Send>,
@@ -107,24 +107,19 @@ struct Session {
 }
 
 impl Drop for Session {
-    // Before the fields: once the job and the terminal are gone, the tree cannot be followed.
+    // Before the fields: the processes end before their terminal closes.
     fn drop(&mut self) {
-        if let Some(system) = processes() {
-            end_programs(&system, self.pid, &self.mark);
-        }
+        end_programs(self.pid, &self.mark, self.job.take());
     }
 }
 
 impl Terminal {
     /// Crivo is leaving: what it holds is not dropped then, and the settings file would stay.
-    /// The processes in a job end by themselves; what broke away from one is ended here.
+    /// What broke away from a job would outlive Crivo, so it is ended here.
     pub fn quit(&self) {
-        let system = processes();
         for session in self.sessions.lock().unwrap().values_mut() {
             session._settings = None;
-            if let Some(system) = &system {
-                end_programs(system, session.pid, &session.mark);
-            }
+            end_programs(session.pid, &session.mark, session.job.take());
         }
     }
 
@@ -217,10 +212,35 @@ fn has_programs(shell: Option<u32>, mark: &str) -> bool {
     processes().is_none_or(|system| !programs(&system, shell, mark).is_empty())
 }
 
-/// Ends what a terminal started. Call it while its program runs, if it still does.
-fn end_programs(system: &System, shell: Option<u32>, mark: &str) {
-    for pid in programs(system, shell, mark) {
-        if let Some(process) = system.process(pid) {
+/// How many times what is left of a terminal is looked for, once its shell is gone.
+const PASSES: usize = 5;
+
+/// Ends what a terminal started. `job` holds its shell, and is closed first: a shell that still
+/// runs could start more after the processes were read.
+fn end_programs(shell: Option<u32>, mark: &str, job: Option<win32job::Job>) {
+    // The tree can only be followed while the shell is there: read before, end after. Windows
+    // reuses numbers, so each is kept with the time it started.
+    let tree: Vec<(Pid, u64)> = processes().map_or_else(Vec::new, |system| {
+        let found = programs(&system, shell, mark).into_iter();
+        found
+            .filter_map(|pid| Some((pid, system.process(pid)?.start_time())))
+            .collect()
+    });
+    drop(job);
+    for _ in 0..PASSES {
+        let Some(system) = processes() else { return };
+        let marked = programs(&system, None, mark);
+        let left: Vec<_> = system
+            .processes()
+            .iter()
+            .filter(|(pid, process)| {
+                marked.contains(pid) || tree.contains(&(**pid, process.start_time()))
+            })
+            .collect();
+        if left.is_empty() {
+            return;
+        }
+        for (_, process) in left {
             process.kill();
         }
     }
@@ -360,7 +380,7 @@ fn start(
     let session = Session {
         pid: child.process_id(),
         mark,
-        job,
+        job: Some(job),
         input,
         master: pair.master,
         _settings: settings,
@@ -442,8 +462,8 @@ pub async fn terminal_busy(app: AppHandle, id: u32) -> bool {
     let terminal = app.state::<Terminal>();
     let found = terminal.sessions.lock().unwrap().get(&id).map(|session| {
         // The job also holds one whose parent ended, started with a new environment.
-        let in_job = session.job.query_process_id_list();
-        let held = in_job.is_ok_and(|ids| ids.len() > 1);
+        let in_job = session.job.as_ref().map(|job| job.query_process_id_list());
+        let held = matches!(in_job, Some(Ok(ids)) if ids.len() > 1);
         (held, session.pid, session.mark.clone())
     });
     // The list of sessions is let go by now: typing goes on while the processes are read.
@@ -559,7 +579,7 @@ mod tests {
         });
         let session = Session {
             pid: child.process_id(),
-            job,
+            job: Some(job),
             input,
             master: pair.master,
             _settings: None,
@@ -686,7 +706,7 @@ mod tests {
         assert!(has_programs(Some(shell.id()), "none"));
 
         let left = descendants(&processes().unwrap(), Pid::from_u32(shell.id()));
-        end_programs(&processes().unwrap(), Some(shell.id()), "none");
+        end_programs(Some(shell.id()), "none", None);
         soon(&|| {
             let now = processes().unwrap();
             left.iter().all(|pid| now.process(*pid).is_none())
@@ -706,13 +726,36 @@ mod tests {
              Start-Sleep 2; exit\r"
         );
         // The real PowerShell: what the Store's starts does not stay in a job.
-        let (session, mut child) =
-            shell_session(&format!("test-{}", std::process::id()), &typed);
+        let (session, mut child) = shell_session(&format!("test-{}", std::process::id()), &typed);
         let exited = ended_within(child.as_mut(), 30);
         drop(session);
 
         let left = pings(&address, true);
         assert!(exited, "the shell did not exit");
+        assert_eq!(left, Vec::<Pid>::new(), "left running");
+    }
+
+    #[test]
+    fn closing_a_terminal_ends_what_its_shell_is_still_starting() {
+        let address = format!("127.9.{}.2", std::process::id() % 250);
+        // Four at most, each gone by itself after 10 s.
+        let typed = format!(
+            "1..4 | ForEach-Object {{ Start-Process -WindowStyle Hidden ping -ArgumentList '-n','10','{address}'; \
+             Start-Sleep -Milliseconds 100 }}\r"
+        );
+        let (session, mut child) = shell_session(&format!("busy-{}", std::process::id()), &typed);
+        let started = std::time::Instant::now();
+        while pings(&address, false).is_empty() && started.elapsed().as_secs() < 20 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let seen = !pings(&address, false).is_empty();
+        // Closed while the shell is still at it.
+        drop(session);
+        let exited = ended_within(child.as_mut(), 5);
+        std::thread::sleep(std::time::Duration::from_secs(1));
+
+        let left = pings(&address, true);
+        assert!(seen && exited, "seen: {seen}, shell ended: {exited}");
         assert_eq!(left, Vec::<Pid>::new(), "left running");
     }
 
