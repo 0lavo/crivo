@@ -561,6 +561,120 @@ pub fn state(folder: &Path) -> Result<String, OpenError> {
     Ok(state)
 }
 
+/// The changed files as a request to the Agent began: each one's version.
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct Snapshot {
+    files: BTreeMap<String, String>,
+    branch: String,
+    /// Each branch's last commit.
+    tips: BTreeMap<String, String>,
+}
+
+/// What a request did, and the plan as it left it.
+#[derive(Debug, serde::Serialize)]
+pub struct Changes {
+    pub branch: String,
+    /// `.crivo/revisao.md`, if it can be read.
+    pub plan: Option<String>,
+    pub files: Vec<Touched>,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct Touched {
+    pub path: String,
+    pub untracked: bool,
+}
+
+/// What `changed_files` would list, without reading what is in the files: asked at each request.
+fn versions(root: &Path) -> Result<BTreeMap<String, ChangedFile>, OpenError> {
+    let base = merge_base(root, &main_branch(root)?)?;
+    let listed = |path: String, status, untracked, version| {
+        let file = ChangedFile {
+            path: path.clone(),
+            status,
+            old_path: None,
+            diff: None,
+            unreadable: false,
+            untracked,
+            version,
+        };
+        (path, file)
+    };
+    let index = IndexCopy::new(root)?;
+    let args = ["diff", "--raw", "-z", "--no-abbrev", "--find-renames"];
+    let mut diff = command(root, &args);
+    diff.args([&base, "--"]).env("GIT_INDEX_FILE", &index.0);
+    let mut files: BTreeMap<_, _> = records(&succeeded(diff)?)
+        .into_iter()
+        .map(|record| {
+            let version = record.new_blob.unwrap_or_default();
+            listed(record.path, record.status, false, version)
+        })
+        .collect();
+    let untracked = read(root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+    files.extend(
+        untracked
+            .split_terminator('\0')
+            .map(|path| listed(path.to_string(), Status::New, true, String::new())),
+    );
+    let mut files: Vec<ChangedFile> = files.into_values().collect();
+    set_versions(root, &mut files)?;
+    Ok(files
+        .into_iter()
+        .map(|file| (file.path.clone(), file))
+        .collect())
+}
+
+pub fn snapshot(folder: &Path) -> Result<Snapshot, OpenError> {
+    let repository = read_repository(folder)?;
+    let files = versions(&repository.root)?;
+    let format = "--format=%(objectname) %(refname)";
+    let heads = read(&repository.root, &["for-each-ref", format, "refs/heads/"])?;
+    let tips = heads
+        .lines()
+        .filter_map(|line| line.split_once(" refs/heads/"))
+        .map(|(commit, branch)| (branch.to_string(), commit.to_string()))
+        .collect();
+    Ok(Snapshot {
+        branch: repository.branch,
+        tips,
+        files: files
+            .into_values()
+            .map(|file| (file.path, file.version))
+            .collect(),
+    })
+}
+
+/// The changed files that the request changed: not those that were already as they are now.
+pub fn changed_since(folder: &Path, before: &Snapshot) -> Result<Changes, OpenError> {
+    let repository = read_repository(folder)?;
+    let root = &repository.root;
+    // On a branch that was already there, what that branch had committed is not the request's.
+    let tip = before.tips.get(&repository.branch);
+    let differs = match tip.filter(|_| repository.branch != before.branch) {
+        Some(tip) => Some(read(root, &["diff", "--name-only", "-z", tip, "--"])?),
+        None => None,
+    };
+    let differs: Option<Vec<&str>> = differs
+        .as_deref()
+        .map(|d| d.split_terminator('\0').collect());
+    let files = versions(root)?
+        .into_values()
+        .filter(|file| before.files.get(&file.path) != Some(&file.version))
+        .filter(|file| file.untracked || differs.as_ref().is_none_or(|d| d.contains(&&*file.path)))
+        .map(|file| Touched {
+            path: file.path,
+            untracked: file.untracked,
+        })
+        .collect();
+    let plan = std::fs::read(root.join(".crivo/revisao.md")).ok();
+    Ok(Changes {
+        plan: plan.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()),
+        branch: repository.branch,
+        files,
+    })
+}
+
 #[derive(Debug, serde::Serialize)]
 pub struct Hit {
     pub path: String,
@@ -1861,5 +1975,83 @@ mod tests {
         }
         // Only the junction: removing the folder must not reach through it.
         fs::remove_dir(dir.0.join("door")).unwrap();
+    }
+
+    /// The files a request changed, when what it did is `act`.
+    fn since(folder: &Path, act: impl FnOnce()) -> Vec<String> {
+        let before = snapshot(folder).unwrap();
+        act();
+        let changed = changed_since(folder, &before).unwrap().files;
+        changed.into_iter().map(|file| file.path).collect()
+    }
+
+    #[test]
+    fn what_a_request_edits_adds_and_deletes_is_its_change() {
+        let dir = branched(&["a.txt", "b.txt", "c.txt"]);
+        let changed = since(&dir.0, || {
+            write(&dir.0, "a.txt", "another\n");
+            write(&dir.0, "new file.txt", "new\n");
+            fs::remove_file(dir.0.join("b.txt")).unwrap();
+        });
+        assert_eq!(changed, ["a.txt", "b.txt", "new file.txt"]);
+    }
+
+    #[test]
+    fn what_was_already_changed_when_the_request_began_is_not_its_change() {
+        let dir = branched(&["a.txt", "b.txt"]);
+        write(&dir.0, "committed.txt", "on the branch\n");
+        commit_all(&dir.0);
+        write(&dir.0, "a.txt", "edited before\n");
+        write(&dir.0, "new.txt", "new before\n");
+        fs::remove_file(dir.0.join("b.txt")).unwrap();
+        // Nothing done: a question. Committing what was there is no change of the files either.
+        assert_eq!(since(&dir.0, || {}), [""; 0]);
+        assert_eq!(since(&dir.0, || commit_all(&dir.0)), [""; 0]);
+        // Edited again, it is the request's.
+        assert_eq!(
+            since(&dir.0, || write(&dir.0, "a.txt", "again\n")),
+            ["a.txt"]
+        );
+    }
+
+    #[test]
+    fn going_to_another_branch_changes_none_of_its_files() {
+        let dir = branched(&["a.txt"]);
+        write(&dir.0, "theirs.txt", "on the other branch\n");
+        write(&dir.0, "a.txt", "theirs too\n");
+        commit_all(&dir.0);
+        run(&dir.0, &["checkout", "-q", "main"]);
+
+        assert_eq!(
+            since(&dir.0, || run(&dir.0, &["checkout", "-q", "work"])),
+            [""; 0]
+        );
+        // What is done on it after going there is the request's.
+        run(&dir.0, &["checkout", "-q", "main"]);
+        let changed = since(&dir.0, || {
+            run(&dir.0, &["checkout", "-q", "work"]);
+            write(&dir.0, "a.txt", "mine\n");
+            write(&dir.0, "new.txt", "mine\n");
+        });
+        assert_eq!(changed, ["a.txt", "new.txt"]);
+    }
+
+    #[test]
+    fn what_is_committed_during_a_request_is_its_change_also_on_a_branch_of_its_own() {
+        let dir = branched(&["a.txt"]);
+        let changed = since(&dir.0, || {
+            run(&dir.0, &["checkout", "-q", "-b", "feat/new"]);
+            write(&dir.0, "a.txt", "mine\n");
+            write(&dir.0, "new.txt", "mine\n");
+            commit_all(&dir.0);
+        });
+        assert_eq!(changed, ["a.txt", "new.txt"]);
+    }
+
+    #[test]
+    fn a_folder_without_git_has_no_snapshot() {
+        let dir = TempDir::new();
+        write(&dir.0, "a.txt", "text\n");
+        assert!(matches!(snapshot(&dir.0), Err(OpenError::NotARepository)));
     }
 }

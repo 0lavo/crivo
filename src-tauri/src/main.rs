@@ -46,6 +46,23 @@ async fn repository_state(folder: String) -> Result<String, String> {
         .map_err(|error| error.to_string())
 }
 
+/// Asked as a request to Claude begins, to tell at its end what it changed.
+#[tauri::command]
+async fn request_snapshot(folder: String) -> Result<git::Snapshot, String> {
+    tauri::async_runtime::spawn_blocking(move || git::snapshot(Path::new(&folder)))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+async fn request_changes(folder: String, before: git::Snapshot) -> Result<git::Changes, String> {
+    tauri::async_runtime::spawn_blocking(move || git::changed_since(Path::new(&folder), &before))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 async fn search(folder: String, text: String) -> Result<git::Search, String> {
     tauri::async_runtime::spawn_blocking(move || git::search(Path::new(&folder), &text))
@@ -86,6 +103,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             open_repository,
             repository_state,
+            request_snapshot,
+            request_changes,
             search,
             read_file,
             existing_folders,
