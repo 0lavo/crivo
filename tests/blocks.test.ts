@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blockKeys } from "../src/blocks.ts";
+import { blockKeys, onScreen } from "../src/blocks.ts";
 import { readDiff } from "../src/diff.ts";
 import { reviewedBlocks, saveBlockMark } from "../src/marks.ts";
 
@@ -26,4 +26,19 @@ test("identical blocks are told apart by their order", () => {
 
   assert.equal(twice.length, 2);
   assert.notEqual(twice[0], twice[1]);
+});
+
+// A removal-only block of one line, drawn over the line that comes after it.
+const after = {
+  top: 100,
+  bottom: 148,
+  type: [
+    { top: 100, bottom: 124 },
+    { top: 124, bottom: 148 },
+  ],
+};
+
+test("a removal that just left the screen is off it, though the line after it is not", () => {
+  assert.equal(onScreen(after, after, false, 128, 728), false);
+  assert.equal(onScreen(after, after, false, 110, 710), true);
 });

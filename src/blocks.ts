@@ -42,3 +42,17 @@ export function blockKeys(diff: ReturnType<typeof readDiff>): string[] {
     return `${content}:${place}/${count.get(alike)}@${context}`;
   });
 }
+
+/** What the editor drew for a line: the text alone or, with widgets around it, their parts. */
+type Drawn = { top: number; bottom: number; type: unknown };
+
+/**
+ * Whether any changed line of a block is between `from` and `to`. `first` is what was drawn where
+ * the block starts and `last` where its last added line is; with only removed lines, both are the
+ * line that comes after them.
+ */
+export function onScreen(first: Drawn, last: Drawn, added: boolean, from: number, to: number): boolean {
+  // With only removed lines, the line under them is not part of the block.
+  const text = !added && Array.isArray(last.type) ? (last.type.at(-1) as Drawn) : undefined;
+  return (text ? text.top : last.bottom) > from && first.top < to;
+}
