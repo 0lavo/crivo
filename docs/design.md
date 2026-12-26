@@ -14,7 +14,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - É do Crivo, não do Windows, e tem 46 px. À esquerda o símbolo, o nome do repositório (abre outra pasta), "Close project" (abaixo de 1200 px, um "×" com o mesmo nome), a branch e "compared with <branch principal>". Ao centro "Agent / Both / Changes". À direita "Search", "Shortcuts", "Settings" e os três botões da janela.
 - A janela redimensiona-se pelas bordas e cantos, encosta aos lados do ecrã, maximiza com duplo clique e arrasta-se pela barra.
 - O aviso de "Refresh" fica dentro da barra, antes de "Search": nunca tapa os botões da janela nem move o que se está a ler.
-- "Settings" tem só o tema: System (o do Windows), Dark ou Light. Guarda-se.
+- "Settings" tem o tema, System (o do Windows), Dark ou Light, e, sob "Claude Code", "Automatic plan", uma caixa ligada por defeito, com "Asks it for the plan and reading order. From the next session.". Guardam-se os dois.
 
 ### Terminal
 - Um terminal verdadeiro, um por cada Claude Code, agente ou PowerShell aberto: cada um desenha o seu próprio ecrã; o Crivo dá-lhe a letra e as cores do tema.
@@ -23,6 +23,9 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - Com o foco no terminal, as teclas são do Claude Code; F6 sai dele (e volta). Ctrl+1, Ctrl+2 e Ctrl+3 continuam a ser do Crivo. Shift+Enter faz uma linha nova num agente (no PowerShell é do PowerShell); Ctrl+V cola; Ctrl+C com texto selecionado copia. F5 e Ctrl+R não recarregam a app; se a página recarregar de outra forma, a sessão acaba.
 - Um caminho de um ficheiro alterado, escrito no terminal, abre a sua diff ao clicar. É a única coisa clicável: uma ligação escrita no terminal (OSC 8) é só texto, para o Crivo nunca abrir uma página web.
 - Quando o programa de um terminal termina, diz isso e oferece abrir outro.
+
+### Plano automático
+- Não há ecrã novo. Quando o Crivo pede o plano, o texto aparece no terminal do Claude Code e a lateral continua em "Working". O pedido é feito uma vez; se falhar, fica sem plano e sem aviso ([ADR 0007](adr/0007-agentes-pelos-hooks.md)).
 
 ### Fechar
 - "Close project" volta ao ecrã inicial sem fechar o Crivo, e termina tudo o que o projeto tinha a correr, com o que isso lançou. As marcas e as preferências ficam.

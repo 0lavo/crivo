@@ -35,7 +35,8 @@ O MVP é a Fase 1 (ler as alterações). A Fase 3 (o agente dentro do Crivo) pas
 - Ctrl+F no ficheiro e Ctrl+Shift+F no repositório.
 - Lockfiles, binários e ficheiros com mais de 1000 linhas alteradas começam fechados.
 - Tema claro e escuro.
-- A regra no `CLAUDE.md` do Crivo para o Agente escrever o Plano e o Mapa da diff em `.crivo/revisao.md`: um por repositório, com o nome da branch no topo. Fica fora do Git por um `.crivo/.gitignore` próprio, sem tocar no `.gitignore` do projeto. O Plano é escrito na aprovação e o mapa no fim. A regra passa para o `CLAUDE.md` global quando provar que ajuda.
+- O Plano e o Mapa da diff em `.crivo/revisao.md`, em qualquer projeto: um por repositório, com o nome da branch no topo. Fica fora do Git por um `.crivo/.gitignore` próprio, sem tocar no `.gitignore` do projeto. O Plano é escrito na aprovação e o mapa no fim.
+- "Plano automático", ligado por defeito: o Crivo dá a regra ao Claude principal ao abrir, só nessa sessão, e, se um pedido mudar ficheiros e acabar sem o plano em ordem, pede-o uma vez. Não há nada para instalar nem para escrever no `CLAUDE.md` ([ADR 0007](adr/0007-agentes-pelos-hooks.md)).
 
 ## Entra também, com o agente dentro da app
 
@@ -69,7 +70,7 @@ Os motivos do que foi rejeitado nos ecrãs estão no [design.md](design.md).
 
 1. **Vista de diffs:** o [`@codemirror/merge`](https://github.com/codemirror/merge) (MIT) mostrou num protótipo uma coluna, os dois números de linha, `+` e `−`, cores de sintaxe, ficheiro inteiro e um botão por bloco. Os blocos vêm do Git e as marcas são feitas por nós. Depende de dois pormenores internos da versão 6.13.0: ver o [ADR 0005](adr/0005-vista-de-diffs-com-codemirror-merge.md).
 2. **Tamanho:** Rust e Svelte novos ao mesmo tempo. Ordem: diff e lista; plano e mapa; marcas por ficheiro; aviso, teclado e pesquisa; marcas por bloco.
-3. **Depende do Agente:** se saltar a regra, não há Plano nem Mapa da diff; e quem escreveu o código escolhe por onde se revê.
+3. **Depende do Agente:** se saltar a regra e também o pedido do fim, não há Plano nem Mapa da diff; e quem escreveu o código escolhe por onde se revê.
 4. **Compilar no portátil de 8 GB:** só afeta o desenvolvimento, não quem usa o Crivo. É quase certo que não se desenvolve no portátil.
 5. **Sem reviews reais analisadas:** o desempenho foi medido com diffs reais ([ADR 0005](adr/0005-vista-de-diffs-com-codemirror-merge.md)), mas nenhuma review minha foi analisada. O limite de 1000 linhas para um ficheiro começar fechado continua a ser uma estimativa.
 6. **Commits diretos na branch principal** podem não aparecer: sem `origin/HEAD`, só se vê o que está por commitar.
