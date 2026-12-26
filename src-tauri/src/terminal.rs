@@ -491,9 +491,81 @@ mod tests {
             let _ = reader.read_to_end(&mut output);
             String::from_utf8_lossy(&output).into_owned()
         });
-        child.wait().unwrap();
+        let ended = ended_within(child.as_mut(), 30);
         drop((pair.slave, pair.master, writer));
-        read.join().unwrap()
+        let output = read.join().unwrap();
+        assert!(ended, "still running after 30 s: {output:?}");
+        output
+    }
+
+    /// Waits for a test's program to end, for `seconds`; ends it if it is still there then.
+    fn ended_within(child: &mut dyn portable_pty::Child, seconds: u64) -> bool {
+        let started = std::time::Instant::now();
+        while matches!(child.try_wait(), Ok(None)) {
+            if started.elapsed().as_secs() >= seconds {
+                let _ = child.kill();
+                return false;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        true
+    }
+
+    /// The `ping`s sent to `address`, a test's own; ended too, with `end`.
+    fn pings(address: &str, end: bool) -> Vec<Pid> {
+        let mut system = System::new().unwrap();
+        let with_commands = ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always);
+        system.refresh_processes_specifics(ProcessesToUpdate::All, true, with_commands);
+        let mine = system.processes().values().filter(|process| {
+            process.name().eq_ignore_ascii_case("ping.exe")
+                && process.cmd().iter().any(|part| *part == *address)
+        });
+        mine.map(|process| {
+            if end {
+                process.kill();
+            }
+            process.pid()
+        })
+        .collect()
+    }
+
+    /// A real PowerShell in a session, as `start` makes it, with `typed` waiting for it.
+    fn shell_session(
+        mark: &str,
+        typed: &str,
+    ) -> (Session, Box<dyn portable_pty::Child + Send + Sync>) {
+        let_ctrl_c_through();
+        let shell = Program::Shell.find_here().expect("PowerShell");
+        let pair = native_pty_system().openpty(size(120, 40)).unwrap();
+        let mut reader = pair.master.try_clone_reader().unwrap();
+        let mut writer = pair.master.take_writer().unwrap();
+        let command = launch(shell, Program::Shell, &std::env::temp_dir(), None, mark).unwrap();
+        let job = job().unwrap();
+        let child = pair.slave.spawn_command(command).unwrap();
+        job.assign_process(child.as_raw_handle().unwrap() as isize)
+            .unwrap();
+        std::thread::spawn(move || {
+            let mut buffer = [0u8; 4096];
+            while matches!(reader.read(&mut buffer), Ok(read) if read > 0) {}
+        });
+        writer.write_all(b"\x1b[1;1R").unwrap();
+        writer.write_all(typed.as_bytes()).unwrap();
+        // As in the app: the session holds the writer, through the thread that feeds it.
+        let (input, more) = channel::<String>();
+        std::thread::spawn(move || {
+            for data in more {
+                let _ = writer.write_all(data.as_bytes());
+            }
+        });
+        let session = Session {
+            pid: child.process_id(),
+            job,
+            input,
+            master: pair.master,
+            _settings: None,
+            mark: mark.to_string(),
+        };
+        (session, child)
     }
 
     #[test]
@@ -625,60 +697,23 @@ mod tests {
 
     #[test]
     fn nothing_a_shell_started_outlives_its_session() {
-        // The real PowerShell: what the Store's starts does not stay in a job.
-        let_ctrl_c_through();
         // An address of its own, to tell these two pings from any other.
         let address = format!("127.9.{}.1", std::process::id() % 250);
-        let shell = Program::Shell.find_here().expect("PowerShell");
-        let pair = native_pty_system().openpty(size(120, 40)).unwrap();
-        let mut reader = pair.master.try_clone_reader().unwrap();
-        let mut writer = pair.master.take_writer().unwrap();
-        let mark = format!("test-{}", std::process::id());
-        let folder = std::env::temp_dir();
-        let command = launch(shell, Program::Shell, &folder, None, &mark).unwrap();
-        let job = job().unwrap();
-        let mut child = pair.slave.spawn_command(command).unwrap();
-        job.assign_process(child.as_raw_handle().unwrap() as isize)
-            .unwrap();
-        let session = Session {
-            pid: child.process_id(),
-            job,
-            input: channel().0,
-            master: pair.master,
-            _settings: None,
-            mark,
-        };
-        writer.write_all(b"\x1b[1;1R").unwrap();
-        std::thread::spawn(move || {
-            let mut buffer = [0u8; 4096];
-            while matches!(reader.read(&mut buffer), Ok(read) if read > 0) {}
-        });
         // One with a console of its own, one whose parent ends at once; then the shell leaves.
         let typed = format!(
-            "Start-Process -WindowStyle Hidden ping -ArgumentList '-n','30','{address}'; \
-             Start-Process -WindowStyle Hidden cmd -ArgumentList '/c','start /b ping -n 30 {address}'; \
+            "Start-Process -WindowStyle Hidden ping -ArgumentList '-n','10','{address}'; \
+             Start-Process -WindowStyle Hidden cmd -ArgumentList '/c','start /b ping -n 10 {address}'; \
              Start-Sleep 2; exit\r"
         );
-        writer.write_all(typed.as_bytes()).unwrap();
-        child.wait().unwrap();
+        // The real PowerShell: what the Store's starts does not stay in a job.
+        let (session, mut child) =
+            shell_session(&format!("test-{}", std::process::id()), &typed);
+        let exited = ended_within(child.as_mut(), 30);
         drop(session);
 
-        let pings = || {
-            let mut system = System::new().unwrap();
-            let with_commands = ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always);
-            system.refresh_processes_specifics(ProcessesToUpdate::All, true, with_commands);
-            let mine = system.processes().values().filter(|process| {
-                process.name().eq_ignore_ascii_case("ping.exe")
-                    && process.cmd().iter().any(|part| *part == *address)
-            });
-            mine.map(|process| {
-                let pid = process.pid();
-                process.kill();
-                pid
-            })
-            .collect::<Vec<_>>()
-        };
-        assert_eq!(pings(), Vec::<Pid>::new(), "left running");
+        let left = pings(&address, true);
+        assert!(exited, "the shell did not exit");
+        assert_eq!(left, Vec::<Pid>::new(), "left running");
     }
 
     #[test]
