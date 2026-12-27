@@ -11,6 +11,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 /// Windows flag: do not flash a console window for each `git` call.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+/// Where the Agent writes the plan, from the root.
+const PLAN: &str = ".crivo/revisao.md";
+
 #[derive(Debug, serde::Serialize)]
 pub struct Repository {
     pub root: PathBuf,
@@ -197,8 +200,32 @@ fn merge_base(root: &Path, main: &str) -> Result<String, OpenError> {
     Ok(text(&found.stdout))
 }
 
+/// All that the app shows of the repository that contains `folder`.
+pub fn open_repository(folder: &Path) -> Result<Repository, OpenError> {
+    // Before reading: what changes meanwhile is then reported by the next check.
+    let state = state(folder);
+    let mut repository = read_repository(folder)?;
+    let main = main_branch(&repository.root)?;
+    repository.files = changed_files(&repository.root, &main)?;
+    repository.main = main
+        .trim_start_matches("refs/remotes/")
+        .trim_start_matches("refs/heads/")
+        .to_string();
+    (repository.plan, repository.plan_unreadable) = read_plan(&repository.root);
+    repository.state = state?;
+    Ok(repository)
+}
+
+/// The plan, and whether it is there but cannot be read.
+fn read_plan(root: &Path) -> (Option<String>, bool) {
+    match std::fs::read(root.join(PLAN)) {
+        Ok(bytes) => (Some(String::from_utf8_lossy(&bytes).into_owned()), false),
+        Err(error) => (None, error.kind() != ErrorKind::NotFound),
+    }
+}
+
 /// Everything that changed since the branch left `main`: committed, not committed and new.
-pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenError> {
+fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenError> {
     let base = merge_base(root, main)?;
     // One command for the list and the patch, so that the two cannot disagree.
     let index = IndexCopy::new(root)?;
@@ -550,10 +577,7 @@ pub fn state(folder: &Path) -> Result<String, OpenError> {
     let changed = records(&changed);
     let paths = changed.iter().map(|record| record.path.as_str());
     // The plan is kept out of Git, so it is not in either list.
-    for path in paths
-        .chain(untracked.split_terminator('\0'))
-        .chain([".crivo/revisao.md"])
-    {
+    for path in paths.chain(untracked.split_terminator('\0')).chain([PLAN]) {
         if let Ok(metadata) = std::fs::metadata(root.join(path)) {
             state += &format!("\0{}:{:?}", metadata.len(), metadata.modified().ok());
         }
@@ -792,7 +816,7 @@ fn around(line: &[u8], at: usize) -> String {
 }
 
 /// The repository that contains `folder`: its root and current branch.
-pub fn read_repository(folder: &Path) -> Result<Repository, OpenError> {
+fn read_repository(folder: &Path) -> Result<Repository, OpenError> {
     let top = git(folder, &["rev-parse", "--show-toplevel"])?;
     if !top.status.success() {
         let message = text(&top.stderr);
@@ -833,7 +857,7 @@ pub fn read_repository(folder: &Path) -> Result<Repository, OpenError> {
 }
 
 /// Full name of the main branch: where `origin/HEAD` points, else `main`, else `master`.
-pub fn main_branch(root: &Path) -> Result<String, OpenError> {
+fn main_branch(root: &Path) -> Result<String, OpenError> {
     let origin = git(root, &["symbolic-ref", "-q", "refs/remotes/origin/HEAD"])?;
     let origin = origin.status.success().then(|| text(&origin.stdout));
 
@@ -946,8 +970,7 @@ mod tests {
 
     /// The list the app shows when it opens `folder`, one "status path" per file.
     fn listed(folder: &Path) -> Vec<String> {
-        let folder = folder.to_str().unwrap().to_string();
-        tauri::async_runtime::block_on(crate::open_repository(folder))
+        open_repository(folder)
             .unwrap()
             .files
             .iter()
@@ -960,8 +983,7 @@ mod tests {
 
     /// What the app gets for `path` when it opens `folder`.
     fn diff_of(folder: &Path, path: &str) -> Option<FileDiff> {
-        let folder = folder.to_str().unwrap().to_string();
-        tauri::async_runtime::block_on(crate::open_repository(folder))
+        open_repository(folder)
             .unwrap()
             .files
             .into_iter()
@@ -1064,9 +1086,9 @@ mod tests {
 
     /// What the app gets when it opens `folder`: the branch, or the message on screen.
     fn open(folder: &Path) -> Result<String, String> {
-        let folder = folder.to_str().unwrap().to_string();
-        tauri::async_runtime::block_on(crate::open_repository(folder))
+        open_repository(folder)
             .map(|repository| repository.branch)
+            .map_err(|error| error.to_string())
     }
 
     #[test]
@@ -1497,10 +1519,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(listed(&dir.0), ["New held.log", "New other.txt"]);
-        let opened = dir.0.to_str().unwrap().to_string();
-        let files = tauri::async_runtime::block_on(crate::open_repository(opened))
-            .unwrap()
-            .files;
+        let files = open_repository(&dir.0).unwrap().files;
         assert!(files[0].unreadable && files[0].diff.is_none());
         assert!(!files[1].unreadable && files[1].diff.is_some());
     }
@@ -1517,8 +1536,7 @@ mod tests {
         write(&dir.0, "new.txt", "c\n");
         write(&dir.0, ".impeccable/state.json", "{}\n");
 
-        let folder = dir.0.to_str().unwrap().to_string();
-        let untracked: Vec<String> = tauri::async_runtime::block_on(crate::open_repository(folder))
+        let untracked: Vec<String> = open_repository(&dir.0)
             .unwrap()
             .files
             .into_iter()
@@ -1531,12 +1549,7 @@ mod tests {
 
     #[test]
     fn the_repository_says_which_branch_it_is_compared_with() {
-        let compared = |folder: &Path| {
-            let folder = folder.to_str().unwrap().to_string();
-            tauri::async_runtime::block_on(crate::open_repository(folder))
-                .unwrap()
-                .main
-        };
+        let compared = |folder: &Path| open_repository(folder).unwrap().main;
         let dir = branched(&[]);
         assert_eq!(compared(&dir.0), "main");
 
@@ -1593,8 +1606,7 @@ mod tests {
     fn the_plan_the_agent_wrote_is_read_with_the_repository() {
         use std::os::windows::fs::OpenOptionsExt;
         let plan = |folder: &Path| {
-            let folder = folder.to_str().unwrap().to_string();
-            let opened = tauri::async_runtime::block_on(crate::open_repository(folder)).unwrap();
+            let opened = open_repository(folder).unwrap();
             (opened.plan, opened.plan_unreadable)
         };
         let dir = branched(&[]);
@@ -1620,8 +1632,7 @@ mod tests {
         const TWO: &str = "f719efd430d52bcfc8566a43b2eb655688d38871";
         let dir = branched(&["changed.txt", "gone.txt"]);
         let versions = || {
-            let folder = dir.0.to_str().unwrap().to_string();
-            tauri::async_runtime::block_on(crate::open_repository(folder))
+            open_repository(&dir.0)
                 .unwrap()
                 .files
                 .into_iter()
@@ -1668,9 +1679,7 @@ mod tests {
             .open(dir.0.join("a.txt"))
             .unwrap();
 
-        let folder = dir.0.to_str().unwrap().to_string();
-        let opened = tauri::async_runtime::block_on(crate::open_repository(folder));
-        let files = opened.unwrap().files;
+        let files = open_repository(&dir.0).unwrap().files;
 
         assert_eq!(
             files[0].diff,
@@ -1694,11 +1703,7 @@ mod tests {
         // Git for Windows' default, on a repository that already holds CRLF.
         run(&dir.0, &["config", "core.autocrlf", "true"]);
         write(&dir.0, "a.txt", "two\r\n");
-        let version = || {
-            let folder = dir.0.to_str().unwrap().to_string();
-            let opened = tauri::async_runtime::block_on(crate::open_repository(folder));
-            opened.unwrap().files[0].version.clone()
-        };
+        let version = || open_repository(&dir.0).unwrap().files[0].version.clone();
 
         let before = version();
         commit_all(&dir.0);
@@ -1707,15 +1712,12 @@ mod tests {
 
     /// What a check says about `folder` now.
     fn state(folder: &Path) -> String {
-        let folder = folder.to_str().unwrap().to_string();
-        tauri::async_runtime::block_on(crate::repository_state(folder)).unwrap()
+        super::state(folder).unwrap()
     }
 
     /// What the app keeps to compare with: the state it was given when it opened `folder`.
     fn state_at_open(folder: &Path) -> String {
-        let folder = folder.to_str().unwrap().to_string();
-        let opened = tauri::async_runtime::block_on(crate::open_repository(folder));
-        opened.unwrap().state
+        open_repository(folder).unwrap().state
     }
 
     #[test]
@@ -1835,8 +1837,7 @@ mod tests {
     }
 
     fn search_in(folder: &Path, text: &str) -> Search {
-        let folder = folder.to_str().unwrap().to_string();
-        tauri::async_runtime::block_on(crate::search(folder, text.into())).unwrap()
+        search(folder, text).unwrap()
     }
 
     /// What a search of `folder` shows, one "path:line text" per hit.
@@ -1930,11 +1931,6 @@ mod tests {
         );
     }
 
-    fn read_in(folder: &Path, path: &str) -> Result<Option<String>, String> {
-        let folder = folder.to_str().unwrap().to_string();
-        tauri::async_runtime::block_on(crate::read_file(folder, path.into()))
-    }
-
     #[test]
     fn a_file_of_the_repository_is_read_and_a_binary_one_has_no_text() {
         let dir = branched(&[]);
@@ -1942,10 +1938,10 @@ mod tests {
         write(&dir.0, "a.bin", "a\0b");
 
         assert_eq!(
-            read_in(&dir.0, "uma pasta/são três.txt"),
+            read_file(&dir.0, "uma pasta/são três.txt"),
             Ok(Some("one\r\ntwo\n".into()))
         );
-        assert_eq!(read_in(&dir.0, "a.bin"), Ok(None));
+        assert_eq!(read_file(&dir.0, "a.bin"), Ok(None));
     }
 
     #[test]
@@ -1970,7 +1966,7 @@ mod tests {
             absolute.to_str().unwrap().to_string(),
             "door/secret.txt".to_string(),
         ] {
-            let read = read_in(&dir.0, &path);
+            let read = read_file(&dir.0, &path);
             assert!(read.is_err(), "{path}: {read:?}");
         }
         // Only the junction: removing the folder must not reach through it.
