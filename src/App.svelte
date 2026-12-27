@@ -6,9 +6,9 @@
   import { onMount, tick } from "svelte";
   import { blockKeys } from "./blocks";
   import { readDiff } from "./diff";
-  import { sortByPath, type ChangedFile } from "./files";
+  import { showsByItself, sortByPath, type ChangedFile } from "./files";
   import FileView, { type Kept } from "./FileView.svelte";
-  import { neighbour, nextPending, shortcut, type Action } from "./keys";
+  import { afterReview, neighbour, nextPending, shortcut, type Action } from "./keys";
   import { migrateMarks, reviewedBlocks, reviewState, saveBlockMark, saveMark, type Marks } from "./marks";
   import { orderByMap, readPlan } from "./plan";
   import PlanView from "./PlanView.svelte";
@@ -62,6 +62,27 @@
   const off = $derived(listed.filter((item) => item.reason === null));
   const reason = $derived(listed.find((item) => item.file === selected)?.reason);
   const done = $derived(listed.filter(({ file }) => reviewState(marks, file) === "reviewed").length);
+  /** Nothing has changed, and nothing is open. */
+  const empty = $derived(Boolean(repository) && !plan && !gone && !searching && !selected && !repository!.files.length);
+
+  function footer(file: ChangedFile) {
+    const files = listed.map((item) => item.file);
+    if (!files.includes(file)) return undefined;
+    const reviewed = (other: ChangedFile) => reviewState(marks, other) === "reviewed";
+    const { button, next } = afterReview(files, file, reviewed);
+    return {
+      button,
+      next: next?.path.split("/").at(-1),
+      busy,
+      reviewed: reviewed(file),
+      onreview: () => {
+        act("review");
+        // With nowhere to go, the keyboard stays on the code.
+        view?.focus();
+      },
+      onunmark: () => mark(file, false),
+    };
+  }
 
   function mark(file: ChangedFile, reviewed: boolean) {
     marks = saveMark(localStorage, repository!.root, repository!.branch, file, reviewed);
@@ -93,7 +114,8 @@
       baseline: opened.state,
       state: () => invoke<string>("repository_state", { folder: opened.root }),
       paused: () => getCurrentWindow().isMinimized(),
-      changed: () => (stale = true),
+      // With nothing being read, the first changes come in without asking.
+      changed: () => (showsByItself(files.length, selected) && !busy ? refresh() : (stale = true)),
     });
   }
 
@@ -124,6 +146,8 @@
         kept = reading && { ...reading, path: outside.path };
       }
     } catch (reason) {
+      // Also after a refresh nobody asked for: the button stays, to try again.
+      stale = true;
       failed = String(reason);
     } finally {
       busy = false;
@@ -251,6 +275,15 @@
     if (next) go(next);
   }
 
+  let tip = $state<{ text: string; top: number }>();
+
+  /** Beside `event`'s button, level with it. */
+  function hint(event: Event, text: string) {
+    const button = event.currentTarget as HTMLElement;
+    const sheet = button.closest(".sheet")!;
+    tip = { text, top: button.getBoundingClientRect().top - sheet.getBoundingClientRect().top + 6 };
+  }
+
   /** Opens from the keyboard: the focus and the list follow. */
   async function go(next: ChangedFile | "plan") {
     if (next !== selected) choose(next);
@@ -266,7 +299,14 @@
   {const slash = $derived(file.path.lastIndexOf("/") + 1)}
   {const review = $derived(reviewState(marks, file))}
   <li class={[review, file === selected && "open"]}>
-    <button aria-current={file === selected} onclick={() => choose(file)}>
+    <button
+      aria-current={file === selected}
+      onclick={() => choose(file)}
+      onpointerenter={(event) => hint(event, file.path)}
+      onfocus={(event) => hint(event, file.path)}
+      onpointerleave={() => (tip = undefined)}
+      onblur={() => (tip = undefined)}
+    >
       <span class="folder">{file.path.slice(0, slash)}</span>{file.path.slice(slash)}
       {#if file.status !== "changed"}<span class="status">{file.status}</span>{/if}
       {#if file === selected && file.blocks?.length}
@@ -285,6 +325,19 @@
       {/if}
     </button>
   </li>
+{/snippet}
+
+<!-- A button, so that with only the dots showing its words can be reached by the keyboard too. -->
+{#snippet note(text: string, mark: string)}
+  <button
+    type="button"
+    class="note"
+    data-mark={mark}
+    onpointerenter={(event) => hint(event, text)}
+    onfocus={(event) => hint(event, text)}
+    onpointerleave={() => (tip = undefined)}
+    onblur={() => (tip = undefined)}>{text}</button
+  >
 {/snippet}
 
 {#snippet notice()}
@@ -348,7 +401,7 @@
     </dl>
   </div>
   {#if repository}
-    <div class="sheet">
+    <div class={["sheet", searching && "searching"]}>
       {#key repository.root}
         <Search
           bind:this={search}
@@ -358,26 +411,30 @@
           onclose={closeSearch}
         />
       {/key}
-      <nav aria-labelledby="files-title" hidden={searching}>
+      <nav aria-labelledby="files-title" hidden={searching || empty}>
         {#if plan}
           <button
             class="plan"
             aria-current={selected === "plan"}
             aria-keyshortcuts="p"
-            onclick={() => choose("plan")}>Plan <kbd>P</kbd></button
+            onclick={() => choose("plan")}
+            onpointerenter={(event) => hint(event, "Plan")}
+            onfocus={(event) => hint(event, "Plan")}
+            onpointerleave={() => (tip = undefined)}
+            onblur={() => (tip = undefined)}><span class="title">Plan</span> <kbd>P</kbd></button
           >
         {/if}
         <h2 id="files-title">
-          {route ? "Diff map" : "Files"}
+          <span class="title">{route ? "Diff map" : "Files"}</span>
           {#if repository.files.length}<span class="count">{done} of {repository.files.length}</span>{/if}
         </h2>
         {#if read && "problem" in read}
-          <p class="note">No plan. {read.problem}</p>
+          {@render note(`No plan. ${read.problem}`, "!")}
         {:else if !route}
-          <p class="note">The diff map has not been written yet.</p>
+          {@render note("The diff map has not been written yet.", "!")}
         {/if}
         {#if repository.files.length === 0}
-          <p>Nothing has changed since this branch left the main branch.</p>
+          {@render note("No changes yet", "–")}
         {:else if route}
           <ul class="route">
             {#each mapped as { file, reason } (file.path)}
@@ -385,7 +442,7 @@
             {/each}
           </ul>
           {#if off.length}
-            <p class="note">Off the map: the agent gave no reason for these</p>
+            {@render note("Off the map: the agent gave no reason for these", "–")}
             <ul>
               {#each off as { file } (file.path)}
                 {@render item(file, null)}
@@ -409,8 +466,8 @@
             bind:this={view}
             {file}
             {reason}
-            reviewed={reviewState(marks, file) === "reviewed"}
-            onmark={(reviewed) => mark(file, reviewed)}
+            offMap={route && off.some((item) => item.file === file)}
+            footer={footer(file)}
             kept={kept?.path === file.path ? kept : undefined}
             blocks={reviewedBlocks(marks, file)}
             onblock={(index, reviewed) => markBlock(file, index, reviewed)}
@@ -418,6 +475,18 @@
         {/key}
       {:else if gone}
         <p class="gone">{gone} has no changes any more.</p>
+      {:else if empty}
+        <div class="nothing">
+          <span class="route-ahead" aria-hidden="true"></span>
+          <div>
+            <h2>No changes yet</h2>
+            <p>This branch matches {repository.main}. When the agent edits a file, it appears here with the reason it changed.</p>
+          </div>
+        </div>
+      {/if}
+      {#if tip}
+        <!-- With only the dots showing, the name of the one pointed at or reached by the keyboard. -->
+        <span class="tip" aria-hidden="true" style:top="{tip.top}px">{tip.text}</span>
       {/if}
     </div>
   {:else}
@@ -441,8 +510,11 @@
 
   /* The changes: a sheet laid on the background. */
   .sheet {
+    position: relative;
+    container-type: inline-size;
     display: grid;
-    grid-template: minmax(0, 1fr) / 345px minmax(0, 1fr);
+    grid-template: minmax(0, 1fr) / auto minmax(0, 1fr);
+    min-width: 0;
     min-height: 0;
     border-top: 1px solid var(--separator);
     border-left: 1px solid var(--separator);
@@ -452,13 +524,18 @@
   }
 
   h2 {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
     margin: 0;
     font-size: 14px;
     font-weight: normal;
   }
 
   .plan {
-    display: block;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
     width: 100%;
     margin-bottom: 8px;
     padding: 4px 12px;
@@ -477,7 +554,15 @@
   }
 
   .note {
+    display: block;
+    width: 100%;
+    margin: 8px 0;
+    padding: 0 12px;
+    border: none;
+    background: none;
     color: var(--secondary);
+    text-align: left;
+    cursor: default;
   }
 
   .reason {
@@ -499,6 +584,8 @@
     left: 17px;
     width: 2px;
     background: var(--route);
+    /* It crosses the dot, which with only the dots showing is all there is to click. */
+    pointer-events: none;
   }
 
   .route li.reviewed::before {
@@ -542,8 +629,8 @@
   }
 
   .count {
-    margin-left: 8px;
     color: var(--secondary);
+    white-space: nowrap;
   }
 
   .blocks,
@@ -571,14 +658,148 @@
     color: var(--secondary);
   }
 
+  nav,
+  .sheet > :global(aside) {
+    width: 345px;
+  }
+
+  .searching > :global(aside) {
+    width: min(345px, 60cqi);
+  }
+
+  .nothing {
+    display: flex;
+    grid-column: 1 / -1;
+    align-self: center;
+    gap: 24px;
+    max-width: 460px;
+    padding: 0 clamp(32px, 4vw, 72px) 8vh;
+  }
+
+  /* The route that is to come: two files of the map, still empty. */
+  .route-ahead {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    justify-content: space-between;
+    width: 15px;
+    margin: 9px 0;
+    background: linear-gradient(var(--separator), var(--separator)) center / 2px calc(100% - 30px) no-repeat;
+  }
+
+  .route-ahead::before,
+  .route-ahead::after {
+    content: "";
+    box-sizing: border-box;
+    height: 15px;
+    border: 2px solid var(--route);
+    border-radius: 50%;
+  }
+
+  .route-ahead::after {
+    border-color: var(--separator);
+  }
+
+  .nothing h2 {
+    margin: 0 0 10px;
+    padding: 0;
+    font-size: 25px;
+    line-height: 1.3;
+  }
+
+  .nothing p {
+    margin: 0;
+    color: var(--secondary);
+    font-size: 15.5px;
+    line-height: 1.6;
+  }
+
+  .tip {
+    display: none;
+  }
+
+  /* Little room for the changes: the map keeps only its dots, and the names show one at a time. */
+  @container (max-width: 879px) {
+    nav {
+      width: 60px;
+      scrollbar-width: none;
+    }
+
+    nav .title,
+    nav li button > * {
+      position: absolute;
+      overflow: hidden;
+      width: 1px;
+      height: 1px;
+      clip-path: inset(50%);
+    }
+
+    /* Only the mark: the words show beside it. */
+    .note {
+      padding: 0;
+      font-size: 0;
+      text-align: center;
+    }
+
+    .note::after {
+      content: attr(data-mark);
+      font-size: 13px;
+    }
+
+    nav h2,
+    .plan {
+      justify-content: center;
+      padding: 0;
+    }
+
+    .count {
+      font-size: 13px;
+    }
+
+    .plan kbd {
+      margin: 0;
+    }
+
+    /* The names are still there to be read out. */
+    nav li button {
+      height: 36px;
+      overflow: hidden;
+      padding: 0;
+      font-size: 0;
+    }
+
+    nav li::after {
+      left: 25px;
+      top: 13px;
+    }
+
+    nav .route li::before {
+      left: 29px;
+    }
+
+    .tip {
+      display: block;
+      position: absolute;
+      z-index: 20;
+      left: 64px;
+      padding: 2px 8px;
+      border: 1px solid var(--separator);
+      border-radius: 5px;
+      background: var(--open-file);
+      font: 13px/1.5 "IBM Plex Mono", monospace;
+      width: max-content;
+      max-width: 320px;
+      pointer-events: none;
+    }
+  }
+
   nav {
     overflow-y: auto;
     padding: 8px 0;
     border-right: 1px solid var(--separator);
   }
 
-  h2,
-  nav p {
+  h2 {
     padding: 0 12px;
   }
 

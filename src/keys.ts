@@ -53,3 +53,10 @@ export function nextPending<T>(files: T[], current: T | undefined, reviewed: (fi
   const after = [...files.slice(at + 1), ...files.slice(0, Math.max(at, 0))];
   return after.find((file) => !reviewed(file));
 }
+
+/** What is left to do with the open file, for the button under it. */
+export function afterReview<T>(files: T[], current: T, reviewed: (file: T) => boolean) {
+  const next = nextPending(files, current, reviewed);
+  const button = !reviewed(current) ? "Mark reviewed" : next !== undefined ? "Next file" : "All reviewed";
+  return { button, next } as const;
+}
