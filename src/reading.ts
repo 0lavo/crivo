@@ -215,7 +215,7 @@ export function projectReading(outside: Outside) {
     const before = reading.repository;
     if (!back || !before) return false;
     const changed = await differs(before).catch(() => false);
-    if (!changed || reading.repository !== before || reading.busy) return false;
+    if (!changed || !codeShown || reading.repository !== before || reading.busy) return false;
     await refresh();
     return true;
   }

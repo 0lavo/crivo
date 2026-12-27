@@ -389,3 +389,18 @@ test("coming back says whether it read again, for the page to give the focus bac
 
   assert.equal(await project.showCode(true), true);
 });
+
+test("leaving the code again before the check ends reads nothing", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { project, disk, open } = reading();
+  await open();
+  const read = project.now.repository;
+  await project.showCode(false);
+  disk.state = { tracked: "written again", untracked: [] };
+
+  const back = project.showCode(true);
+  await project.showCode(false);
+  await back;
+
+  assert.equal(project.now.repository, read);
+});
