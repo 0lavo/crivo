@@ -1,13 +1,12 @@
 import { diff } from "@codemirror/merge";
+import { lines } from "./diff.ts";
 
 /** Where line `line` (from 1) of the file's text `before` is in its text `after`. */
 export function sameLine(before: string, after: string, line: number): number {
-  let lines = 0;
   // The library compares characters: one per line, the same for equal lines.
   const ids = new Map<string, string>();
   const encode = (text: string) =>
-    text
-      .split("\n")
+    lines(text)
       .map((line) => {
         let id = ids.get(line);
         // shortcut: skips the surrogates and runs out after 63 000 different lines.
@@ -17,8 +16,6 @@ export function sameLine(before: string, after: string, line: number): number {
       .join("");
   const old = encode(before);
   const current = encode(after);
-  // The text ends in a line break: what follows it is not a line.
-  lines = current.length - (after.endsWith("\n") ? 1 : 0);
   let at = line - 1;
   let added = 0;
   // It runs on the interface's thread: past 100 ms the library settles for a rougher answer.
@@ -32,5 +29,5 @@ export function sameLine(before: string, after: string, line: number): number {
     }
     added = change.toB - change.toA;
   }
-  return Math.max(1, Math.min(at + added + 1, lines));
+  return Math.max(1, Math.min(at + added + 1, current.length));
 }
