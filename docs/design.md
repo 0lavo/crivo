@@ -23,6 +23,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - Com o foco no terminal, as teclas são do Claude Code; F6 sai dele (e volta). Ctrl+1, Ctrl+2 e Ctrl+3 continuam a ser do Crivo. Shift+Enter faz uma linha nova num agente (no PowerShell é do PowerShell); Ctrl+V cola; Ctrl+C com texto selecionado copia. F5 e Ctrl+R não recarregam a app; se a página recarregar de outra forma, a sessão acaba.
 - Um caminho de um ficheiro alterado, escrito no terminal, abre a sua diff ao clicar. É a única coisa clicável: uma ligação escrita no terminal (OSC 8) é só texto, para o Crivo nunca abrir uma página web.
 - Quando o programa de um terminal termina, diz isso e oferece abrir outro.
+- O Claude Code abre em ecrã inteiro (`CLAUDE_CODE_NO_FLICKER=1`), o único desenho dele que aceita cliques, a não ser que eu tenha escolhido outro nas definições dele. Sem isso, fechar uma sessão nos primeiros segundos deixava-o no desenho clássico.
 
 ### Plano automático
 - Não há ecrã novo. Quando o Crivo pede o plano, o texto aparece no terminal do Claude Code e a lateral continua em "Working". O pedido é feito uma vez; se falhar, fica sem plano e sem aviso ([ADR 0007](adr/0007-agentes-pelos-hooks.md)).
