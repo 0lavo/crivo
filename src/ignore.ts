@@ -20,14 +20,12 @@ export function splitIgnored<T extends Ignorable>(files: T[], ignored: string[])
 }
 
 /** What `repository_state` says: the untracked files apart, each with its size and date. */
-export type State = { tracked: string; untracked: [path: string, stamp: string][] };
+export type State = { tracked: string; untracked: { path: string; stamp: string; folders: string[] }[] };
 
 /** What a refresh could show differently: the state without what is ignored. */
-export function seenState({ tracked, untracked }: State, ignored: string[], hidden: { rules: string[] }[]) {
-  // A folder's rule counts while it hides something: only then is it known to hold nothing Git tracks.
-  const folders = hidden.flatMap(({ rules }) => rules).filter((rule) => rule.endsWith("/"));
-  const seen = untracked.filter(([path]) => !ignored.includes(path) && !folders.some((folder) => path.startsWith(folder)));
-  return JSON.stringify([tracked, seen]);
+export function seenState({ tracked, untracked }: State, ignored: string[]) {
+  const files = untracked.map((file) => ({ ...file, untracked: true }));
+  return JSON.stringify([tracked, splitIgnored(files, ignored).shown]);
 }
 
 type Store = Pick<Storage, "getItem" | "setItem">;

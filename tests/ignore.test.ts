@@ -40,23 +40,20 @@ test("what was ignored is kept for that repository until it is taken back", () =
 });
 
 test("a change to ignored files only is not one to tell of", () => {
-  const state = (log: string, other = "1", tracked = "t") => ({
-    tracked,
-    untracked: [["logs/a.log", log], ["new.ts", other], ["notes.txt", log]] as [string, string][],
-  });
-  const seen = (now: ReturnType<typeof state>) => seenState(now, ["logs/", "notes.txt"], [{ rules: ["logs/"] }]);
+  const found = (path: string, stamp: string) => ({ path, stamp, folders: folders(path) });
+  const seen = (untracked: ReturnType<typeof found>[], tracked = "t") => seenState({ tracked, untracked }, ["logs/", "notes.txt"]);
+  const opened = seen([found("logs/a.log", "1"), found("new.ts", "1"), found("notes.txt", "1")]);
 
-  assert.equal(seen(state("2")), seen(state("1")));
-  // Another file is written into the ignored folder.
-  const more = { ...state("1"), untracked: [...state("1").untracked, ["logs/b.log", "1"] as [string, string]] };
-  assert.equal(seen(more), seen(state("1")));
-  assert.notEqual(seen(state("1", "2")), seen(state("1")));
-  assert.notEqual(seen(state("1", "1", "u")), seen(state("1")));
+  assert.equal(seen([found("logs/a.log", "2"), found("new.ts", "1"), found("notes.txt", "2")]), opened);
+  assert.notEqual(seen([found("logs/a.log", "1"), found("new.ts", "2"), found("notes.txt", "1")]), opened);
+  assert.notEqual(seen([found("logs/a.log", "1"), found("new.ts", "1"), found("notes.txt", "1")], "u"), opened);
+  // The ignored folder was empty when the repository was read.
+  assert.equal(seen([found("logs/c.log", "1")]), seen([]));
 });
 
-test("a folder's rule that hides nothing does not hide a change either", () => {
-  const state = (stamp: string) => ({ tracked: "t", untracked: [["src/new.ts", stamp]] as [string, string][] });
-  assert.notEqual(seenState(state("2"), ["src/"], []), seenState(state("1"), ["src/"], []));
+test("a rule for a folder that holds what Git tracks does not hide a change either", () => {
+  const state = (stamp: string) => ({ tracked: "t", untracked: [{ path: "src/new.ts", stamp, folders: [] }] });
+  assert.notEqual(seenState(state("2"), ["src/"]), seenState(state("1"), ["src/"]));
 });
 
 test("a damaged record ignores nothing", () => {

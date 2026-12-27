@@ -34,9 +34,17 @@ pub struct Repository {
 #[derive(Debug, Default, PartialEq, serde::Serialize)]
 pub struct State {
     pub tracked: String,
-    /// Each file Git does not track, with its size and date: the ignored ones are left out of the
-    /// comparison.
-    pub untracked: Vec<(String, String)>,
+    /// The files Git does not track, apart, so that the ignored ones can be left out.
+    pub untracked: Vec<Untracked>,
+}
+
+#[derive(Debug, PartialEq, serde::Serialize)]
+pub struct Untracked {
+    pub path: String,
+    /// Its size and date.
+    pub stamp: String,
+    /// The folders it can be ignored with.
+    pub folders: Vec<String>,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -228,28 +236,43 @@ pub fn open_repository(folder: &Path) -> Result<Repository, OpenError> {
     Ok(repository)
 }
 
-/// Gives each untracked file the folders it can be ignored with: those with nothing Git tracks, so
-/// that ignoring one never hides new files among tracked ones.
+/// Gives each untracked file the folders it can be ignored with.
 fn set_folders(root: &Path, files: &mut [ChangedFile]) -> Result<(), OpenError> {
     if !files.iter().any(|file| file.untracked) {
         return Ok(());
     }
-    let index = read(root, &["ls-files", "-z"])?;
     // Also what the branch removed: what is new beside it is part of the same change.
     let changed = files.iter().filter(|file| !file.untracked);
-    let followed: HashSet<String> = index
-        .split_terminator('\0')
-        .chain(changed.map(|file| file.path.as_str()))
-        .flat_map(folders_of)
-        .map(str::to_string)
-        .collect();
+    let followed = followed_folders(root, changed.map(|file| file.path.as_str()))?;
     for file in files.iter_mut().filter(|file| file.untracked) {
-        file.folders = folders_of(&file.path)
-            .filter(|folder| !followed.contains(*folder))
-            .map(str::to_string)
-            .collect();
+        file.folders = ignorable(&file.path, &followed);
     }
     Ok(())
+}
+
+/// The folders that hold something Git tracks or a change names, in lower case: on Windows, "Src"
+/// is the folder Git knows as "src".
+fn followed_folders<'a>(
+    root: &Path,
+    changed: impl Iterator<Item = &'a str>,
+) -> Result<HashSet<String>, OpenError> {
+    let index = read(root, &["ls-files", "-z"])?;
+    let mut followed: HashSet<String> = index
+        .split_terminator('\0')
+        .flat_map(folders_of)
+        .map(str::to_lowercase)
+        .collect();
+    followed.extend(changed.flat_map(folders_of).map(str::to_lowercase));
+    Ok(followed)
+}
+
+/// The folders an untracked file can be ignored with: those with nothing Git tracks, so that
+/// ignoring one never hides new files among tracked ones.
+fn ignorable(path: &str, followed: &HashSet<String>) -> Vec<String> {
+    folders_of(path)
+        .filter(|folder| !followed.contains(&folder.to_lowercase()))
+        .map(str::to_string)
+        .collect()
 }
 
 /// Every folder that holds `path`, the outermost first, as "a/" and "a/b/".
@@ -658,9 +681,18 @@ pub fn state(folder: &Path) -> Result<State, OpenError> {
     {
         tracked += &format!("\0{}", stamp(path));
     }
+    let followed = if untracked.is_empty() {
+        HashSet::new()
+    } else {
+        followed_folders(root, changed.iter().map(|record| record.path.as_str()))?
+    };
     let untracked = untracked
         .split_terminator('\0')
-        .map(|path| (path.to_string(), stamp(path)))
+        .map(|path| Untracked {
+            path: path.to_string(),
+            stamp: stamp(path),
+            folders: ignorable(path, &followed),
+        })
         .collect();
     Ok(State { tracked, untracked })
 }
@@ -1803,7 +1835,7 @@ mod tests {
         let now = state(&dir.0);
         assert_eq!(now.tracked, opened.tracked);
         assert_ne!(now.untracked, opened.untracked);
-        assert_eq!(now.untracked[0].0, "new.log");
+        assert_eq!(now.untracked[0].path, "new.log");
     }
 
     #[test]
@@ -2175,6 +2207,20 @@ mod tests {
                 ("src/out/a.json".to_string(), vec!["src/out/".to_string()]),
             ]
         );
+    }
+
+    #[test]
+    fn a_folder_renamed_only_in_case_still_holds_what_git_tracks() {
+        let dir = branched(&["src/kept.ts"]);
+        std::fs::rename(dir.0.join("src"), dir.0.join("Src")).unwrap();
+        write(&dir.0, "Src/other.ts", "new\n");
+
+        let files = open_repository(&dir.0).unwrap().files;
+        let other = files
+            .iter()
+            .find(|file| file.path == "Src/other.ts")
+            .unwrap();
+        assert_eq!(other.folders, Vec::<String>::new());
     }
 
     #[test]

@@ -159,7 +159,7 @@
       // Both seen with the rules as they are now: what is ignored changes without a word.
       state: async () => {
         const found = await invoke<State>("repository_state", { folder: opened.root });
-        const seen = (state: State) => seenState(state, ignored, split.hidden);
+        const seen = (state: State) => seenState(state, ignored);
         return seen(found) === seen(opened.state) ? "as opened" : "changed";
       },
       paused: () => getCurrentWindow().isMinimized(),
