@@ -19,7 +19,7 @@ export function closingQuestion(lost: string[], leaving: Leaving, name: string) 
   const all = one ? lost[0] : `${lost.slice(0, -1).join(", ")} and ${lost.at(-1)}`;
   const them = one ? "it" : "them";
   return {
-    text: `${all} ${one ? "is" : "are"} open in ${name}. ${ends} ends ${them}, and what was typed and not sent is lost.`,
+    text: `${all} ${one ? "is" : "are"} open in ${name}. ${ends} ends ${them} and the programs started from ${them}, and what was typed and not sent is lost.`,
     yes: `End ${them} and ${then}`,
   };
 }
