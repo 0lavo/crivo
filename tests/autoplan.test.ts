@@ -16,7 +16,12 @@ ${entries}`;
 const changes = (text: string | null, ...paths: string[]): Changes => ({
   branch: "feat/x",
   plan: text,
+  plan_unreadable: false,
   files: paths.map((path) => ({ path, untracked: false })),
+});
+
+test("asks nothing of a plan that is there and cannot be read", () => {
+  assert.equal(planProblem({ ...changes(null, "a.ts"), plan_unreadable: true }, []), null);
 });
 
 test("says what is wrong with the plan of a request that changed files", () => {
