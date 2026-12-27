@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addExtra, renameExtra, type Extra, type Program } from "../src/terminals.ts";
+import { addExtra, chosenAfterStart, renameExtra, termId, type Extra, type Program } from "../src/terminals.ts";
 
 const added = (...programs: Program[]) => programs.reduce<Extra[]>(addExtra, []);
 const names = (list: Extra[]) => list.map((extra) => extra.name);
@@ -33,4 +33,12 @@ test("a terminal is renamed, and an empty name leaves it as it was", () => {
   const renamed = renameExtra(list, list[1].key, "  dev server ");
   assert.deepEqual(names(renamed), ["Terminal", "dev server"]);
   assert.deepEqual(names(renameExtra(renamed, list[1].key, "   ")), ["Terminal", "dev server"]);
+});
+
+test("Claude Code starting leaves a chosen terminal on screen", () => {
+  const list = addExtra([], "shell");
+  assert.equal(chosenAfterStart(list, termId(list[0])), termId(list[0]));
+  // A subagent of the last Claude Code, or a terminal that is no longer listed.
+  assert.equal(chosenAfterStart(list, "a1b2"), "main");
+  assert.equal(chosenAfterStart([], termId(list[0])), "main");
 });

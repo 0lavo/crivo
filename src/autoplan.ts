@@ -6,7 +6,7 @@ export type Changes = {
   branch: string;
   plan: string | null;
   plan_unreadable: boolean;
-  files: { path: string; untracked: boolean }[];
+  files: { path: string; untracked: boolean; folders: string[] }[];
 };
 
 /** The most files named in one request: a generated folder can hold thousands. */

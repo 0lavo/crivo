@@ -17,5 +17,11 @@ export function addExtra(list: Extra[], program: Program): Extra[] {
   return [...list, { key: ++keys, program, name, open: true }];
 }
 
+export const termId = (extra: Extra) => `term:${extra.key}`;
+
+/** What stays chosen when a `claude` starts: a terminal still listed; all else was of the last one. */
+export const chosenAfterStart = (list: Extra[], chosen: string) =>
+  list.some((extra) => termId(extra) === chosen) ? chosen : "main";
+
 export const renameExtra = (list: Extra[], key: number, name: string) =>
   list.map((extra) => (extra.key === key && name.trim() ? { ...extra, name: name.trim() } : extra));

@@ -17,7 +17,7 @@ const changes = (text: string | null, ...paths: string[]): Changes => ({
   branch: "feat/x",
   plan: text,
   plan_unreadable: false,
-  files: paths.map((path) => ({ path, untracked: false })),
+  files: paths.map((path) => ({ path, untracked: false, folders: [] })),
 });
 
 test("asks nothing of a plan that is there and cannot be read", () => {
@@ -42,7 +42,7 @@ test("says what is wrong with the plan of a request that changed files", () => {
 });
 
 test("asks nothing when no file changed, or only ignored ones and the plan's own folder", () => {
-  const untracked = (...paths: string[]) => paths.map((path) => ({ path, untracked: true }));
+  const untracked = (...paths: string[]) => paths.map((path) => ({ path, untracked: true, folders: path.startsWith("dist/") ? ["dist/"] : [] }));
   const request = (files: Changes["files"]) => ({ ...changes(null), files });
 
   assert.equal(planProblem(changes(null), []), null);

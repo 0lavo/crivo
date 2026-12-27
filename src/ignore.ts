@@ -2,18 +2,30 @@
  * The files Crivo was told to leave out of the list: kept per repository in the app's own storage,
  * never in the repository. A rule is a file's path, or a folder's, ending in "/".
  */
-const covers = (rule: string, path: string) => (rule.endsWith("/") ? path.startsWith(rule) : path === rule);
+type Ignorable = { path: string; untracked: boolean; folders: string[] };
 
-/** Only what Git does not track yet can be ignored: a tracked file always shows. */
-export function splitIgnored<T extends { path: string; untracked: boolean }>(files: T[], ignored: string[]) {
+/**
+ * Only what Git does not track yet can be ignored: a tracked file always shows. A folder's rule
+ * takes the file only while that folder is one it can be ignored with.
+ */
+export function splitIgnored<T extends Ignorable>(files: T[], ignored: string[]) {
   const shown: T[] = [];
   const hidden: { file: T; rules: string[] }[] = [];
   for (const file of files) {
-    const rules = file.untracked ? ignored.filter((rule) => covers(rule, file.path)) : [];
+    const rules = file.untracked ? ignored.filter((rule) => rule === file.path || file.folders.includes(rule)) : [];
     if (rules.length) hidden.push({ file, rules });
     else shown.push(file);
   }
   return { shown, hidden };
+}
+
+/** What `repository_state` says: the untracked files apart, each with its size and date. */
+export type State = { tracked: string; untracked: { path: string; stamp: string; folders: string[] }[] };
+
+/** What a refresh could show differently: the state without what is ignored. */
+export function seenState({ tracked, untracked }: State, ignored: string[]) {
+  const files = untracked.map((file) => ({ ...file, untracked: true }));
+  return JSON.stringify([tracked, splitIgnored(files, ignored).shown]);
 }
 
 type Store = Pick<Storage, "getItem" | "setItem">;
@@ -40,10 +52,6 @@ export const ignore = (store: Store, root: string, rule: string) =>
 
 export const stopIgnoring = (store: Store, root: string, rules: string[]) =>
   save(store, root, loadIgnored(store, root).filter((held) => !rules.includes(held)));
-
-/** Every folder that holds `path`, the outermost first, as rules. */
-export const foldersOf = (path: string) =>
-  [...path.matchAll(/\//g)].map((slash) => path.slice(0, slash.index + 1));
 
 /**
  * The file that was open, after another reading: under the same name, or else the one it was renamed

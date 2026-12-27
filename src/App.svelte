@@ -12,7 +12,7 @@
   import { readDiff } from "./diff";
   import { showsByItself, sortByPath, type ChangedFile } from "./files";
   import FileView, { type Kept } from "./FileView.svelte";
-  import { foldersOf, ignore, loadIgnored, reopened, splitIgnored, stopIgnoring } from "./ignore";
+  import { ignore, loadIgnored, reopened, seenState, splitIgnored, stopIgnoring, type State } from "./ignore";
   import Ignored from "./Ignored.svelte";
   import { afterReview, forCrivo, neighbour, nextPending, shortcut, type Action } from "./keys";
   import { clampDivide, defaultDivide, loadDivide, loadView, saveDivide, saveView, startedIn, type View } from "./layout";
@@ -27,7 +27,7 @@
   import Start from "./Start.svelte";
   import Subagent from "./Subagent.svelte";
   import TerminalPane from "./TerminalPane.svelte";
-  import { addExtra, renameExtra, type Extra, type Program } from "./terminals";
+  import { addExtra, chosenAfterStart, renameExtra, termId, type Extra, type Program } from "./terminals";
   import TitleBar from "./TitleBar.svelte";
   import { watch } from "./watch";
 
@@ -38,7 +38,7 @@
     files: ChangedFile[];
     plan: string | null;
     plan_unreadable: boolean;
-    state: string;
+    state: State;
   };
 
   // `raw`: file contents are only read, never changed.
@@ -155,8 +155,13 @@
     failed = "";
     stopWatching?.();
     stopWatching = watch({
-      baseline: opened.state,
-      state: () => invoke<string>("repository_state", { folder: opened.root }),
+      baseline: "as opened",
+      // Both seen with the rules as they are now: what is ignored changes without a word.
+      state: async () => {
+        const found = await invoke<State>("repository_state", { folder: opened.root });
+        const seen = (state: State) => seenState(state, ignored);
+        return seen(found) === seen(opened.state) ? "as opened" : "changed";
+      },
       paused: () => getCurrentWindow().isMinimized(),
       // With nothing being read, the first changes come in without asking.
       changed: () => (showsByItself(split.shown.length, selected) && !busy ? refresh(true) : (stale = true)),
@@ -258,7 +263,6 @@
     if (await panes[extra.key]?.busy()) return `${extra.name} (running a command)`;
   }
 
-  const termId = (extra: Extra) => `term:${extra.key}`;
   const extra = $derived(extras.find((extra) => termId(extra) === chosen));
   /** The keyboard to the terminal on screen. */
   const focusTerminal = () => (extra ? panes[extra.key] : agent)?.focus();
@@ -320,7 +324,7 @@
     if (!file.untracked) return;
     const items = [
       { label: "Ignore file", onpick: () => ignoreRule(file.path) },
-      ...foldersOf(file.path).map((folder) => ({ label: `Ignore folder ${folder}`, onpick: () => ignoreRule(folder) })),
+      ...file.folders.map((folder) => ({ label: `Ignore folder ${folder}`, onpick: () => ignoreRule(folder) })),
     ];
     menu!.show(items, event.currentTarget as Element, event instanceof MouseEvent ? { x: event.clientX, y: event.clientY } : undefined);
   }
@@ -353,7 +357,7 @@
 
   function newClaude() {
     session = newSession();
-    chosen = "main";
+    chosen = chosenAfterStart(extras, chosen);
     follow = autoPlan(
       () => invoke("request_snapshot", { folder: started }),
       (before) => invoke<Changes>("request_changes", { folder: started, before }),
@@ -483,7 +487,7 @@
       unreadable = true;
     }
     const diff = text === null ? null : { old: text, patch: "" };
-    return { path, status: "unchanged", old_path: null, diff, unreadable, untracked: false, version: "" };
+    return { path, status: "unchanged", old_path: null, diff, unreadable, untracked: false, folders: [], version: "" };
   }
 
   async function openHit(hit: Hit, query: string) {

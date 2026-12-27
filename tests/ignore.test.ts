@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { foldersOf, ignore, loadIgnored, reopened, splitIgnored, stopIgnoring } from "../src/ignore.ts";
+import { ignore, loadIgnored, reopened, seenState, splitIgnored, stopIgnoring } from "../src/ignore.ts";
 
-const file = (path: string, untracked = true) => ({ path, untracked });
+// Every folder of it, as for a file in folders with nothing Git tracks.
+const folders = (path: string) => [...path.matchAll(/\//g)].map((slash) => path.slice(0, slash.index + 1));
+const file = (path: string, untracked = true) => ({ path, untracked, folders: untracked ? folders(path) : [] });
 const paths = (files: { path: string }[]) => files.map((file) => file.path);
 
 test("an ignored file or folder is taken out of the list, and nothing else", () => {
@@ -37,6 +39,23 @@ test("what was ignored is kept for that repository until it is taken back", () =
   assert.deepEqual(loadIgnored(kept, "C:/a"), ["notes.txt"]);
 });
 
+test("a change to ignored files only is not one to tell of", () => {
+  const found = (path: string, stamp: string) => ({ path, stamp, folders: folders(path) });
+  const seen = (untracked: ReturnType<typeof found>[], tracked = "t") => seenState({ tracked, untracked }, ["logs/", "notes.txt"]);
+  const opened = seen([found("logs/a.log", "1"), found("new.ts", "1"), found("notes.txt", "1")]);
+
+  assert.equal(seen([found("logs/a.log", "2"), found("new.ts", "1"), found("notes.txt", "2")]), opened);
+  assert.notEqual(seen([found("logs/a.log", "1"), found("new.ts", "2"), found("notes.txt", "1")]), opened);
+  assert.notEqual(seen([found("logs/a.log", "1"), found("new.ts", "1"), found("notes.txt", "1")], "u"), opened);
+  // The ignored folder was empty when the repository was read.
+  assert.equal(seen([found("logs/c.log", "1")]), seen([]));
+});
+
+test("a rule for a folder that holds what Git tracks does not hide a change either", () => {
+  const state = (stamp: string) => ({ tracked: "t", untracked: [{ path: "src/new.ts", stamp, folders: [] }] });
+  assert.notEqual(seenState(state("2"), ["src/"]), seenState(state("1"), ["src/"]));
+});
+
 test("a damaged record ignores nothing", () => {
   for (const damaged of ["{", '{"a":1}', "[1,null]", '""']) {
     const kept = store();
@@ -46,9 +65,10 @@ test("a damaged record ignores nothing", () => {
   }
 });
 
-test("the folders a file can be ignored with, the outermost first", () => {
-  assert.deepEqual(foldersOf("README.md"), []);
-  assert.deepEqual(foldersOf(".impeccable/design/a.json"), [".impeccable/", ".impeccable/design/"]);
+test("a rule saved for a folder that now holds what Git tracks hides nothing", () => {
+  const { shown, hidden } = splitIgnored([{ path: "src/new.ts", untracked: true, folders: [] }], ["src/"]);
+  assert.deepEqual(paths(shown), ["src/new.ts"]);
+  assert.deepEqual(hidden, []);
 });
 
 test("an ignored file that is open is found again after another reading", () => {

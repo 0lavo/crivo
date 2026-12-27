@@ -1,6 +1,6 @@
 //! Everything Crivo asks Git.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::os::windows::process::CommandExt;
@@ -27,7 +27,24 @@ pub struct Repository {
     pub plan: Option<String>,
     pub plan_unreadable: bool,
     /// What `repository_state` said just before the content was read.
-    pub state: String,
+    pub state: State,
+}
+
+/// Two states are only ever compared: equal means there is nothing new.
+#[derive(Debug, Default, PartialEq, serde::Serialize)]
+pub struct State {
+    pub tracked: String,
+    /// The files Git does not track, apart, so that the ignored ones can be left out.
+    pub untracked: Vec<Untracked>,
+}
+
+#[derive(Debug, PartialEq, serde::Serialize)]
+pub struct Untracked {
+    pub path: String,
+    /// Its size and date.
+    pub stamp: String,
+    /// The folders it can be ignored with.
+    pub folders: Vec<String>,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -43,6 +60,8 @@ pub struct ChangedFile {
     pub unreadable: bool,
     /// Git does not follow it yet: only these can be ignored in Crivo.
     pub untracked: bool,
+    /// Of an untracked file: the folders it can be ignored with, as "a/" and "a/b/".
+    pub folders: Vec<String>,
     /// Changes whenever the content does: what a "reviewed" mark is kept against.
     pub version: String,
 }
@@ -211,9 +230,54 @@ pub fn open_repository(folder: &Path) -> Result<Repository, OpenError> {
         .trim_start_matches("refs/remotes/")
         .trim_start_matches("refs/heads/")
         .to_string();
+    set_folders(&repository.root, &mut repository.files)?;
     (repository.plan, repository.plan_unreadable) = read_plan(&repository.root);
     repository.state = state?;
     Ok(repository)
+}
+
+/// Gives each untracked file the folders it can be ignored with.
+fn set_folders(root: &Path, files: &mut [ChangedFile]) -> Result<(), OpenError> {
+    if !files.iter().any(|file| file.untracked) {
+        return Ok(());
+    }
+    // Also what the branch removed: what is new beside it is part of the same change.
+    let changed = files.iter().filter(|file| !file.untracked);
+    let followed = followed_folders(root, changed.map(|file| file.path.as_str()))?;
+    for file in files.iter_mut().filter(|file| file.untracked) {
+        file.folders = ignorable(&file.path, &followed);
+    }
+    Ok(())
+}
+
+/// The folders that hold something Git tracks or a change names, in lower case: on Windows, "Src"
+/// is the folder Git knows as "src".
+fn followed_folders<'a>(
+    root: &Path,
+    changed: impl Iterator<Item = &'a str>,
+) -> Result<HashSet<String>, OpenError> {
+    let index = read(root, &["ls-files", "-z"])?;
+    let mut followed: HashSet<String> = index
+        .split_terminator('\0')
+        .flat_map(folders_of)
+        .map(str::to_lowercase)
+        .collect();
+    followed.extend(changed.flat_map(folders_of).map(str::to_lowercase));
+    Ok(followed)
+}
+
+/// The folders an untracked file can be ignored with: those with nothing Git tracks, so that
+/// ignoring one never hides new files among tracked ones.
+fn ignorable(path: &str, followed: &HashSet<String>) -> Vec<String> {
+    folders_of(path)
+        .filter(|folder| !followed.contains(&folder.to_lowercase()))
+        .map(str::to_string)
+        .collect()
+}
+
+/// Every folder that holds `path`, the outermost first, as "a/" and "a/b/".
+fn folders_of(path: &str) -> impl Iterator<Item = &str> {
+    path.match_indices('/').map(|(at, _)| &path[..=at])
 }
 
 /// The plan, and whether it is there but cannot be read.
@@ -340,6 +404,7 @@ fn listing<'a>(
         diff: None,
         unreadable: false,
         untracked,
+        folders: Vec::new(),
         version: String::new(),
     };
     let mut files = BTreeMap::new();
@@ -580,36 +645,56 @@ fn piped(root: &Path, args: &[&str], input: String) -> Result<Vec<u8>, OpenError
     Ok(output.stdout)
 }
 
-/// Everything that a refresh could show differently, without reading what is in the files. Two
-/// states are only ever compared: equal means there is nothing new.
+/// Everything that a refresh could show differently, without reading what is in the files.
 // shortcut: nine Git processes, about 0.4 s on the PC, off the interface thread. Ask one
 // `git status` instead if the laptop feels it.
-pub fn state(folder: &Path) -> Result<String, OpenError> {
+pub fn state(folder: &Path) -> Result<State, OpenError> {
     let repository = read_repository(folder)?;
     let root = &repository.root;
     // A repository that cannot be shown is news too: Refresh then says why.
     let base = match main_branch(root).and_then(|main| merge_base(root, &main)) {
         Ok(base) => base,
-        Err(error) => return Ok(format!("{}\0{error}", repository.branch)),
+        Err(error) => {
+            return Ok(State {
+                tracked: format!("{}\0{error}", repository.branch),
+                untracked: Vec::new(),
+            });
+        }
     };
     let head = read(root, &["rev-parse", "HEAD"])?;
     let changed = diff_since(root, &base, &[])?;
     let untracked = untracked(root)?;
 
     // Size and date tell that a file already in the list was written again.
-    let mut state = format!(
-        "{}\0{base}\0{head}\0{changed}\0{untracked}",
-        repository.branch
-    );
+    let stamp = |path: &str| {
+        std::fs::metadata(root.join(path))
+            .map(|metadata| format!("{}:{:?}", metadata.len(), metadata.modified().ok()))
+            .unwrap_or_default()
+    };
+    let mut tracked = format!("{}\0{base}\0{head}\0{changed}", repository.branch);
     let changed = records(&changed);
-    let paths = changed.iter().map(|record| record.path.as_str());
     // The plan is kept out of Git, so it is not in either list.
-    for path in paths.chain(untracked.split_terminator('\0')).chain([PLAN]) {
-        if let Ok(metadata) = std::fs::metadata(root.join(path)) {
-            state += &format!("\0{}:{:?}", metadata.len(), metadata.modified().ok());
-        }
+    for path in changed
+        .iter()
+        .map(|record| record.path.as_str())
+        .chain([PLAN])
+    {
+        tracked += &format!("\0{}", stamp(path));
     }
-    Ok(state)
+    let followed = if untracked.is_empty() {
+        HashSet::new()
+    } else {
+        followed_folders(root, changed.iter().map(|record| record.path.as_str()))?
+    };
+    let untracked = untracked
+        .split_terminator('\0')
+        .map(|path| Untracked {
+            path: path.to_string(),
+            stamp: stamp(path),
+            folders: ignorable(path, &followed),
+        })
+        .collect();
+    Ok(State { tracked, untracked })
 }
 
 /// The changed files as a request to the Agent began: each one's version.
@@ -635,6 +720,7 @@ pub struct Changes {
 pub struct Touched {
     pub path: String,
     pub untracked: bool,
+    pub folders: Vec<String>,
 }
 
 /// What `changed_files` lists, without reading what is in the files: asked at each request.
@@ -687,13 +773,16 @@ pub fn changed_since(folder: &Path, before: &Snapshot) -> Result<Changes, OpenEr
     let differs: Option<Vec<&str>> = differs
         .as_deref()
         .map(|d| d.split_terminator('\0').collect());
-    let files = versions(root)?
-        .into_values()
+    let mut files: Vec<ChangedFile> = versions(root)?.into_values().collect();
+    set_folders(root, &mut files)?;
+    let files = files
+        .into_iter()
         .filter(|file| before.files.get(&file.path) != Some(&file.version))
         .filter(|file| file.untracked || differs.as_ref().is_none_or(|d| d.contains(&&*file.path)))
         .map(|file| Touched {
             path: file.path,
             untracked: file.untracked,
+            folders: file.folders,
         })
         .collect();
     let (plan, plan_unreadable) = read_plan(root);
@@ -858,7 +947,7 @@ fn read_repository(folder: &Path) -> Result<Repository, OpenError> {
         files: Vec::new(),
         plan: None,
         plan_unreadable: false,
-        state: String::new(),
+        state: State::default(),
     })
 }
 
@@ -1717,12 +1806,12 @@ mod tests {
     }
 
     /// What a check says about `folder` now.
-    fn state(folder: &Path) -> String {
+    fn state(folder: &Path) -> State {
         super::state(folder).unwrap()
     }
 
     /// What the app keeps to compare with: the state it was given when it opened `folder`.
-    fn state_at_open(folder: &Path) -> String {
+    fn state_at_open(folder: &Path) -> State {
         open_repository(folder).unwrap().state
     }
 
@@ -1734,6 +1823,19 @@ mod tests {
 
         commit(&dir.0);
         assert_ne!(state(&dir.0), opened);
+    }
+
+    #[test]
+    fn what_git_does_not_track_is_told_apart_in_the_state() {
+        let dir = branched(&["a.txt"]);
+        write(&dir.0, "new.log", "1\n");
+        let opened = state_at_open(&dir.0);
+        write(&dir.0, "new.log", "22\n");
+
+        let now = state(&dir.0);
+        assert_eq!(now.tracked, opened.tracked);
+        assert_ne!(now.untracked, opened.untracked);
+        assert_eq!(now.untracked[0].path, "new.log");
     }
 
     #[test]
@@ -2079,6 +2181,46 @@ mod tests {
             .unwrap();
 
         assert!(changed_since(&dir.0, &before).unwrap().plan_unreadable);
+    }
+
+    #[test]
+    fn a_folder_with_a_file_git_tracks_cannot_be_ignored() {
+        let dir = branched(&["src/kept.ts", "gone/old.ts"]);
+        write(&dir.0, "src/new.ts", "new\n");
+        write(&dir.0, "src/out/a.json", "{}\n");
+        write(&dir.0, "gone/new.ts", "new\n");
+        run(&dir.0, &["rm", "-q", "gone/old.ts"]);
+
+        let folders: Vec<(String, Vec<String>)> = open_repository(&dir.0)
+            .unwrap()
+            .files
+            .into_iter()
+            .filter(|file| file.untracked)
+            .map(|file| (file.path, file.folders))
+            .collect();
+        // "gone/" still holds what Git tracked there: its removal.
+        assert_eq!(
+            folders,
+            [
+                ("gone/new.ts".to_string(), vec![]),
+                ("src/new.ts".to_string(), vec![]),
+                ("src/out/a.json".to_string(), vec!["src/out/".to_string()]),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_folder_renamed_only_in_case_still_holds_what_git_tracks() {
+        let dir = branched(&["src/kept.ts"]);
+        std::fs::rename(dir.0.join("src"), dir.0.join("Src")).unwrap();
+        write(&dir.0, "Src/other.ts", "new\n");
+
+        let files = open_repository(&dir.0).unwrap().files;
+        let other = files
+            .iter()
+            .find(|file| file.path == "Src/other.ts")
+            .unwrap();
+        assert_eq!(other.folders, Vec::<String>::new());
     }
 
     #[test]
