@@ -1,6 +1,6 @@
 //! Everything Crivo asks Git.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::os::windows::process::CommandExt;
@@ -43,6 +43,8 @@ pub struct ChangedFile {
     pub unreadable: bool,
     /// Git does not follow it yet: only these can be ignored in Crivo.
     pub untracked: bool,
+    /// Of an untracked file: the folders it can be ignored with, as "a/" and "a/b/".
+    pub folders: Vec<String>,
     /// Changes whenever the content does: what a "reviewed" mark is kept against.
     pub version: String,
 }
@@ -211,9 +213,39 @@ pub fn open_repository(folder: &Path) -> Result<Repository, OpenError> {
         .trim_start_matches("refs/remotes/")
         .trim_start_matches("refs/heads/")
         .to_string();
+    set_folders(&repository.root, &mut repository.files)?;
     (repository.plan, repository.plan_unreadable) = read_plan(&repository.root);
     repository.state = state?;
     Ok(repository)
+}
+
+/// Gives each untracked file the folders it can be ignored with: those with nothing Git tracks, so
+/// that ignoring one never hides new files among tracked ones.
+fn set_folders(root: &Path, files: &mut [ChangedFile]) -> Result<(), OpenError> {
+    if !files.iter().any(|file| file.untracked) {
+        return Ok(());
+    }
+    let index = read(root, &["ls-files", "-z"])?;
+    // Also what the branch removed: what is new beside it is part of the same change.
+    let changed = files.iter().filter(|file| !file.untracked);
+    let followed: HashSet<String> = index
+        .split_terminator('\0')
+        .chain(changed.map(|file| file.path.as_str()))
+        .flat_map(folders_of)
+        .map(str::to_string)
+        .collect();
+    for file in files.iter_mut().filter(|file| file.untracked) {
+        file.folders = folders_of(&file.path)
+            .filter(|folder| !followed.contains(*folder))
+            .map(str::to_string)
+            .collect();
+    }
+    Ok(())
+}
+
+/// Every folder that holds `path`, the outermost first, as "a/" and "a/b/".
+fn folders_of(path: &str) -> impl Iterator<Item = &str> {
+    path.match_indices('/').map(|(at, _)| &path[..=at])
 }
 
 /// The plan, and whether it is there but cannot be read.
@@ -340,6 +372,7 @@ fn listing<'a>(
         diff: None,
         unreadable: false,
         untracked,
+        folders: Vec::new(),
         version: String::new(),
     };
     let mut files = BTreeMap::new();
@@ -635,6 +668,7 @@ pub struct Changes {
 pub struct Touched {
     pub path: String,
     pub untracked: bool,
+    pub folders: Vec<String>,
 }
 
 /// What `changed_files` lists, without reading what is in the files: asked at each request.
@@ -687,13 +721,16 @@ pub fn changed_since(folder: &Path, before: &Snapshot) -> Result<Changes, OpenEr
     let differs: Option<Vec<&str>> = differs
         .as_deref()
         .map(|d| d.split_terminator('\0').collect());
-    let files = versions(root)?
-        .into_values()
+    let mut files: Vec<ChangedFile> = versions(root)?.into_values().collect();
+    set_folders(root, &mut files)?;
+    let files = files
+        .into_iter()
         .filter(|file| before.files.get(&file.path) != Some(&file.version))
         .filter(|file| file.untracked || differs.as_ref().is_none_or(|d| d.contains(&&*file.path)))
         .map(|file| Touched {
             path: file.path,
             untracked: file.untracked,
+            folders: file.folders,
         })
         .collect();
     let (plan, plan_unreadable) = read_plan(root);
@@ -2079,6 +2116,32 @@ mod tests {
             .unwrap();
 
         assert!(changed_since(&dir.0, &before).unwrap().plan_unreadable);
+    }
+
+    #[test]
+    fn a_folder_with_a_file_git_tracks_cannot_be_ignored() {
+        let dir = branched(&["src/kept.ts", "gone/old.ts"]);
+        write(&dir.0, "src/new.ts", "new\n");
+        write(&dir.0, "src/out/a.json", "{}\n");
+        write(&dir.0, "gone/new.ts", "new\n");
+        run(&dir.0, &["rm", "-q", "gone/old.ts"]);
+
+        let folders: Vec<(String, Vec<String>)> = open_repository(&dir.0)
+            .unwrap()
+            .files
+            .into_iter()
+            .filter(|file| file.untracked)
+            .map(|file| (file.path, file.folders))
+            .collect();
+        // "gone/" still holds what Git tracked there: its removal.
+        assert_eq!(
+            folders,
+            [
+                ("gone/new.ts".to_string(), vec![]),
+                ("src/new.ts".to_string(), vec![]),
+                ("src/out/a.json".to_string(), vec!["src/out/".to_string()]),
+            ]
+        );
     }
 
     #[test]

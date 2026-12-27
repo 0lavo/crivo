@@ -7,6 +7,8 @@ export type ChangedFile = {
   unreadable: boolean;
   /** Git does not follow it yet. */
   untracked: boolean;
+  /** Of an untracked file: the folders it can be ignored with. */
+  folders: string[];
   /** Changes whenever the content does. */
   version: string;
   /** What tells its blocks apart; none for a file that is not in the diff. */

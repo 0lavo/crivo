@@ -12,7 +12,7 @@
   import { readDiff } from "./diff";
   import { showsByItself, sortByPath, type ChangedFile } from "./files";
   import FileView, { type Kept } from "./FileView.svelte";
-  import { foldersOf, ignore, loadIgnored, reopened, splitIgnored, stopIgnoring } from "./ignore";
+  import { ignore, loadIgnored, reopened, splitIgnored, stopIgnoring } from "./ignore";
   import Ignored from "./Ignored.svelte";
   import { afterReview, forCrivo, neighbour, nextPending, shortcut, type Action } from "./keys";
   import { clampDivide, defaultDivide, loadDivide, loadView, saveDivide, saveView, startedIn, type View } from "./layout";
@@ -320,7 +320,7 @@
     if (!file.untracked) return;
     const items = [
       { label: "Ignore file", onpick: () => ignoreRule(file.path) },
-      ...foldersOf(file.path).map((folder) => ({ label: `Ignore folder ${folder}`, onpick: () => ignoreRule(folder) })),
+      ...file.folders.map((folder) => ({ label: `Ignore folder ${folder}`, onpick: () => ignoreRule(folder) })),
     ];
     menu!.show(items, event.currentTarget as Element, event instanceof MouseEvent ? { x: event.clientX, y: event.clientY } : undefined);
   }
@@ -483,7 +483,7 @@
       unreadable = true;
     }
     const diff = text === null ? null : { old: text, patch: "" };
-    return { path, status: "unchanged", old_path: null, diff, unreadable, untracked: false, version: "" };
+    return { path, status: "unchanged", old_path: null, diff, unreadable, untracked: false, folders: [], version: "" };
   }
 
   async function openHit(hit: Hit, query: string) {
