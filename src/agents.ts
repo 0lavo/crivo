@@ -118,7 +118,8 @@ function questions(asks: Ask[], hook: Hook): Ask[] {
   // end of a turn settle Claude Code's own; a subagent's end settles its own.
   if (hook.event === "Interrupt") return [];
   if (hook.event === "SubagentStop") return asks.filter((ask) => ask.agent !== hook.agent);
-  if (hook.event === "UserPromptSubmit" || (hook.event === "Stop" && !hook.agent)) {
+  const over = hook.event === "Stop" || hook.event === "StopFailure";
+  if (hook.event === "UserPromptSubmit" || (over && !hook.agent)) {
     const running = hook.running;
     return asks.filter((ask) => ask.agent && (!running || running.includes(ask.agent)));
   }
@@ -128,7 +129,8 @@ function questions(asks: Ask[], hook: Hook): Ask[] {
 /** What Claude Code is at after `hook`. A subagent's tools say nothing of it. */
 function activity(doing: State, hook: Hook): State {
   if (hook.event === "UserPromptSubmit") return "working";
-  if (hook.event === "Stop" || hook.event === "Interrupt") return "turn";
+  // `StopFailure` ends a turn that an API error cut short.
+  if (hook.event === "Stop" || (hook.event === "StopFailure" && !hook.agent) || hook.event === "Interrupt") return "turn";
   const tool = hook.event === "PreToolUse" || hook.event.startsWith("PostToolUse");
   return tool && !hook.agent ? "working" : doing;
 }

@@ -21,12 +21,13 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - "Agent", "Both" e "Changes" com Ctrl+1, Ctrl+2 e Ctrl+3; a escolha fica guardada. Em "Changes" o `claude` só arranca quando se mostra o agente.
 - A divisão tem três pontos: arrasta-se, move-se com as setas, duplo clique repõe, entre 20% e 78%, e fica guardada. Antes de ser movida, o agente tem 60% sem alterações e 33% com elas.
 - Com o foco no terminal, as teclas são do Claude Code; F6 sai dele (e volta). Ctrl+1, Ctrl+2 e Ctrl+3 continuam a ser do Crivo. Shift+Enter faz uma linha nova; Ctrl+V cola; Ctrl+C com texto selecionado copia. F5 e Ctrl+R não recarregam a app; se a página recarregar de outra forma, a sessão acaba.
-- Um caminho de um ficheiro alterado, escrito no terminal, abre a sua diff ao clicar.
+- Um caminho de um ficheiro alterado, escrito no terminal, abre a sua diff ao clicar. É a única coisa clicável: uma ligação escrita no terminal (OSC 8) é só texto, para o Crivo nunca abrir uma página web.
 - Quando o `claude` termina, diz isso e oferece abrir outro. Trocar de pasta ou fechar o Crivo com o agente a trabalhar pede confirmação.
 
 ### Lateral dos agentes
 - Em cima, com nome, tarefa e tempo: o Claude Code e os subagentes a trabalhar ou com relatório por ler. O anel cheio de luz quer dizer que precisa de mim; o arco a rodar, que está a trabalhar.
 - Quando leio um relatório e passo para outro agente, ele cai para um furo em baixo. Apontar ou focar mostra quem era; clicar abre. Há pelo menos 30 furos, 6 por linha, com scroll.
+- Um turno que acaba por um erro da API deixa o Claude Code como na minha vez, e não "a trabalhar".
 - Um subagente mostra-se só para ler: a tarefa, os passos e, no fim, o relatório tal como veio, sob "Report".
 - Abaixo de 1440 px de janela, ou em "Changes", tem 64 px e só os símbolos (2 furos por linha).
 - Com "reduzir movimento" do Windows nada se anima.
@@ -37,7 +38,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - "Plan" é o primeiro item, aberto ao começar a review, e há um atalho para voltar a ele.
 - Os ficheiros "off the map" vão para o fim, marcados como tal. Sem mapa, a ordem é alfabética e a app diz porque não há plano.
 - Cada ficheiro mostra se é novo, apagado ou renomeado; o cabeçalho do ficheiro diz sempre o estado.
-- Sem alterações: "No changes yet". Só neste caso, em que não há nada a ser lido, as primeiras alterações aparecem sozinhas.
+- Sem alterações: "No changes yet". Só neste caso, em que não há nada a ser lido, as primeiras alterações aparecem sozinhas. Com o plano aberto e o texto dele mudado, o ecrã fica como está e aparece "Refresh".
 
 ### Ficheiro aberto
 - Vê-se um de cada vez.
@@ -106,7 +107,7 @@ A direção continua a ser a "Route": o Mapa da diff é um percurso, uma linha v
 
 #### Tipografia
 - Código, terminal e caminhos: IBM Plex Mono, sem ligaduras, para `!==` aparecer como está escrito. No código, 14,5 px com linha de 24 px.
-- Motivos do mapa: Source Serif 4, 15,5 px na lista e 28 px no cabeçalho, para distinguir o texto do Agente do código.
+- Motivos do mapa: Source Serif 4, 15,5 px na lista e 21 a 27 px no cabeçalho (conforme a largura da janela), para distinguir o texto do Agente do código.
 - Botões e etiquetas: IBM Plex Sans, 13 a 14 px.
 - As fontes vão dentro da app; as três são OFL 1.1 ([ADR 0003](adr/0003-so-dependencias-que-permitam-distribuir.md)). Usam-se os ficheiros oficiais, sem os modificar nem recortar.
 

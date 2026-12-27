@@ -45,3 +45,9 @@ test("what arrives shows by itself only with no changes and no file being read",
   assert.equal(showsByItself(2, undefined), false);
   assert.equal(showsByItself(2, "plan"), false);
 });
+
+test("a Plan that was rewritten while being read waits for Refresh", () => {
+  assert.equal(showsByItself(0, "plan", true), false);
+  // Not on screen: nothing of it is being read.
+  assert.equal(showsByItself(0, undefined, true), true);
+});
