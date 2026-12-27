@@ -24,7 +24,7 @@ Com "Automatic plan" (ligado por defeito), o Claude principal arranca com a regr
 - Pede uma vez por pedido. Na paragem seguinte a resposta é vazia, mesmo que o plano continue errado. Não se usa o `stop_hook_active` para isto: um hook `Stop` da própria pessoa também o liga, e o Crivo nunca chegaria a pedir.
 - A continuação depois do pedido não dispara outro `UserPromptSubmit` (verificado na versão 2.1.358).
 - O Crivo espera 8 s pela interface e o Claude Code 10 s pelo Crivo. Com o Crivo fechado, a ligação falha e o `claude` continua. Um Crivo bloqueado custa até 10 s no início e no fim de cada pedido.
-- Uma mensagem escrita enquanto o Claude trabalha dispara outro `UserPromptSubmit` (visto na versão 2.1.358). É o mesmo pedido até ao `Stop`: a primeira fotografia mantém-se.
+- Uma mensagem escrita enquanto o Claude trabalha dispara outro `UserPromptSubmit` (visto na versão 2.1.358). É o mesmo pedido até ao `Stop`: a primeira fotografia mantém-se. Também durante a correção que o Crivo pediu, e por isso não se volta a pedir; o que essa mensagem mandar editar não é verificado.
 - Com subagentes ainda a trabalhar, espera pelo fim. Um pedido interrompido (Esc) ou cortado por um erro da API é esquecido.
 
 **Limites:**

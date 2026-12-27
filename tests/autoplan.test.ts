@@ -180,3 +180,17 @@ test("a message written while Claude works is part of the same request", async (
   // Also what had changed before the message.
   assert.deepEqual(seen, [1]);
 });
+
+test("a message written while Claude fixes the plan does not have it asked again", async () => {
+  const { prompt, stop, seen } = session();
+
+  await prompt();
+  assert.match((await stop())!, /There is no/);
+  // Claude has not stopped yet: it is still the same request.
+  await prompt();
+  assert.equal(await stop(), null);
+  // The one after that is another.
+  await prompt();
+  assert.match((await stop())!, /There is no/);
+  assert.deepEqual(seen, [1, 2]);
+});

@@ -57,6 +57,8 @@ export function autoPlan<Snapshot>(
     try {
       const problem = planProblem(await changes(before), ignored());
       mine.asked = problem !== null;
+      // Asked, Claude has not stopped yet: it goes on, and it is the same request.
+      mine.ended = !mine.asked;
       return problem;
     } catch {
       // Claude is never held over something Crivo could not read.
