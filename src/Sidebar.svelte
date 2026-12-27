@@ -293,7 +293,7 @@
   .time {
     flex: none;
     color: var(--dimmed);
-    font-size: 12.5px;
+    font-size: 13px;
   }
 
   /* As tall as what it holds, so that "New" sits under the last name; with many, it scrolls. */
@@ -385,8 +385,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 24px;
-    height: 24px;
+    width: 28px;
+    height: 28px;
     padding: 0;
     border: none;
     background: var(--chosen);
@@ -469,7 +469,15 @@
     border-radius: 50%;
   }
 
+  /* 20 px to click, around a hole of 16. */
+  .hole::after {
+    content: "";
+    position: absolute;
+    inset: -3.5px;
+  }
+
   .hole {
+    position: relative;
     padding: 0;
     border-color: var(--secondary);
     background: var(--secondary);

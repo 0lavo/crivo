@@ -63,7 +63,8 @@
   <div class="right">
     {@render notice?.()}
     {#if repository}
-      <button aria-keyshortcuts="Control+Shift+F" onclick={onsearch}><Icon name="search" />Search</button>
+      <button aria-keyshortcuts="Control+Shift+F" onclick={onsearch}><Icon name="search" /><span class="word">Search</span></button
+      >
     {/if}
     <button class="icon" aria-label="Shortcuts" title="Shortcuts (?)" popovertarget="shortcuts" aria-keyshortcuts="?">
       <Icon name="keyboard" />
@@ -198,6 +199,45 @@
     width: 30px;
     padding: 0;
     color: var(--secondary);
+  }
+
+  /* Narrower than the window can be made: only when zoomed in. The words give way, and the
+     project's name is cut, before anything lies on anything else. */
+  @media (max-width: 799px) {
+    header {
+      gap: 8px;
+      padding-left: 8px;
+    }
+
+    .where {
+      gap: 8px;
+      overflow: hidden;
+    }
+
+    .where > :global(svg),
+    .compared {
+      display: none;
+    }
+
+    .name {
+      flex: 0 1 auto;
+      min-width: 0;
+      margin-left: 0;
+    }
+
+    .right > button {
+      width: 30px;
+      padding: 0;
+    }
+
+    /* Still there to be read out. */
+    .word {
+      position: absolute;
+      overflow: hidden;
+      width: 1px;
+      height: 1px;
+      clip-path: inset(50%);
+    }
   }
 
   .controls {

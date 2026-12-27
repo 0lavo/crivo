@@ -37,7 +37,7 @@
 
   h2 {
     margin: 0;
-    font-size: 14.5px;
+    font-size: 14px;
     font-weight: normal;
     line-height: 24px;
   }

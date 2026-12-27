@@ -100,7 +100,7 @@
 
   .task {
     margin: 0 0 20px;
-    font-size: 16px;
+    font-size: 15px;
   }
 
   h3 {
@@ -147,6 +147,6 @@
     margin: 0;
     padding: 13px 24px;
     border-top: 1px solid var(--separator);
-    font-size: 13.5px;
+    font-size: 14px;
   }
 </style>

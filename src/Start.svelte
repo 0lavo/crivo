@@ -58,7 +58,7 @@
       </p>
       <div class="open">
         <button class="primary" aria-keyshortcuts="Control+O" onclick={() => onopen()} disabled={busy}>
-          <Icon name="folder" />Open folder <kbd>Ctrl+O</kbd>
+          <Icon name="folder" />Open folder… <kbd>Ctrl+O</kbd>
         </button>
         <span>or drop a folder on this window</span>
       </div>
@@ -233,7 +233,7 @@
   }
 
   .project {
-    font-size: 16px;
+    font-size: 15px;
   }
 
   .when {

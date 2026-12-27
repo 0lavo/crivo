@@ -96,7 +96,7 @@
   span {
     min-width: 0;
     overflow-wrap: anywhere;
-    font: 13.5px "IBM Plex Mono", monospace;
+    font: 14px "IBM Plex Mono", monospace;
   }
 
   .stop {
