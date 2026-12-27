@@ -8,61 +8,52 @@
   import { autoPlan, type Changes } from "./autoplan";
   import { closingQuestion, type Leaving } from "./closing";
   import { confirm } from "./confirm";
-  import { blockKeys } from "./blocks";
-  import { readDiff } from "./diff";
-  import { showsByItself, sortByPath, type ChangedFile } from "./files";
-  import FileView, { type Kept } from "./FileView.svelte";
-  import { ignore, loadIgnored, reopened, seenState, splitIgnored, stopIgnoring, type State } from "./ignore";
+  import type { ChangedFile } from "./files";
+  import FileView from "./FileView.svelte";
+  import { ignore, loadIgnored, stopIgnoring, type State } from "./ignore";
   import Ignored from "./Ignored.svelte";
   import { afterReview, forCrivo, neighbour, nextPending, shortcut, type Action } from "./keys";
   import { clampDivide, defaultDivide, loadDivide, loadView, saveDivide, saveView, startedIn, type View } from "./layout";
   import Menu from "./Menu.svelte";
-  import { migrateMarks, reviewedBlocks, reviewState, saveBlockMark, saveMark, type Marks } from "./marks";
-  import { orderByMap, readPlan } from "./plan";
+  import { reviewedBlocks, reviewState, saveBlockMark, saveMark } from "./marks";
   import PlanView from "./PlanView.svelte";
-  import { forget, loadRecent, remember } from "./recent";
+  import { listOf, planOf, projectReading, type Repository } from "./reading";
   import Search, { type Hit } from "./Search.svelte";
   import Sidebar from "./Sidebar.svelte";
-  import { openInstead } from "./open";
   import Start from "./Start.svelte";
   import Subagent from "./Subagent.svelte";
   import TerminalPane from "./TerminalPane.svelte";
   import { addExtra, chosenAfterStart, renameExtra, termId, type Extra, type Program } from "./terminals";
   import TitleBar from "./TitleBar.svelte";
-  import { watch } from "./watch";
 
-  type Repository = {
-    root: string;
-    branch: string;
-    main: string;
-    files: ChangedFile[];
-    plan: string | null;
-    plan_unreadable: boolean;
-    state: State;
-  };
-
+  const project = projectReading({
+    open: (folder) => invoke<Repository>("open_repository", { folder }),
+    state: (folder) => invoke<State>("repository_state", { folder }),
+    read: (folder, path) => invoke<string | null>("read_file", { folder, path }),
+    minimised: () => getCurrentWindow().isMinimized(),
+    store: localStorage,
+    now: () => Date.now(),
+    position: () => (view && "keep" in view ? view.keep() : undefined),
+    changed: (next) => (reading = next),
+  });
   // `raw`: file contents are only read, never changed.
-  let repository = $state.raw<Repository>();
-  let selected = $state.raw<ChangedFile | "plan">();
+  let reading = $state.raw(project.now);
+  const repository = $derived(reading.repository);
+  const selected = $derived(reading.selected);
+  const marks = $derived(reading.marks);
+  const ignored = $derived(reading.ignored);
+  const busy = $derived(reading.busy);
+  const stale = $derived(reading.stale);
+  const failed = $derived(reading.failed);
+  const gone = $derived(reading.gone);
+  const kept = $derived(reading.kept);
+  const error = $derived(reading.error);
+  const recent = $derived(reading.recent);
   let view = $state<FileView | PlanView>();
-  let marks = $state.raw<Marks>({});
-  /** What the person asked to leave out of this repository's list. */
-  let ignored = $state.raw<string[]>([]);
   let menu = $state<Menu>();
-  let error = $state("");
-  let busy = $state(false);
-  /** The repository is no longer what is on screen. */
-  let stale = $state(false);
-  /** Why the last refresh failed. */
-  let failed = $state("");
-  /** The file that was open, when a refresh found it with no changes. */
-  let gone = $state("");
-  let kept = $state.raw<Kept>();
-  let stopWatching: (() => void) | undefined;
   let help: HTMLElement;
   let searching = $state(false);
   let search = $state<Search>();
-  let recent = $state.raw(loadRecent(localStorage));
   let shown = $state(loadView(localStorage));
   /** Where the divider was left; null while it was not moved. */
   let left = $state(loadDivide(localStorage));
@@ -90,15 +81,11 @@
   let dialog: HTMLDialogElement;
   let exists = $state.raw<boolean[]>([]);
   const name = $derived(repository?.root.split("/").filter(Boolean).at(-1));
-  const read = $derived(
-    repository &&
-      (repository.plan_unreadable
-        ? { problem: ".crivo/revisao.md could not be read." }
-        : readPlan(repository.plan, repository.branch)),
-  );
-  const plan = $derived(read && "sections" in read ? read : undefined);
-  const split = $derived(splitIgnored(repository?.files ?? [], ignored));
-  const listed = $derived(orderByMap(split.shown, plan?.entries ?? []));
+  const read = $derived(planOf(repository));
+  const list = $derived(listOf(repository, ignored));
+  const plan = $derived(list.plan);
+  const split = $derived(list.split);
+  const listed = $derived(list.listed);
   const divide = $derived(left ?? defaultDivide(listed.length > 0));
   const route = $derived(Boolean(plan?.entries.length));
   const mapped = $derived(listed.filter((item) => item.reason !== null));
@@ -128,111 +115,29 @@
   }
 
   function mark(file: ChangedFile, reviewed: boolean) {
-    marks = saveMark(localStorage, repository!.root, repository!.branch, file, reviewed);
+    project.set({ marks: saveMark(localStorage, repository!.root, repository!.branch, file, reviewed) });
   }
 
   function markBlock(file: ChangedFile, index: number, reviewed: boolean) {
-    marks = saveBlockMark(localStorage, repository!.root, repository!.branch, file, index, reviewed);
+    project.set({ marks: saveBlockMark(localStorage, repository!.root, repository!.branch, file, index, reviewed) });
   }
 
   function choose(next: ChangedFile | "plan") {
-    selected = next;
-    kept = undefined;
-    gone = error = "";
+    project.set({ selected: next, kept: undefined, gone: "", error: "" });
   }
 
-  /** Puts on screen what was just read, and watches for it to change. */
-  function take(opened: Repository) {
-    const files = sortByPath(opened.files).map((file) => ({
-      ...file,
-      blocks: file.diff ? blockKeys(readDiff(file.diff.old, file.diff.patch), file.version) : [],
-    }));
-    repository = { ...opened, files };
-    recent = remember(localStorage, { root: opened.root, branch: opened.branch, at: Date.now() });
-    marks = migrateMarks(localStorage, opened.root, opened.branch, files);
-    ignored = loadIgnored(localStorage, opened.root);
-    stale = false;
-    failed = "";
-    stopWatching?.();
-    stopWatching = watch({
-      baseline: "as opened",
-      // Both seen with the rules as they are now: what is ignored changes without a word.
-      state: async () => {
-        const found = await invoke<State>("repository_state", { folder: opened.root });
-        const seen = (state: State) => seenState(state, ignored);
-        return seen(found) === seen(opened.state) ? "as opened" : "changed";
+  function openFolder(known?: string) {
+    return project.open(
+      async () => known ?? (await open({ directory: true })),
+      async (opened) => {
+        if (repository && opened.root !== repository.root) {
+          if (!(await mayEnd("folder"))) return false;
+          extras = [];
+        }
+        searching = false;
+        return true;
       },
-      paused: () => getCurrentWindow().isMinimized(),
-      // With nothing being read, the first changes come in without asking.
-      changed: () => (showsByItself(split.shown.length, selected) && !busy ? refresh(true) : (stale = true)),
-    });
-  }
-
-  /** `unasked`: nobody pressed "Refresh", so nothing being read may change. */
-  async function refresh(unasked = false) {
-    busy = true;
-    failed = "";
-    try {
-      const opened = await invoke<Repository>("open_repository", { folder: repository!.root });
-      // Only reading it tells whether the Plan is another, or whether another branch took it away.
-      const rewritten = opened.plan !== repository!.plan || opened.branch !== repository!.branch;
-      if (unasked && !showsByItself(split.shown.length, selected, rewritten)) {
-        stale = true;
-        return;
-      }
-      // Taken now, not when the button was pressed: the reading went on meanwhile.
-      const reading = view && "keep" in view ? view.keep() : undefined;
-      const wasPlan = selected === "plan";
-      const path = selected && selected !== "plan" ? selected.path : gone;
-      // A search result outside the diff is read again, as it is now.
-      const outside = selected && selected !== "plan" && selected.status === "unchanged" ? selected : undefined;
-      take(opened);
-      // Under the same name, or else the file it was renamed to.
-      const same = reopened(split, path);
-      gone = !wasPlan && path && !same ? path : "";
-      kept = same && reading && { ...reading, path: same.path };
-      if (wasPlan && plan) selected = "plan";
-      else if (gone) selected = undefined;
-      else selected = same ?? (plan ? "plan" : listed[0]?.file);
-      if (outside && !same) {
-        selected = await unchanged(outside.path);
-        gone = "";
-        kept = reading && { ...reading, path: outside.path };
-      }
-    } catch (reason) {
-      // Also after a refresh nobody asked for: the button stays, to try again.
-      stale = true;
-      failed = String(reason);
-    } finally {
-      busy = false;
-    }
-  }
-
-  async function openFolder(known?: string) {
-    if (busy) return;
-    busy = true;
-    try {
-      const folder = known ?? (await open({ directory: true }));
-      if (folder === null) return;
-      error = "";
-      error = await openInstead(
-        () => invoke<Repository>("open_repository", { folder }),
-        (opened) => !repository || opened.root === repository.root || mayEnd("folder"),
-        (opened) => {
-          if (opened.root !== repository?.root) extras = [];
-          selected = undefined;
-          kept = undefined;
-          searching = false;
-          gone = "";
-          take(opened);
-          selected = plan ? "plan" : listed[0]?.file;
-        },
-      );
-    } catch (reason) {
-      error = String(reason);
-    } finally {
-      busy = false;
-    }
+    );
   }
 
   /** Asks in a dialog of the page; Escape answers no. */
@@ -288,26 +193,17 @@
 
   /** Back to the start screen. Its terminal goes with the page, and `claude` with the terminal. */
   async function closeProject() {
-    if (busy) return;
-    busy = true;
-    try {
-      if (!(await mayEnd("project"))) return;
-      stopWatching?.();
-      repository = selected = kept = tip = undefined;
-      extras = [];
-      chosen = "main";
-      searching = stale = false;
-      gone = error = failed = "";
-    } finally {
-      busy = false;
-    }
+    if (!(await project.close(() => mayEnd("project")))) return;
+    tip = undefined;
+    extras = [];
+    chosen = "main";
+    searching = false;
   }
 
   function ignoreRule(rule: string) {
-    ignored = ignore(localStorage, repository!.root, rule);
+    project.set({ ignored: ignore(localStorage, repository!.root, rule) });
     if (split.hidden.some(({ file }) => file === selected)) {
-      selected = plan ? "plan" : listed[0]?.file;
-      kept = undefined;
+      project.set({ selected: plan ? "plan" : listed[0]?.file, kept: undefined });
     }
     // What had the focus left the list.
     tick().then(() => document.querySelector<HTMLElement>('nav[aria-labelledby] [aria-current="true"]')?.focus());
@@ -477,22 +373,9 @@
     tick().then(() => search?.focus());
   }
 
-  /** A file that is not in the diff, only to read. */
-  async function unchanged(path: string): Promise<ChangedFile> {
-    let text: string | null = null;
-    let unreadable = false;
-    try {
-      text = await invoke<string | null>("read_file", { folder: repository!.root, path });
-    } catch {
-      unreadable = true;
-    }
-    const diff = text === null ? null : { old: text, patch: "" };
-    return { path, status: "unchanged", old_path: null, diff, unreadable, untracked: false, folders: [], version: "" };
-  }
-
   async function openHit(hit: Hit, query: string) {
     const open = selected && selected !== "plan" && selected.path === hit.path ? selected : undefined;
-    const file = repository!.files.find((file) => file.path === hit.path) ?? open ?? (await unchanged(hit.path));
+    const file = repository!.files.find((file) => file.path === hit.path) ?? open ?? (await project.unchanged(hit.path));
     if (file !== selected) choose(file);
     await tick();
     if (view && "reveal" in view) view.reveal(hit.line, hit.text, query);
@@ -655,7 +538,7 @@
       {:else}
         <span>The repository has changed.</span>
       {/if}
-      <button class="primary" onclick={() => refresh()} disabled={busy}>Refresh</button>
+      <button class="primary" onclick={() => project.refresh()} disabled={busy}>Refresh</button>
     {/if}
   </div>
 {/snippet}
@@ -864,7 +747,7 @@
         {/if}
         <Ignored
           hidden={split.hidden}
-          onstop={(rules) => (ignored = stopIgnoring(localStorage, repository!.root, rules))}
+          onstop={(rules) => project.set({ ignored: stopIgnoring(localStorage, repository!.root, rules) })}
         />
       </nav>
       {#if selected === "plan" && plan}
@@ -909,7 +792,7 @@
       {busy}
       {error}
       onopen={openFolder}
-      onremove={(root) => (recent = forget(localStorage, root))}
+      onremove={project.forget}
     />
   {/if}
 </main>

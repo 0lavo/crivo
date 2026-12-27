@@ -1,0 +1,241 @@
+/**
+ * What is being read: the project, the open file, what was reviewed and ignored. The page draws it
+ * and forwards what the person does; the focus and what is only of the screen stay there.
+ */
+import { blockKeys } from "./blocks.ts";
+import { readDiff } from "./diff.ts";
+import type { Kept } from "./FileView.svelte";
+import { showsByItself, sortByPath, type ChangedFile } from "./files.ts";
+import { loadIgnored, reopened, seenState, splitIgnored, type State } from "./ignore.ts";
+import { migrateMarks, type Marks } from "./marks.ts";
+import { openInstead } from "./open.ts";
+import { orderByMap, readPlan } from "./plan.ts";
+import { forget, loadRecent, remember, type Recent } from "./recent.ts";
+import { watch } from "./watch.ts";
+
+export type Repository = {
+  root: string;
+  branch: string;
+  main: string;
+  files: ChangedFile[];
+  plan: string | null;
+  plan_unreadable: boolean;
+  state: State;
+};
+
+export type Reading = {
+  repository?: Repository;
+  selected?: ChangedFile | "plan";
+  /** Where the open file was, to go back there once it is read again. */
+  kept?: Kept;
+  marks: Marks;
+  /** What the person asked to leave out of this repository's list. */
+  ignored: string[];
+  recent: Recent[];
+  busy: boolean;
+  /** The repository is no longer what is on screen. */
+  stale: boolean;
+  /** Why the last refresh failed. */
+  failed: string;
+  /** The file that was open, when a refresh found it with no changes. */
+  gone: string;
+  /** Why the last folder did not open. */
+  error: string;
+};
+
+/** What comes from outside: the repository, the storage, the clock and the screen. */
+export type Outside = {
+  open: (folder: string) => Promise<Repository>;
+  state: (folder: string) => Promise<State>;
+  /** A file as it is on disk; `null` for a binary one. */
+  read: (folder: string, path: string) => Promise<string | null>;
+  minimised: () => Promise<boolean>;
+  store: Pick<Storage, "getItem" | "setItem">;
+  now: () => number;
+  /** Where the person is in the open file. */
+  position: () => Kept | undefined;
+  changed: (reading: Reading) => void;
+};
+
+export const planOf = (repository?: Repository) =>
+  repository &&
+  (repository.plan_unreadable
+    ? { problem: ".crivo/revisao.md could not be read." }
+    : readPlan(repository.plan, repository.branch));
+
+/** The list as it shows: without the ignored files, in the order of the Diff map. */
+export function listOf(repository: Repository | undefined, ignored: string[]) {
+  const read = planOf(repository);
+  const plan = read && "sections" in read ? read : undefined;
+  const split = splitIgnored(repository?.files ?? [], ignored);
+  return { plan, split, listed: orderByMap(split.shown, plan?.entries ?? []) };
+}
+
+export function projectReading(outside: Outside) {
+  let reading: Reading = {
+    marks: {},
+    ignored: [],
+    recent: loadRecent(outside.store),
+    busy: false,
+    stale: false,
+    failed: "",
+    gone: "",
+    error: "",
+  };
+  let stopWatching: (() => void) | undefined;
+
+  function set(patch: Partial<Reading>) {
+    reading = { ...reading, ...patch };
+    outside.changed(reading);
+  }
+
+  const list = () => listOf(reading.repository, reading.ignored);
+  const first = () => (list().plan ? "plan" : list().listed[0]?.file);
+
+  /** Takes what was just read, and watches for it to change. */
+  function take(opened: Repository) {
+    const files = sortByPath(opened.files).map((file) => ({
+      ...file,
+      blocks: file.diff ? blockKeys(readDiff(file.diff.old, file.diff.patch), file.version) : [],
+    }));
+    set({
+      repository: { ...opened, files },
+      recent: remember(outside.store, { root: opened.root, branch: opened.branch, at: outside.now() }),
+      marks: migrateMarks(outside.store, opened.root, opened.branch, files),
+      ignored: loadIgnored(outside.store, opened.root),
+      stale: false,
+      failed: "",
+    });
+    stopWatching?.();
+    stopWatching = watch({
+      baseline: "as opened",
+      // Both seen with the rules as they are now: what is ignored changes without a word.
+      state: async () => {
+        const found = await outside.state(opened.root);
+        const seen = (state: State) => seenState(state, reading.ignored);
+        return seen(found) === seen(opened.state) ? "as opened" : "changed";
+      },
+      paused: outside.minimised,
+      // With nothing being read, the first changes come in without asking.
+      changed: () =>
+        showsByItself(list().split.shown.length, reading.selected) && !reading.busy
+          ? refresh(true)
+          : set({ stale: true }),
+    });
+  }
+
+  /** Opens the folder `pick` gives in the place of what is open; `mayReplace` can say no. */
+  async function open(pick: () => Promise<string | null>, mayReplace: (opened: Repository) => boolean | Promise<boolean>) {
+    if (reading.busy) return;
+    set({ busy: true });
+    try {
+      const folder = await pick();
+      if (folder === null) return;
+      set({ error: "" });
+      const error = await openInstead(
+        () => outside.open(folder),
+        mayReplace,
+        (opened) => {
+          set({ selected: undefined, kept: undefined, gone: "" });
+          take(opened);
+          set({ selected: first() });
+        },
+      );
+      set({ error });
+    } catch (reason) {
+      set({ error: String(reason) });
+    } finally {
+      set({ busy: false });
+    }
+  }
+
+  /** A file that is not in the diff, only to read. */
+  async function unchanged(path: string): Promise<ChangedFile> {
+    let text: string | null = null;
+    let unreadable = false;
+    try {
+      text = await outside.read(reading.repository!.root, path);
+    } catch {
+      unreadable = true;
+    }
+    const diff = text === null ? null : { old: text, patch: "" };
+    return { path, status: "unchanged", old_path: null, diff, unreadable, untracked: false, folders: [], version: "" };
+  }
+
+  /** `unasked`: nobody pressed "Refresh", so nothing being read may change. */
+  async function refresh(unasked = false) {
+    set({ busy: true, failed: "" });
+    try {
+      const before = reading.repository!;
+      const opened = await outside.open(before.root);
+      const { selected } = reading;
+      // Only reading it tells whether the Plan is another, or whether another branch took it away.
+      const rewritten = opened.plan !== before.plan || opened.branch !== before.branch;
+      if (unasked && !showsByItself(list().split.shown.length, selected, rewritten)) {
+        set({ stale: true });
+        return;
+      }
+      // Taken now, not when the button was pressed: the reading went on meanwhile.
+      const position = outside.position();
+      const wasPlan = selected === "plan";
+      const path = selected && selected !== "plan" ? selected.path : reading.gone;
+      // A search result outside the diff is read again, as it is now.
+      const outsideDiff = selected && selected !== "plan" && selected.status === "unchanged" ? selected : undefined;
+      take(opened);
+      // Under the same name, or else the file it was renamed to.
+      const same = reopened(list().split, path);
+      const gone = !wasPlan && path && !same ? path : "";
+      set({
+        gone,
+        kept: same && position && { ...position, path: same.path },
+        selected: wasPlan && list().plan ? "plan" : gone ? undefined : (same ?? first()),
+      });
+      if (outsideDiff && !same) {
+        const file = await unchanged(outsideDiff.path);
+        set({ selected: file, gone: "", kept: position && { ...position, path: outsideDiff.path } });
+      }
+    } catch (reason) {
+      // Also after a refresh nobody asked for: the button stays, to try again.
+      set({ stale: true, failed: String(reason) });
+    } finally {
+      set({ busy: false });
+    }
+  }
+
+  /** Close project; `mayEnd` can say no. `true` if it closed. */
+  async function close(mayEnd: () => Promise<boolean>) {
+    if (reading.busy) return false;
+    set({ busy: true });
+    try {
+      if (!(await mayEnd())) return false;
+      stopWatching?.();
+      set({
+        repository: undefined,
+        selected: undefined,
+        kept: undefined,
+        marks: {},
+        ignored: [],
+        stale: false,
+        failed: "",
+        gone: "",
+        error: "",
+      });
+      return true;
+    } finally {
+      set({ busy: false });
+    }
+  }
+
+  return {
+    get now() {
+      return reading;
+    },
+    /** What the page still changes by itself. */
+    set,
+    open,
+    refresh,
+    close,
+    unchanged,
+    forget: (root: string) => set({ recent: forget(outside.store, root) }),
+  };
+}
