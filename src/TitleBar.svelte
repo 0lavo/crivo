@@ -87,6 +87,8 @@
       <label><input type="radio" name="theme" {value} bind:group={theme} onchange={() => applyTheme(value)} />{label}</label>
     {/each}
   </fieldset>
+  <!-- Not a border of the fieldset: its legend would sit on the line. -->
+  <hr />
   <fieldset>
     <legend>Claude Code</legend>
     <label>
@@ -261,9 +263,9 @@
     accent-color: var(--text);
   }
 
-  fieldset + fieldset {
-    margin-top: 12px;
-    padding-top: 8px;
+  hr {
+    margin: 12px 0 4px;
+    border: none;
     border-top: 1px solid var(--separator);
   }
 
