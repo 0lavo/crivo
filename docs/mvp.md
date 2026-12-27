@@ -39,8 +39,9 @@ O MVP é a Fase 1 (ler as alterações). A Fase 3 (o agente dentro do Crivo) pas
 
 ## Entra também, com o agente dentro da app
 
-- Um terminal verdadeiro com o Claude Code na pasta aberta: um projeto e uma sessão de cada vez. "Agent / Both / Changes" e uma divisão que se arrasta.
-- Uma lateral com essa sessão e os subagentes que ela lança: quem trabalha, quem precisa de mim e o relatório de cada um. Ver subagentes não é orquestrar: o Crivo não lança sessões, não as corre em paralelo e não manda nos subagentes.
+- Um terminal verdadeiro com o Claude Code na pasta aberta: um projeto de cada vez. "Agent / Both / Changes" e uma divisão que se arrasta.
+- "New": abrir à mão mais terminais (PowerShell) e mais agentes instalados (Claude Code, Codex) na mesma pasta. Até aqui era uma sessão de cada vez. Continua fora orquestrá-los.
+- Uma lateral com o Claude Code principal, os subagentes que ele lança e os terminais do "New": quem trabalha, quem precisa de mim e o relatório de cada subagente. O estado só existe para o Claude principal; dos outros sabe-se se estão abertos. Ver não é orquestrar: o Crivo não manda em nenhum.
 - "Ignore": tirar da lista, só no Crivo, ficheiros e pastas que o Git ainda não segue.
 - "Close project": voltar ao ecrã inicial sem fechar o Crivo.
 - Um ecrã inicial com os projetos recentes e a escolha do tema (System, Dark, Light).
@@ -48,11 +49,11 @@ O MVP é a Fase 1 (ler as alterações). A Fase 3 (o agente dentro do Crivo) pas
 
 ## Fica fora
 
-Atualização automática, ir para a definição, reordenar a lista, duas colunas, painel do plano, esconder os revistos, marcar linhas, detetar código movido, ignorar espaços, ver um commit isolado, escolher a branch base, sincronizar marcas entre computadores, outros agentes e instalador.
+Atualização automática, ir para a definição, reordenar a lista, duas colunas, painel do plano, esconder os revistos, marcar linhas, detetar código movido, ignorar espaços, ver um commit isolado, escolher a branch base, sincronizar marcas entre computadores, o estado de outros agentes e instalador.
 
 ## Fora do projeto
 
-Orquestrar vários agentes (várias sessões em paralelo), telemóvel, acesso remoto e worktrees.
+Orquestrar agentes (o Crivo distribuir tarefas ou juntar resultados), telemóvel, acesso remoto e worktrees.
 
 Os motivos do que foi rejeitado nos ecrãs estão no [design.md](design.md).
 
@@ -62,7 +63,7 @@ Os motivos do que foi rejeitado nos ecrãs estão no [design.md](design.md).
 
 - **Fase 3 (agora, antes da 2):** o terminal com o Claude Code e a lateral dos agentes.
 - **Fase 2:** comentários para o Agente corrigir, depois alterações por commit, depois rever um PR do GitHub.
-- **Mais tarde:** atualização automática, gestão de tarefas, plugins em falta, outros agentes e distribuição.
+- **Mais tarde:** atualização automática, gestão de tarefas, plugins em falta, estado dos outros agentes e distribuição.
 
 ## Riscos
 

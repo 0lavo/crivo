@@ -7,22 +7,30 @@
   import type { Hook } from "./agents";
   import { forCrivo } from "./keys";
   import { ignoreLinks } from "./links";
+  import { busy as active } from "./idle";
   import { findPaths } from "./paths";
+  import type { Program } from "./terminals";
 
   type Props = {
+    /** "main" is Claude Code itself, the one with hooks. */
+    program: "main" | Program;
+    /** Its name in the sidebar, above it too. */
+    title: string;
     folder: string;
     /** The changed files, whose names open them when clicked. */
     paths: string[];
     onopen: (path: string) => void;
     onrunning: (running: boolean) => void;
     /** A new `claude` is being started: what was known of the last one is gone. */
-    onstart: () => void;
+    onstart?: () => void;
     /** What the running one tells through its hooks. */
-    onhook: (hook: Hook) => void;
+    onhook?: (hook: Hook) => void;
     /** What it is doing, in the header. */
     status: string;
+    /** Takes the keyboard as soon as it is there. */
+    focused?: boolean;
   };
-  let { folder, paths, onopen, onrunning, onstart, onhook, status }: Props = $props();
+  let { program, title, folder, paths, onopen, onrunning, onstart, onhook, status, focused }: Props = $props();
 
   let box: HTMLElement;
   let terminal: Terminal | undefined;
@@ -33,12 +41,21 @@
   let session: number | undefined;
   /** Typed, or answered by the terminal, before the session had its number. */
   let waiting = "";
+  /** A line was sent to PowerShell and its prompt has not come back. */
+  let sent = false;
 
   export function focus() {
     terminal?.focus();
   }
 
+  /** Whether a shell has a command running: its own, such as `Start-Sleep`, or a program. */
+  export async function busy() {
+    if (session === undefined) return false;
+    return sent || (await invoke<boolean>("terminal_busy", { id: session }));
+  }
+
   function send(data: string) {
+    if (program === "shell" && data.includes("\r")) sent = true;
     if (session === undefined) waiting += data;
     else invoke("terminal_write", { id: session, data });
   }
@@ -49,13 +66,15 @@
     session = undefined;
     waiting = "";
     ended = false;
+    sent = false;
     error = "";
     term.reset();
     const output = new Channel<ArrayBuffer>((bytes) => {
-      if (mine === run) term.write(new Uint8Array(bytes));
+      // Told once it is parsed, not only when it arrives.
+      if (mine === run) term.write(new Uint8Array(bytes), active);
     });
     const events = new Channel<Hook>((hook) => {
-      if (mine === run) onhook(hook);
+      if (mine === run) onhook?.(hook);
     });
     const end = new Channel<null>(() => {
       if (mine !== run) return;
@@ -63,11 +82,11 @@
       ended = true;
       onrunning(false);
     });
-    onstart();
+    onstart?.();
     onrunning(true);
     try {
       const size = { cols: term.cols, rows: term.rows };
-      const id = await invoke<number>("terminal_start", { folder, ...size, output, ended: end, events });
+      const id = await invoke<number>("terminal_start", { program, folder, ...size, output, ended: end, events });
       if (mine !== run) return void invoke("terminal_stop", { id });
       if (ended) return;
       session = id;
@@ -111,8 +130,8 @@
       if (event.type === "keydown") setTimeout(() => terminal?.clearSelection());
       return false;
     }
-    // A new line in Claude Code's box, where Enter sends.
-    if (event.key === "Enter" && event.shiftKey && !event.ctrlKey && !event.altKey) {
+    // A new line in an agent's box, where Enter sends.
+    if (program !== "shell" && event.key === "Enter" && event.shiftKey && !event.ctrlKey && !event.altKey) {
       event.preventDefault();
       if (event.type === "keydown") send("\x1b\r");
       return false;
@@ -138,6 +157,8 @@
       });
       terminal = term;
       ignoreLinks(term);
+      // PowerShell is back at its prompt (see `MARK_PROMPT`).
+      if (program === "shell") term.parser.registerOscHandler(7771, () => ((sent = false), true));
       const fit = new FitAddon();
       term.loadAddon(fit);
       term.open(box);
@@ -173,6 +194,7 @@
       themed.observe(document.documentElement, { attributeFilter: ["data-theme"] });
       const system = matchMedia("(prefers-color-scheme: dark)");
       system.addEventListener("change", repaint);
+      if (focused) term.focus();
       stops.push(
         () => sized.disconnect(),
         () => themed.disconnect(),
@@ -187,13 +209,15 @@
       for (const stop of stops) stop();
       if (session !== undefined) invoke("terminal_stop", { id: session });
       terminal?.dispose();
-      onrunning(false);
+      // Only for Claude Code: what is read while a part of the page goes is what it was before, and
+      // writing the list of terminals from it would bring the closed one back.
+      if (program === "main") onrunning(false);
     };
   });
 </script>
 
-<section aria-label="Claude Code">
-  <header><h2>Claude Code</h2><span>{status}</span></header>
+<section aria-label={title}>
+  <header><h2>{title}</h2><span>{status}</span></header>
   <!-- With nothing to show, the message goes to the top. -->
   <div class="screen" hidden={Boolean(error)}><div bind:this={box}></div></div>
   {#if error}
@@ -203,7 +227,7 @@
     </div>
   {:else if ended}
     <div class="over">
-      <p role="status">Claude Code has ended.</p>
+      <p role="status">{title} has ended.</p>
       <button class="primary" onclick={start}>Start again</button>
     </div>
   {/if}

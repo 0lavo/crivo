@@ -18,8 +18,18 @@ O texto final que um Subagente entrega, mostrado tal como veio.
 _Avoid_: resultado, veredito
 
 **Lateral dos agentes** (*Agents sidebar*):
-A coluna à esquerda com o Claude Code e os Subagentes da sessão. Na interface chama-se "Agents".
+A coluna à esquerda com o Claude principal, os seus Subagentes e os Terminais do "New". Na interface chama-se "Agents".
 _Avoid_: orquestrador, painel
+
+**Claude principal** (*main Claude Code*):
+O Claude Code que o Crivo abre com o projeto. É o único que diz o que está a fazer e que mostra Subagentes.
+
+**Terminal** (*Terminal*):
+Uma linha de comandos que o utilizador abre pelo "New" na pasta do projeto, com um PowerShell ou com um Agente. Na lateral está aberto ou fechado (*Open*, *Closed*).
+_Avoid_: separador, sessão
+
+**New** (*New*):
+O botão da lateral que abre um Terminal. O nome é o da interface.
 
 **Plano** (*Plan*):
 O pedido e o que foi aprovado fazer, escritos pelo Agente antes de implementar.

@@ -11,10 +11,10 @@ Regras deste ficheiro (mandam sobre /retomar e /fechar):
 Ler e perceber, numa app desktop, as diffs do código que o Claude Code escreve. Detalhe em [docs/mvp.md](docs/mvp.md), [decisões](docs/adr/) e [glossário](GLOSSARY.md).
 
 ## Onde estamos
-Fase 1: as issues estão feitas e na main, menos as medições no portátil da [#4](https://github.com/0lavo/crivo/issues/4) e da [#6](https://github.com/0lavo/crivo/issues/6), em pausa por decisão minha.
+O novo design (#34 a #41) está feito e no GitHub, em branches empilhadas até `feat/new-menu`, sem PR nem merge: falta eu experimentar e rever. Na main está a fase 1, menos as medições no portátil da [#4](https://github.com/0lavo/crivo/issues/4) e da [#6](https://github.com/0lavo/crivo/issues/6), em pausa por decisão minha.
 
 ## Próximo passo
-Rever o Caminho antes de criar as issues da fase 2.
+Feedback do uso real: usar uns dias, nos meus outros projetos, uma cópia do `.crivo/design-2/crivo.exe` fora deste. Só depois: o que está por corrigir (`.crivo/progresso.md`), as decisões por confirmar (`.crivo/progresso.md` e `.crivo/progresso-34-38.md`), os PRs, a começar na base da pilha, e o merge. No fim, rever o Caminho.
 
 ## Caminho
 - [ ] Fase 1: rever no Crivo as alterações de uma branch, com plano, ordem e marcas  ← atual
@@ -29,7 +29,6 @@ Rever o Caminho antes de criar as issues da fase 2.
 - [#13](https://github.com/0lavo/crivo/issues/13): três casos raros apontados pelo verificador completo, por decidir (descritos no [PR #33](https://github.com/0lavo/crivo/pull/33)).
 
 ## O que já fizemos
-- 2026-12-24: segundo PR da #4: escolher uma pasta, ver a branch e mensagens de erro ([PR #20](https://github.com/0lavo/crivo/pull/20)).
 - 2026-12-24: agente verificador no fim de cada issue e TDD obrigatório na lógica nova ([PR #21](https://github.com/0lavo/crivo/pull/21)).
 - 2026-12-24: corrigidos, com TDD, os erros que o verificador encontrou na #4. Um caminho muito longo (295 caracteres) continua a mostrar o erro do Git.
 - 2026-12-24: o verificador antigo passa a dois, um rápido no fim de cada issue e um completo quando eu pedir ([PR #24](https://github.com/0lavo/crivo/pull/24)).
@@ -39,6 +38,7 @@ Rever o Caminho antes de criar as issues da fase 2.
 - 2026-12-24: #8, os ficheiros ruidosos começam fechados ([PR #28](https://github.com/0lavo/crivo/pull/28)).
 - 2026-12-24: #9, as marcas por ficheiro ([PR #29](https://github.com/0lavo/crivo/pull/29)).
 - 2026-12-25: #10 a #13 na main: aviso de alterações ([PR #30](https://github.com/0lavo/crivo/pull/30)), teclado ([PR #31](https://github.com/0lavo/crivo/pull/31)), pesquisa ([PR #32](https://github.com/0lavo/crivo/pull/32)) e marcas por bloco ([PR #33](https://github.com/0lavo/crivo/pull/33)).
+- 2026-12-26: #34 a #41, o novo design, o terminal com o Claude Code, os agentes na lateral e o botão "New", com push e sem PR; limites aos processos de teste depois de uma sonda do verificador bloquear o PC.
 
 ## O que mudou no plano
 - 2026-12-23: a atualização automática saiu do MVP; fica um aviso com botão, para o ecrã não mudar durante a leitura.
@@ -55,3 +55,4 @@ Rever o Caminho antes de criar as issues da fase 2.
 - 2026-12-24: um lockfile com 30 000 linhas mudadas passa os 500 ms depois do "show" e em "Whole file". Fica como exceção no [ADR 0005](docs/adr/0005-vista-de-diffs-com-codemirror-merge.md) e a meta não muda.
 - 2026-12-25: um bloco só está lido com o mesmo conteúdo e as mesmas 3 linhas antes e depois; entre blocos iguais nos dois, a marca pode passar para um não lido (exceção aceite, no [design.md](docs/design.md)).
 - 2026-12-25: as medições no portátil ficam em pausa, para mais perto do fim; as metas do ADR 0005 não mudam.
+- 2026-12-26: o novo design e o terminal dentro do Crivo (fase 3) passam à frente da fase 2.

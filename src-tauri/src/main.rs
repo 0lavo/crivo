@@ -73,6 +73,7 @@ async fn existing_folders(folders: Vec<String>) -> Vec<bool> {
 }
 
 fn main() {
+    terminal::let_ctrl_c_through();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(terminal::Terminal::default())
@@ -91,7 +92,9 @@ fn main() {
             terminal::terminal_start,
             terminal::terminal_write,
             terminal::terminal_resize,
-            terminal::terminal_stop
+            terminal::terminal_stop,
+            terminal::terminal_busy,
+            terminal::installed_agents
         ])
         .build(tauri::generate_context!())
         .expect("error while running Crivo")

@@ -1,5 +1,8 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { clock, type Agent, type Ask } from "./agents";
+  import Menu from "./Menu.svelte";
+  import type { Extra, Program } from "./terminals";
 
   type Props = {
     agents: Agent[];
@@ -8,12 +11,20 @@
     selected: string;
     /** Claude Code's own line, and its ring. */
     main: { line: string; ring: "needs" | "working" | "off" };
+    /** The terminals "New" opened. */
+    extras: Extra[];
     now: number;
     /** 64 px wide: the symbols only. */
     narrow: boolean;
     onpick: (id: string) => void;
+    /** The agents found on this computer. */
+    installed: () => Promise<Program[]>;
+    onnew: (program: Program) => void;
+    onclose: (key: number) => void;
+    onrename: (key: number, name: string) => void;
   };
-  let { agents, asks, selected, main, now, narrow, onpick }: Props = $props();
+  let { agents, asks, selected, main, extras, now, narrow, onpick, installed, onnew, onclose, onrename }: Props =
+    $props();
 
   const rows = $derived([
     { id: "main", name: "Claude Code", time: "", line: main.line, ring: main.ring },
@@ -30,6 +41,73 @@
             : ("needs" as const),
       })),
   ]);
+  const counted = $derived(agents.length + 1 + extras.filter((extra) => extra.program !== "shell").length);
+  const idOf = (extra: Extra) => `term:${extra.key}`;
+  const status = (extra: Extra) => (extra.open ? "Open" : "Closed");
+
+  let menu: Menu;
+  const agentNames = { claude: "Claude Code", codex: "Codex", shell: "Terminal" };
+  const pointer = (event: MouseEvent | KeyboardEvent) =>
+    event instanceof MouseEvent ? { x: event.clientX, y: event.clientY } : undefined;
+  /** The keys that ask for a menu. */
+  const menuKey = (event: KeyboardEvent) => event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey);
+
+  /** "Terminal" or "Agent", from the button, the right button on the sidebar or its keys. */
+  function newMenu(event: MouseEvent | KeyboardEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+    const from = event.currentTarget as Element;
+    // Read now: the list of agents is asked for later.
+    const at = event.type === "click" ? undefined : pointer(event);
+    const agentMenu = async () => {
+      const found = await installed();
+      const items = found.map((program) => ({ label: agentNames[program], onpick: () => onnew(program) }));
+      menu.show(items.length ? items : [{ label: "No agent found on this computer", onpick: () => {} }], from, at);
+    };
+    menu.show(
+      [
+        { label: "Terminal", onpick: () => onnew("shell") },
+        { label: "Agent ›", onpick: agentMenu },
+      ],
+      from,
+      at,
+    );
+  }
+
+  function rowMenu(event: MouseEvent | KeyboardEvent, extra: Extra) {
+    event.preventDefault();
+    event.stopPropagation();
+    pointed = undefined;
+    const row = event.currentTarget as HTMLElement;
+    menu.show(
+      [
+        { label: "Rename", onpick: () => rename(row, extra) },
+        { label: "Close", onpick: () => onclose(extra.key) },
+      ],
+      row,
+      pointer(event),
+    );
+  }
+
+  /** The terminal being renamed, and where its box goes: over the row, in both widths. */
+  let renaming = $state.raw<{ key: number; name: string; top: number; left: number }>();
+  let box = $state<HTMLInputElement>();
+
+  async function rename(row: HTMLElement, extra: Extra) {
+    const { top, left } = row.getBoundingClientRect();
+    renaming = { key: extra.key, name: extra.name, top, left };
+    await tick();
+    box?.select();
+  }
+
+  function renamed(keep: boolean) {
+    if (!renaming) return;
+    const { key } = renaming;
+    const name = box!.value;
+    renaming = undefined;
+    if (keep) onrename(key, name);
+  }
+
   /** The reports already read, in the order they were. */
   const holes = $derived(agents.filter((agent) => agent.read !== undefined).sort((a, b) => a.read! - b.read!));
   /** Six to a line, and thirty to begin with. */
@@ -42,7 +120,14 @@
   const tip = $derived.by(() => {
     if (!narrow || !pointed) return;
     const row = rows.find((row) => row.id === pointed!.id);
-    const name = row ? `${row.name}: ${row.line}` : shown && `${shown.name}: ${shown.task}`;
+    const extra = extras.find((extra) => idOf(extra) === pointed!.id);
+    const name = row
+      ? `${row.name}: ${row.line}`
+      : extra
+        ? `${extra.name}: ${status(extra)}`
+        : pointed.id === "new"
+          ? "New"
+          : shown && `${shown.name}: ${shown.task}`;
     return name ? { text: name, top: pointed.top } : undefined;
   });
 
@@ -54,8 +139,9 @@
   const states = { needs: "needs you", working: "working", off: "not running" };
 </script>
 
-<nav class={[narrow && "narrow"]} aria-label="Agents">
-  <h2 class="text">Agents <span>{agents.length + 1}</span></h2>
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<nav class={[narrow && "narrow"]} aria-label="Agents" oncontextmenu={newMenu}>
+  <h2 class="text">Agents <span>{counted}</span></h2>
   <ul>
     {#each rows as row (row.id)}
       <li>
@@ -82,7 +168,47 @@
         </button>
       </li>
     {/each}
+    {#each extras as extra (extra.key)}
+      <li class="extra">
+        <button
+          class="row"
+          aria-current={selected === idOf(extra)}
+          aria-label="{extra.name}, {status(extra).toLowerCase()}"
+          onclick={() => onpick(idOf(extra))}
+          ondblclick={(event) => rename(event.currentTarget, extra)}
+          oncontextmenu={(event) => rowMenu(event, extra)}
+          onkeydown={(event) => {
+            if (event.key === "F2") rename(event.currentTarget, extra);
+            else if (menuKey(event)) rowMenu(event, extra);
+          }}
+          onpointerenter={(event) => point(event, idOf(extra))}
+          onpointerleave={() => (pointed = undefined)}
+          onfocus={(event) => point(event, idOf(extra))}
+          onblur={() => (pointed = undefined)}
+        >
+          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+            <circle class={extra.open ? "open" : "off"} cx="9" cy="9" r="6.5" />
+          </svg>
+          <span class="text">
+            <span class="head"><span class="name">{extra.name}</span></span>
+            <span class="line">{status(extra)}</span>
+          </span>
+        </button>
+        <button class="end text" aria-label="Close {extra.name}" title="Close" onclick={() => onclose(extra.key)}>×</button>
+      </li>
+    {/each}
   </ul>
+  <button
+    class="new"
+    aria-label="New"
+    aria-haspopup="menu"
+    onclick={newMenu}
+    onkeydown={(event) => menuKey(event) && newMenu(event)}
+    onpointerenter={(event) => point(event, "new")}
+    onpointerleave={() => (pointed = undefined)}
+    onfocus={(event) => point(event, "new")}
+    onblur={() => (pointed = undefined)}>+<span class="text">New</span></button
+  >
   <div class="read">
     <div class="text about" aria-live="polite">
       <span class="head">
@@ -115,7 +241,25 @@
   {#if tip}
     <span class="tip" aria-hidden="true" style:top="{tip.top}px">{tip.text}</span>
   {/if}
+  {#if renaming}
+    <input
+      class="rename"
+      aria-label="Terminal name"
+      bind:this={box}
+      value={renaming.name}
+      style:top="{renaming.top}px"
+      style:left="{renaming.left}px"
+      onkeydown={(event) => {
+        if (event.key !== "Enter" && event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        renamed(event.key === "Enter");
+      }}
+      onblur={() => renamed(true)}
+    />
+  {/if}
 </nav>
+<Menu bind:this={menu} label="New" />
 
 <style>
   nav {
@@ -150,8 +294,9 @@
     font-size: 12.5px;
   }
 
+  /* As tall as what it holds, so that "New" sits under the last name; with many, it scrolls. */
   ul {
-    flex: 1;
+    flex: 0 1 auto;
     min-height: 0;
     margin: 0;
     padding: 4px 8px 12px;
@@ -227,11 +372,71 @@
     color: var(--text);
   }
 
+  li.extra {
+    position: relative;
+  }
+
+  .end {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    border-radius: 5px;
+    background: var(--chosen);
+    color: var(--secondary);
+    font-size: 16px;
+    opacity: 0;
+  }
+
+  li.extra:hover .end,
+  li.extra:focus-within .end {
+    opacity: 1;
+  }
+
+  circle.open {
+    stroke: var(--text);
+  }
+
+  .new {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 11px;
+    margin: 0 8px 12px;
+    padding: 6px 17px;
+    border: 1px solid var(--separator);
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    text-align: left;
+  }
+
+  .narrow .new {
+    justify-content: center;
+    padding: 6px 0;
+  }
+
+  .rename {
+    position: fixed;
+    z-index: 30;
+    width: 208px;
+    padding: 8px 10px;
+    border: 1px solid var(--route);
+    border-radius: 6px;
+    background: var(--sheet);
+    color: var(--text);
+    font: inherit;
+  }
+
   .read {
     display: flex;
     flex: none;
     flex-direction: column;
     max-height: 45%;
+    margin-top: auto;
     padding: 14px 0 0 18px;
     border-top: 1px solid var(--separator);
   }
