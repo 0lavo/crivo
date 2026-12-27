@@ -4,6 +4,7 @@
   import { Terminal, type ITheme } from "@xterm/xterm";
   import "@xterm/xterm/css/xterm.css";
   import { onMount } from "svelte";
+  import type { Hook } from "./agents";
   import { forCrivo } from "./keys";
   import { findPaths } from "./paths";
 
@@ -13,8 +14,14 @@
     paths: string[];
     onopen: (path: string) => void;
     onrunning: (running: boolean) => void;
+    /** A new `claude` is being started: what was known of the last one is gone. */
+    onstart: () => void;
+    /** What the running one tells through its hooks. */
+    onhook: (hook: Hook) => void;
+    /** What it is doing, in the header. */
+    status: string;
   };
-  let { folder, paths, onopen, onrunning }: Props = $props();
+  let { folder, paths, onopen, onrunning, onstart, onhook, status }: Props = $props();
 
   let box: HTMLElement;
   let terminal: Terminal | undefined;
@@ -46,16 +53,20 @@
     const output = new Channel<ArrayBuffer>((bytes) => {
       if (mine === run) term.write(new Uint8Array(bytes));
     });
+    const events = new Channel<Hook>((hook) => {
+      if (mine === run) onhook(hook);
+    });
     const end = new Channel<null>(() => {
       if (mine !== run) return;
       session = undefined;
       ended = true;
       onrunning(false);
     });
+    onstart();
     onrunning(true);
     try {
       const size = { cols: term.cols, rows: term.rows };
-      const id = await invoke<number>("terminal_start", { folder, ...size, output, ended: end });
+      const id = await invoke<number>("terminal_start", { folder, ...size, output, ended: end, events });
       if (mine !== run) return void invoke("terminal_stop", { id });
       if (ended) return;
       session = id;
@@ -180,7 +191,7 @@
 </script>
 
 <section aria-label="Claude Code">
-  <header><h2>Claude Code</h2></header>
+  <header><h2>Claude Code</h2><span>{status}</span></header>
   <!-- With nothing to show, the message goes to the top. -->
   <div class="screen" hidden={Boolean(error)}><div bind:this={box}></div></div>
   {#if error}
@@ -206,7 +217,18 @@
   }
 
   header {
-    padding: 10px 24px 6px;
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 10px 12px 6px 24px;
+    white-space: nowrap;
+  }
+
+  header span {
+    overflow: hidden;
+    color: var(--secondary);
+    font-size: 13px;
+    text-overflow: ellipsis;
   }
 
   h2 {

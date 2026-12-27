@@ -2,7 +2,7 @@
 
 Read and understand the diffs of the code an agent writes, in a desktop app. Windows only for now.
 
-With [Claude Code](https://claude.com/claude-code) installed, it runs in a terminal beside the diffs. Without it, the diffs work the same.
+With [Claude Code](https://claude.com/claude-code) installed, it runs in a terminal beside the diffs. Without it, the diffs work the same. Its subagents and their reports show in a sidebar, told by Claude Code's hooks: they stay on your computer, and your settings are not touched.
 
 ## Setup
 
