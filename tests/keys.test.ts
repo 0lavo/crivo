@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { afterReview, neighbour, nextPending, shortcut } from "../src/keys.ts";
+import { afterReview, forCrivo, neighbour, nextPending, shortcut } from "../src/keys.ts";
 
 const press = (key: string, held = {}) => ({ key, ctrlKey: false, altKey: false, metaKey: false, ...held });
 
@@ -76,4 +76,24 @@ test("what the footer offers: mark, the next file, or nothing left", () => {
   // The only one left: there is nowhere to go after it.
   assert.deepEqual(afterReview(files, "b.ts", reviewed(["a.ts", "src/c.ts"])), { button: "Mark reviewed", next: undefined });
   assert.deepEqual(afterReview(files, "b.ts", reviewed(files)), { button: "All reviewed", next: undefined });
+});
+
+test("Ctrl+1, 2 and 3 choose the view and F6 leaves or enters the terminal, also while typing", () => {
+  for (const typing of [false, true]) {
+    assert.deepEqual(
+      ["1", "2", "3"].map((key) => shortcut(press(key, { ctrlKey: true }), typing)),
+      ["agentView", "bothViews", "changesView"],
+    );
+    assert.equal(shortcut(press("F6"), typing), "switch");
+  }
+  assert.equal(shortcut(press("1"), false), undefined);
+});
+
+test("in the terminal the keys are Claude Code's, but for the views and F6", () => {
+  const mine = (key: string, held = {}) => forCrivo(press(key, held));
+  assert.equal(mine("F6"), true);
+  assert.equal(mine("2", { ctrlKey: true }), true);
+  for (const [key, held] of [["f", { ctrlKey: true }], ["F", { ctrlKey: true, shiftKey: true }], ["o", { ctrlKey: true }], ["j", {}], ["?", {}], ["Escape", {}]] as const) {
+    assert.equal(mine(key, held), false, key);
+  }
 });

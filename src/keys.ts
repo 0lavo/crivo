@@ -8,6 +8,10 @@ export type Action =
   | "find"
   | "search"
   | "open"
+  | "switch"
+  | "agentView"
+  | "bothViews"
+  | "changesView"
   | "nextBlock"
   | "previousBlock"
   | "block";
@@ -24,12 +28,16 @@ const actions: Record<string, Action> = {
   b: "block",
 };
 
+const views: Record<string, Action> = { "1": "agentView", "2": "bothViews", "3": "changesView" };
+
 /** What a key press asks for. */
 export function shortcut(
   press: { key: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean; shiftKey?: boolean; repeat?: boolean },
   typing: boolean,
 ): Action | undefined {
+  if (press.key === "F6") return "switch";
   if (press.ctrlKey && !press.altKey && !press.metaKey) {
+    if (views[press.key]) return views[press.key];
     const key = press.key.toLowerCase();
     if (key === "f") return press.shiftKey ? "search" : "find";
     if (key === "o") return "open";
@@ -38,6 +46,12 @@ export function shortcut(
   const action = actions[press.key.toLowerCase()];
   // Held down, a key must not mark what was never seen.
   return press.repeat && (action === "review" || action === "block") ? undefined : action;
+}
+
+/** With the focus in the terminal, only the way out of it and the views are not Claude Code's. */
+export function forCrivo(press: Parameters<typeof shortcut>[0]): boolean {
+  const action = shortcut(press, true);
+  return action === "switch" || Object.values(views).includes(action!);
 }
 
 /** The file `step` places from `current` in the list; from outside the list, only forwards. */

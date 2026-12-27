@@ -9,12 +9,15 @@
     onopen,
     onsearch,
     notice,
+    views,
   }: {
     repository?: { name: string; branch: string; main: string; root: string };
     busy: boolean;
     onopen: () => void;
     onsearch: () => void;
     notice?: Snippet;
+    /** What goes in the middle, with a project open. */
+    views?: Snippet;
   } = $props();
 
   let theme = $state(loadTheme());
@@ -47,6 +50,7 @@
       <span class="compared">compared with {repository.main}</span>
     {/if}
   </div>
+  <div class="middle">{@render views?.()}</div>
   <div class="right">
     {@render notice?.()}
     {#if repository}
@@ -78,8 +82,10 @@
 </div>
 
 <style>
+  /* The middle stays in the middle of the window while there is room on both sides. */
   header {
-    display: flex;
+    display: grid;
+    grid-template: 100% / minmax(0, 1fr) auto minmax(max-content, 1fr);
     align-items: center;
     gap: 16px;
     height: 46px;
@@ -91,7 +97,6 @@
   .where,
   .right {
     display: flex;
-    flex: 1;
     align-items: center;
     min-width: 0;
   }
@@ -102,7 +107,6 @@
   }
 
   .right {
-    flex: none;
     align-self: stretch;
     justify-content: flex-end;
     gap: 2px;

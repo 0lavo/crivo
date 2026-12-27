@@ -1,0 +1,256 @@
+<script lang="ts">
+  import { Channel, invoke } from "@tauri-apps/api/core";
+  import { FitAddon } from "@xterm/addon-fit";
+  import { Terminal, type ITheme } from "@xterm/xterm";
+  import "@xterm/xterm/css/xterm.css";
+  import { onMount } from "svelte";
+  import { forCrivo } from "./keys";
+  import { findPaths } from "./paths";
+
+  type Props = {
+    folder: string;
+    /** The changed files, whose names open them when clicked. */
+    paths: string[];
+    onopen: (path: string) => void;
+    onrunning: (running: boolean) => void;
+  };
+  let { folder, paths, onopen, onrunning }: Props = $props();
+
+  let box: HTMLElement;
+  let terminal: Terminal | undefined;
+  let ended = $state(false);
+  let error = $state("");
+  /** Which start the messages belong to: those of an earlier one are ignored. */
+  let run = 0;
+  let session: number | undefined;
+  /** Typed, or answered by the terminal, before the session had its number. */
+  let waiting = "";
+
+  export function focus() {
+    terminal?.focus();
+  }
+
+  function send(data: string) {
+    if (session === undefined) waiting += data;
+    else invoke("terminal_write", { id: session, data });
+  }
+
+  async function start() {
+    const mine = ++run;
+    const term = terminal!;
+    session = undefined;
+    waiting = "";
+    ended = false;
+    error = "";
+    term.reset();
+    const output = new Channel<ArrayBuffer>((bytes) => {
+      if (mine === run) term.write(new Uint8Array(bytes));
+    });
+    const end = new Channel<null>(() => {
+      if (mine !== run) return;
+      session = undefined;
+      ended = true;
+      onrunning(false);
+    });
+    onrunning(true);
+    try {
+      const size = { cols: term.cols, rows: term.rows };
+      const id = await invoke<number>("terminal_start", { folder, ...size, output, ended: end });
+      if (mine !== run) return void invoke("terminal_stop", { id });
+      if (ended) return;
+      session = id;
+      if (waiting) send(waiting);
+      waiting = "";
+      // The window may have changed while it started.
+      invoke("terminal_resize", { id, cols: term.cols, rows: term.rows });
+    } catch (reason) {
+      if (mine !== run) return;
+      error = String(reason);
+      onrunning(false);
+    }
+  }
+
+  /** The theme's colours, as the terminal wants them: not as CSS variables. */
+  function colours(): ITheme {
+    const probe = box.appendChild(document.createElement("span"));
+    const of = (name: string) => {
+      probe.style.color = `var(${name})`;
+      return getComputedStyle(probe).color;
+    };
+    const theme = {
+      background: of("--background"),
+      foreground: of("--text"),
+      cursor: of("--text"),
+      cursorAccent: of("--background"),
+      selectionBackground: of("--selected"),
+    };
+    probe.remove();
+    return theme;
+  }
+
+  /** Whether the key is for the terminal; if not, the page or Crivo gets it. */
+  function key(event: KeyboardEvent) {
+    if (forCrivo(event)) return false;
+    const letter = event.ctrlKey && !event.altKey ? event.key.toLowerCase() : "";
+    // Left to the page, which pastes into the terminal.
+    if (letter === "v") return false;
+    // With text selected, Ctrl+C copies it, as in the Windows terminal.
+    if (letter === "c" && terminal!.hasSelection()) {
+      if (event.type === "keydown") setTimeout(() => terminal?.clearSelection());
+      return false;
+    }
+    // A new line in Claude Code's box, where Enter sends.
+    if (event.key === "Enter" && event.shiftKey && !event.ctrlKey && !event.altKey) {
+      event.preventDefault();
+      if (event.type === "keydown") send("\x1b\r");
+      return false;
+    }
+    return true;
+  }
+
+  onMount(() => {
+    let gone = false;
+    let fitting: ReturnType<typeof setTimeout>;
+    const stops: (() => void)[] = [];
+    // The terminal measures its letters when it opens: the font has to be there.
+    document.fonts.load('14px "IBM Plex Mono"').then(() => {
+      if (gone) return;
+      const term = new Terminal({
+        fontFamily: '"IBM Plex Mono", monospace',
+        fontSize: 14,
+        scrollback: 10000,
+        // Claude Code picks colours for a dark screen: on the light theme some would vanish.
+        minimumContrastRatio: 4.5,
+        theme: colours(),
+        windowsPty: { backend: "conpty" },
+      });
+      terminal = term;
+      const fit = new FitAddon();
+      term.loadAddon(fit);
+      term.open(box);
+      fit.fit();
+      term.onData(send);
+      term.onResize(({ cols, rows }) => {
+        if (session !== undefined) invoke("terminal_resize", { id: session, cols, rows });
+      });
+      term.attachCustomKeyEventHandler(key);
+      term.registerLinkProvider({
+        provideLinks(y, links) {
+          const line = term.buffer.active.getLine(y - 1)?.translateToString(true) ?? "";
+          // ponytail: a character is taken for a column, which a wide one before the path shifts.
+          links(
+            findPaths(line, folder, paths).map(({ from, to, path }) => ({
+              text: path,
+              range: { start: { x: from + 1, y }, end: { x: to, y } },
+              activate: () => onopen(path),
+            })),
+          );
+        },
+      });
+
+      // Once the dragging pauses: each new size makes Claude Code draw its screen again.
+      const sized = new ResizeObserver(() => {
+        clearTimeout(fitting);
+        // Hidden, it has no size to fit.
+        fitting = setTimeout(() => box.clientWidth && fit.fit(), 30);
+      });
+      sized.observe(box);
+      const repaint = () => (term.options.theme = colours());
+      const themed = new MutationObserver(repaint);
+      themed.observe(document.documentElement, { attributeFilter: ["data-theme"] });
+      const system = matchMedia("(prefers-color-scheme: dark)");
+      system.addEventListener("change", repaint);
+      stops.push(
+        () => sized.disconnect(),
+        () => themed.disconnect(),
+        () => system.removeEventListener("change", repaint),
+      );
+      start();
+    });
+    return () => {
+      gone = true;
+      run++;
+      clearTimeout(fitting);
+      for (const stop of stops) stop();
+      if (session !== undefined) invoke("terminal_stop", { id: session });
+      terminal?.dispose();
+      onrunning(false);
+    };
+  });
+</script>
+
+<section aria-label="Claude Code">
+  <header><h2>Claude Code</h2></header>
+  <!-- With nothing to show, the message goes to the top. -->
+  <div class="screen" hidden={Boolean(error)}><div bind:this={box}></div></div>
+  {#if error}
+    <div class="over">
+      <p role="alert">{error}</p>
+      <button class="primary" onclick={start}>Try again</button>
+    </div>
+  {:else if ended}
+    <div class="over">
+      <p role="status">Claude Code has ended.</p>
+      <button class="primary" onclick={start}>Start again</button>
+    </div>
+  {/if}
+</section>
+
+<style>
+  section {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  header {
+    padding: 10px 24px 6px;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: normal;
+  }
+
+  .screen {
+    flex: 1;
+    min-height: 0;
+    padding: 4px 4px 8px 24px;
+  }
+
+  .screen > div {
+    height: 100%;
+    overflow: hidden;
+    /* `!==` shows as it is written. */
+    font-variant-ligatures: none;
+  }
+
+  .over {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+    padding: 10px 24px;
+  }
+
+  .screen + .over {
+    border-top: 1px solid var(--separator);
+  }
+
+  .screen[hidden] + .over {
+    border-top: none;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  button {
+    flex: none;
+    height: 34px;
+    padding: 0 14px;
+  }
+</style>
