@@ -15,6 +15,8 @@ export type Outside<Snapshot> = {
   reply: (ask: number, problem: string | null) => Promise<unknown>;
   now: () => number;
   changed: (claude: Claude) => void;
+  /** It came to need the person: a question, or their turn. */
+  needsYou: () => void;
 };
 
 const lines = { ready: "Ready", working: "Working", asking: "Needs you", turn: "Your turn" };
@@ -55,12 +57,17 @@ export function claudeSession<Snapshot>(outside: Outside<Snapshot>) {
     },
     async hook(hook: Hook) {
       const mine = life;
+      const before = claude.session.state;
       set({ session: apply(claude.session, hook, outside.now()) });
       const problem = await follow(hook);
-      if (hook.ask === undefined) return;
-      // Claude Code waits for this answer, also when there is nothing to ask.
-      await outside.reply(hook.ask, problem);
-      if (problem && mine === life) set({ session: resumed(claude.session) });
+      if (hook.ask !== undefined) {
+        // Claude Code waits for this answer, also when there is nothing to ask.
+        await outside.reply(hook.ask, problem);
+        if (problem && mine === life) set({ session: resumed(claude.session) });
+      }
+      // Only now: a turn that ends in a request for the plan goes on.
+      const { state } = claude.session;
+      if (mine === life && state !== before && (state === "asking" || state === "turn")) outside.needsYou();
     },
     see: (id: string) => set({ session: see(claude.session, id) }),
     leave: (id: string) => set({ session: leave(claude.session, id, outside.now()) }),

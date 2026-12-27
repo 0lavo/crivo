@@ -1,7 +1,7 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
-  import { getCurrentWindow } from "@tauri-apps/api/window";
+  import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window";
   import { open } from "@tauri-apps/plugin-dialog";
   import { onMount, tick, untrack } from "svelte";
   import type { Hook } from "./agents";
@@ -11,6 +11,8 @@
   import { confirm } from "./confirm";
   import type { ChangedFile } from "./files";
   import FileView from "./FileView.svelte";
+  import { beep, loadSettings, saveSettings } from "./settings";
+  import Settings from "./Settings.svelte";
   import { loadIgnored, type State } from "./ignore";
   import Ignored from "./Ignored.svelte";
   import { afterReview, forCrivo, neighbour, nextPending, shortcut, type Action } from "./keys";
@@ -73,6 +75,19 @@
     reply: (ask, problem) => invoke("hook_reply", { ask, problem }),
     now: () => Date.now(),
     changed: (next) => (main = next),
+    needsYou: () => {
+      // In front of the person already: it is on the screen.
+      if (document.hasFocus()) return;
+      if (settings.flash) getCurrentWindow().requestUserAttention(UserAttentionType.Informational);
+      if (settings.sound) beep();
+    },
+  });
+  let settings = $state(loadSettings(localStorage));
+  $effect(() => {
+    saveSettings(localStorage, settings);
+    const { style } = document.documentElement;
+    style.setProperty("--code-size", `${settings.codeSize}px`);
+    style.setProperty("--tab-width", `${settings.tabWidth}`);
   });
   let main = $state.raw(claude.now);
   const session = $derived(main.session);
@@ -527,6 +542,7 @@
     {notice}
     views={repository ? views : undefined}
   />
+  <Settings bind:settings />
   <dialog bind:this={dialog} aria-labelledby="question">
     <form method="dialog">
       <p id="question">{question?.text}</p>
@@ -605,6 +621,7 @@
             <TerminalPane
               bind:this={agent}
               program="main"
+              size={settings.terminalSize}
               title="Claude Code"
               folder={repository.root}
               paths={repository.files.map((file) => file.path)}
@@ -621,6 +638,7 @@
             <TerminalPane
               bind:this={panes[item.key]}
               program={item.program}
+              size={settings.terminalSize}
               title={item.name}
               folder={repository.root}
               paths={repository.files.map((file) => file.path)}

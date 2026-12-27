@@ -15,6 +15,8 @@
   type Props = {
     /** "main" is Claude Code itself, the one with hooks. */
     program: "main" | Program;
+    /** Of its letters. */
+    size: number;
     /** Its name in the sidebar, above it too. */
     title: string;
     folder: string;
@@ -31,10 +33,11 @@
     /** Takes the keyboard as soon as it is there. */
     focused?: boolean;
   };
-  let { program, title, folder, paths, onopen, onrunning, onstart, onhook, status, focused }: Props = $props();
+  let { program, size, title, folder, paths, onopen, onrunning, onstart, onhook, status, focused }: Props = $props();
 
   let box: HTMLElement;
   let terminal: Terminal | undefined;
+  let fit: FitAddon | undefined;
   let ended = $state(false);
   let error = $state("");
   /** Which start the messages belong to: those of an earlier one are ignored. */
@@ -142,6 +145,15 @@
     return true;
   }
 
+  // The box keeps its size, so nothing else would fit the new letters to it.
+  $effect(() => {
+    const wanted = size;
+    if (!terminal || terminal.options.fontSize === wanted) return;
+    terminal.options.fontSize = wanted;
+    // Hidden, it has no size to fit: it is fitted when shown.
+    if (box.clientWidth) fit?.fit();
+  });
+
   onMount(() => {
     let gone = false;
     let fitting: ReturnType<typeof setTimeout>;
@@ -151,7 +163,7 @@
       if (gone) return;
       const term = new Terminal({
         fontFamily: '"IBM Plex Mono", monospace',
-        fontSize: 14,
+        fontSize: size,
         scrollback: 10000,
         // Claude Code picks colours for a dark screen: on the light theme some would vanish.
         minimumContrastRatio: 4.5,
@@ -162,7 +174,7 @@
       ignoreLinks(term);
       // PowerShell is back at its prompt (see `MARK_PROMPT`).
       if (program === "shell") term.parser.registerOscHandler(7771, () => ((sent = false), true));
-      const fit = new FitAddon();
+      fit = new FitAddon();
       term.loadAddon(fit);
       term.open(box);
       fit.fit();
@@ -189,7 +201,7 @@
       const sized = new ResizeObserver(() => {
         clearTimeout(fitting);
         // Hidden, it has no size to fit.
-        fitting = setTimeout(() => box.clientWidth && fit.fit(), 30);
+        fitting = setTimeout(() => box.clientWidth && fit?.fit(), 30);
       });
       sized.observe(box);
       const repaint = () => (term.options.theme = colours());

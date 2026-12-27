@@ -2,8 +2,6 @@
   import Icon from "./Icon.svelte";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import type { Snippet } from "svelte";
-  import { loadAutoPlan, saveAutoPlan } from "./autoplan";
-  import { applyTheme, loadTheme, type Theme } from "./theme";
 
   let {
     repository,
@@ -25,14 +23,7 @@
     views?: Snippet;
   } = $props();
 
-  let theme = $state(loadTheme());
-  let autoPlan = $state(loadAutoPlan(localStorage));
   const window_ = getCurrentWindow();
-  const themes: [Theme, string][] = [
-    ["system", "System"],
-    ["dark", "Dark"],
-    ["light", "Light"],
-  ];
 </script>
 
 <!-- The drag region moves the window, and a double click on it maximises; buttons do neither. -->
@@ -83,25 +74,6 @@
     </div>
   </div>
 </header>
-
-<div id="settings" popover>
-  <fieldset>
-    <legend>Theme</legend>
-    {#each themes as [value, label] (value)}
-      <label><input type="radio" name="theme" {value} bind:group={theme} onchange={() => applyTheme(value)} />{label}</label>
-    {/each}
-  </fieldset>
-  <!-- Not a border of the fieldset: its legend would sit on the line. -->
-  <hr />
-  <fieldset>
-    <legend>Claude Code</legend>
-    <label>
-      <input type="checkbox" bind:checked={autoPlan} onchange={() => saveAutoPlan(localStorage, autoPlan)} aria-describedby="auto-plan" />
-      Automatic plan
-    </label>
-    <p id="auto-plan">Asks it for the plan and reading order. From the next session.</p>
-  </fieldset>
-</div>
 
 <style>
   /* The middle stays in the middle of the window while there is room on both sides. */
@@ -265,51 +237,4 @@
     stroke: #fff;
   }
 
-  #settings {
-    position: fixed;
-    inset: 46px 140px auto auto;
-    margin: 0;
-    padding: 8px 16px 12px;
-    border: 1px solid var(--separator);
-    border-radius: 7px;
-    background: var(--sheet);
-    color: var(--text);
-  }
-
-  fieldset {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin: 0;
-    padding: 0;
-    border: none;
-  }
-
-  legend {
-    padding: 4px 0 8px;
-    color: var(--secondary);
-  }
-
-  label {
-    display: flex;
-    gap: 8px;
-  }
-
-  input {
-    accent-color: var(--text);
-  }
-
-  hr {
-    margin: 12px 0 4px;
-    border: none;
-    border-top: 1px solid var(--separator);
-  }
-
-  #settings p {
-    max-width: 24ch;
-    margin: 0;
-    color: var(--secondary);
-    font-size: 13px;
-    white-space: normal;
-  }
 </style>

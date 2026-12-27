@@ -35,10 +35,16 @@ const look = EditorView.theme({
     pointerEvents: "none",
     zIndex: "300",
   },
-  ".cm-scroller": { fontFamily: '"IBM Plex Mono", monospace', fontSize: "14px", lineHeight: "24px" },
+  ".cm-scroller": { fontFamily: '"IBM Plex Mono", monospace', fontSize: "var(--code-size, 14px)", lineHeight: "calc(var(--code-size, 14px) + 10px)" },
   // The room there is, no more: with lines wrapped the editor can keep the width of a wider window
   // as flex-basis, and the file would scroll sideways.
-  ".cm-content": { caretColor: "var(--text)", flexBasis: "0 !important", minWidth: "0" },
+  // The tab width goes over the editor's own, which it writes on the element.
+  ".cm-content": {
+    caretColor: "var(--text)",
+    flexBasis: "0 !important",
+    minWidth: "0",
+    tabSize: "var(--tab-width, 4) !important",
+  },
   ".cm-gutters": { backgroundColor: "var(--sheet)", color: "var(--dimmed)", border: "none" },
   ".cm-gutterElement": { whiteSpace: "pre", textAlign: "right", paddingLeft: "8px" },
   // Fixed widths, so that the code always starts at the same place, whatever a column holds.

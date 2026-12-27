@@ -13,6 +13,7 @@ const changes: Changes = {
 /** A main Claude Code with a change and no plan; `compared` holds the comparison back. */
 function claude(compared: Promise<unknown> = Promise.resolve()) {
   const replies: [number, string | null][] = [];
+  const calls: string[] = [];
   const session = claudeSession({
     snapshot: async () => "before",
     changes: async () => {
@@ -23,6 +24,7 @@ function claude(compared: Promise<unknown> = Promise.resolve()) {
     reply: async (ask, problem) => void replies.push([ask, problem]),
     now: () => 1000,
     changed: () => {},
+    needsYou: () => calls.push(session.now.session.state),
   });
   session.start();
   session.running(true);
@@ -30,7 +32,7 @@ function claude(compared: Promise<unknown> = Promise.resolve()) {
   const stop = () => session.hook({ event: "Stop", ask: 2 });
   const shown = () => shownAs(session.now, true);
   const subagent = () => session.hook({ event: "SubagentStart", agent: "s1", kind: "Explore" });
-  return { session, replies, prompt, stop, shown, subagent };
+  return { session, replies, calls, prompt, stop, shown, subagent };
 }
 
 test("its line and ring follow its hooks", async () => {
@@ -53,6 +55,22 @@ test("asks for the plan once, and goes on working while it writes it", async () 
   await stop();
   assert.deepEqual(replies[2], [2, null]);
   assert.equal(shown().line, "Your turn");
+});
+
+test("says when it comes to need the person, and not while it writes the plan", async () => {
+  const { session, calls, prompt, stop } = claude();
+  await prompt();
+  await session.hook({ event: "PermissionRequest", tool: "Bash", command: "ls" });
+  await session.hook({ event: "PermissionRequest", tool: "Bash", command: "rm a" });
+  assert.deepEqual(calls, ["asking"]);
+  await session.hook({ event: "PostToolUse", tool: "Bash", command: "ls" });
+  await session.hook({ event: "PostToolUse", tool: "Bash", command: "rm a" });
+
+  // Stopped, but asked for the plan: it goes on.
+  await stop();
+  assert.deepEqual(calls, ["asking"]);
+  await stop();
+  assert.deepEqual(calls, ["asking", "turn"]);
 });
 
 test("exit with Subagents at work ends them", async () => {
