@@ -194,3 +194,14 @@ test("a message written while Claude fixes the plan does not have it asked again
   assert.match((await stop())!, /There is no/);
   assert.deepEqual(seen, [1, 2]);
 });
+
+test("a subagent's error or interruption does not drop the request", async () => {
+  for (const event of ["Interrupt", "StopFailure"]) {
+    const { hook, prompt, stop, seen } = session();
+
+    await prompt();
+    await hook({ event, agent: "a1" });
+    assert.match((await stop())!, /There is no/, event);
+    assert.deepEqual(seen, [1], event);
+  }
+});

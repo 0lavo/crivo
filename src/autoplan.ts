@@ -24,7 +24,7 @@ export function planProblem({ branch, plan: text, files }: Changes, ignored: str
 }
 
 /** What of a hook tells a request's start and end. `ask`: Claude Code waits for the answer. */
-export type Turn = { event: string; ask?: number; running?: string[] };
+export type Turn = { event: string; agent?: string; ask?: number; running?: string[] };
 
 /**
  * Follows one session of Claude Code and says, for each hook it waits on, what to ask it for: only
@@ -38,8 +38,9 @@ export function autoPlan<Snapshot>(
   /** The request being followed, and its files as it began. `ended` once it stopped for good. */
   let request: { before: Promise<Snapshot | null>; asked: boolean; ended?: boolean } | undefined;
 
-  return async ({ event, ask, running }: Turn): Promise<string | null> => {
-    if (event === "Interrupt" || event === "StopFailure") request = undefined;
+  return async ({ event, agent, ask, running }: Turn): Promise<string | null> => {
+    // A subagent's own error or interruption leaves Claude Code at work.
+    if (!agent && (event === "Interrupt" || event === "StopFailure")) request = undefined;
     // Claude Code waits on no other hook, and on none with the option off.
     if (ask === undefined) return null;
     // Until Claude stops, a message or its subagents' news is still the same request: what it had
