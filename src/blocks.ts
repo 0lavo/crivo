@@ -25,11 +25,8 @@ const AROUND = 3;
  * say whether a block changed: the keys also carry the file's `version`.
  */
 export function blockKeys(diff: ReturnType<typeof readDiff>, version = ""): string[] {
-  const old = diff.oldDoc.split("\n");
-  // The empty line `readDiff` adds for a change at the end comes and goes with the other blocks.
-  if (diff.tail) old.pop();
-  const current = diff.newDoc.split("\n");
-  const lossy = diff.oldDoc.includes("\uFFFD") || diff.newDoc.includes("\uFFFD");
+  const { oldLines: old, newLines: current } = diff;
+  const lossy = [old, current].some((side) => side.some((line) => line.includes("\uFFFD")));
   const blocks = diff.changes.map((c) => {
     const content = fingerprint(JSON.stringify([old.slice(c.fromA, c.toA), current.slice(c.fromB, c.toB)]));
     // From the old file, which a change to a neighbouring block leaves alone.
