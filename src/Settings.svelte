@@ -20,7 +20,8 @@
   ] as const;
 </script>
 
-<div id="settings" popover aria-labelledby="settings-title">
+<!-- Takes the focus of a click on nothing inside it, so that the keys of the review still do nothing. -->
+<div id="settings" popover tabindex="-1" aria-labelledby="settings-title">
   <header>
     <h2 id="settings-title">Settings</h2>
     <!-- So that the keys of the review do nothing behind it. -->

@@ -335,7 +335,8 @@ fn keep_fullscreen(command: &mut CommandBuilder, kind: Program, user_settings: &
     if !matches!(kind, Program::Main | Program::Claude) || command.get_env(ASK).is_some() {
         return;
     }
-    let settings: serde_json::Value = serde_json::from_str(user_settings).unwrap_or_default();
+    let settings: serde_json::Value =
+        serde_json::from_str(user_settings.trim_start_matches('\u{feff}')).unwrap_or_default();
     if settings["tui"]
         .as_str()
         .is_none_or(|tui| tui == "fullscreen")
@@ -764,6 +765,8 @@ mod tests {
         assert_eq!(asked(Program::Claude, r#"{"tui": "fullscreen"}"#), yes);
         // What the person chose stays.
         assert_eq!(asked(Program::Main, r#"{"tui": "default"}"#), None);
+        // Saved with a byte order mark, as Notepad and PowerShell 5 can.
+        assert_eq!(asked(Program::Main, "\u{feff}{\"tui\": \"default\"}"), None);
         // Nobody else is Claude Code.
         assert_eq!(asked(Program::Shell, ""), None);
         assert_eq!(asked(Program::Codex, ""), None);
