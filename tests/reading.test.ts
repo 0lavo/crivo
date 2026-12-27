@@ -284,3 +284,96 @@ test("ignoring another file leaves the open one", async (t) => {
 
   assert.equal(openPath(world.project.now), "b.ts");
 });
+
+test("coming back to the code brings in what changed meanwhile, without waiting for the next check", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { project, disk, outside, open } = reading();
+  const at = { path: "b.ts", opened: true, whole: true, text: "as it is" };
+  outside.position = () => at;
+  await open();
+  project.choose(project.now.repository!.files[1]!);
+  await project.showCode(false);
+
+  disk.repository = repository([file("a.ts"), file("b.ts", { version: "2" })]);
+  disk.state = { tracked: "written again", untracked: [] };
+  await project.showCode(true);
+
+  assert.equal(openPath(project.now), "b.ts");
+  assert.equal((project.now.selected as { version: string }).version, "2");
+  assert.deepEqual(project.now.kept, at);
+  assert.equal(project.now.stale, false);
+});
+
+test("a check that fails on the way back says nothing", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { project, outside, open } = reading();
+  await open();
+  await project.showCode(false);
+  outside.state = async () => {
+    throw "git is busy";
+  };
+
+  await project.showCode(true);
+
+  assert.equal(project.now.stale, false);
+  assert.equal(project.now.failed, "");
+  assert.equal(openPath(project.now), "a.ts");
+});
+
+test("a project closed while it is checked on the way back stays closed", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { project, disk, open } = reading();
+  await open();
+  await project.showCode(false);
+  disk.state = { tracked: "written again", untracked: [] };
+
+  const back = project.showCode(true);
+  await project.close(async () => true);
+  await back;
+
+  assert.equal(project.now.repository, undefined);
+  assert.equal(project.now.failed, "");
+});
+
+test("coming back with nothing changed reads nothing again", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { project, open } = reading();
+  await open();
+  const read = project.now.repository;
+  await project.showCode(false);
+
+  await project.showCode(true);
+
+  assert.equal(project.now.repository, read);
+});
+
+test("with the code already on screen, showing it again brings nothing in", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { project, disk, open } = reading();
+  await open();
+  const read = project.now.repository;
+  disk.state = { tracked: "written again", untracked: [] };
+
+  await project.showCode(true);
+
+  assert.equal(project.now.repository, read);
+});
+
+test("a refresh that fails on the way back keeps the screen and says why", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { project, disk, outside, open } = reading();
+  await open();
+  const read = project.now;
+  await project.showCode(false);
+  disk.state = { tracked: "written again", untracked: [] };
+  outside.open = async () => {
+    throw "git is busy";
+  };
+
+  await project.showCode(true);
+
+  assert.equal(project.now.repository, read.repository);
+  assert.equal(project.now.selected, read.selected);
+  assert.equal(project.now.stale, true);
+  assert.equal(project.now.failed, "git is busy");
+});

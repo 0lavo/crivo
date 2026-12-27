@@ -96,6 +96,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 
 ### Alterações, teclado e pesquisa
 - Quando há alterações, aparece um aviso com o botão "Refresh" na barra de título, sem empurrar o texto. Nada muda até carregar, para o texto não saltar durante a leitura.
+- Em "Agent" o aviso não aparece, porque não há nada a ser lido. Ao voltar a ver o código ("Both" ou "Changes"), o que mudou entra sozinho, no mesmo ficheiro e na mesma linha ([#73](https://github.com/0lavo/crivo/issues/73)).
 - A app verifica a cada 5 segundos, só a ler, e pára com a janela minimizada. Contam os commits, os ficheiros novos, novas edições a um ficheiro já alterado, a troca de branch, a mudança do merge-base e o `.crivo/revisao.md`.
 - Ao atualizar, mantêm-se o ficheiro aberto, a vista (inteiro ou dobrado) e a linha do ficheiro novo que estava no topo, mesmo que tenham entrado linhas acima; se foi apagada, a mais próxima. Se o ficheiro aberto deixou de ter alterações, a app diz. Se a atualização falhar, fica o ecrã anterior e o aviso mostra o erro.
 - A review faz-se toda pelo teclado. A lista de atalhos vê-se na app ("?" ou o botão "Shortcuts", na barra de título) e o foco é visível: o código em foco tem uma moldura.
