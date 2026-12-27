@@ -26,6 +26,8 @@ O desenho dos ecrãs. O âmbito está no [mvp.md](mvp.md) e os termos no [gloss�
 - A marca de um bloco guarda o seu conteúdo e o contexto (as 3 linhas antes e as 3 depois no ficheiro antigo), não o número da linha. O bloco só está lido se os dois forem os mesmos; entre blocos iguais também no contexto, contam a ordem e quantos são.
 - Só o bloco que mudou perde a marca: mexer num vizinho não muda o ficheiro antigo. Uma mudança vinda da main a 3 linhas ou menos de um bloco faz cair a marca; mais longe, não (substitui, para estes ficheiros, a regra da [#9](https://github.com/0lavo/crivo/issues/9)).
 - Única exceção a uma marca nunca passar para um bloco que não li: entre blocos com o mesmo conteúdo e o mesmo contexto, pode passar.
+- Mudar, juntar ou tirar um de vários blocos iguais (mesmo conteúdo e contexto) tira a marca aos outros. Aceite: erra para o lado seguro.
+- Num ficheiro que não é UTF-8, bytes diferentes aparecem iguais (o carácter de substituição, U+FFFD). Se o texto o tiver, a marca de cada bloco leva também a versão do ficheiro: qualquer mudança tira todas as marcas desse ficheiro. Num ficheiro apagado não há versão a comparar ([#34](https://github.com/0lavo/crivo/issues/34)).
 - Um bloco que sai do ficheiro e volta igual continua lido, se entretanto não marcar nem desmarcar outro bloco do ficheiro.
 - "Mark file reviewed" marca e desmarca todos os blocos. Uma marca por ficheiro já guardada, e ainda válida, passa a marcar todos.
 - Um contador mostra o que falta ("4 of 12").
@@ -43,6 +45,7 @@ O desenho dos ecrãs. O âmbito está no [mvp.md](mvp.md) e os termos no [gloss�
 - Ctrl+F procura no ficheiro e Ctrl+Shift+F no repositório. Nos dois o texto é literal e não distingue maiúsculas. Escape fecha.
 - No ficheiro, a barra fica por cima do código, sem o empurrar. Enter e Shift+Enter passam ao resultado seguinte e anterior. Conta também as linhas removidas e abre a barra que esconda um resultado. Num ficheiro fechado, só depois do "show".
 - No repositório, o painel fica no lugar da lista, agrupado por ficheiro. Só procura ao carregar em Enter, uma procura de cada vez, e mostra no máximo 1000 resultados, dizendo quando há mais. Entram os ficheiros novos e ficam de fora os ignorados e os binários. Um ficheiro que está no Git mas corresponde ao `.gitignore` (`git add -f`) também não aparece, por causa do `git grep --untracked`.
+- Limite conhecido: com um ficheiro já renomeado aberto, renomeá-lo outra vez e carregar em "Refresh" diz que já não tem alterações, em vez de seguir o novo nome.
 - Um resultado num ficheiro alterado abre a sua diff nessa linha. Num que não mudou, abre só para leitura, com uma só coluna de números, sem marca de revisto e sem contar no "4 of 12".
 
 ### Marca

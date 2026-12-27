@@ -7,6 +7,7 @@ import { Change, Chunk, getChunks, uncollapseUnchanged, unifiedMergeView } from 
 import { Compartment, EditorSelection, EditorState, StateEffect, Text, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, gutter, GutterMarker, keymap, lineNumbers } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
+import { onScreen } from "./blocks";
 import type { readDiff } from "./diff";
 import { positions, type Match } from "./find";
 
@@ -290,9 +291,12 @@ export function showDiff(
   /** Whether any of the block is on screen. */
   function visible(index: number) {
     const { fromB, toB } = diff.changes[index];
-    const last = toB > fromB ? view.state.doc.line(toB).from : starts[index];
+    const added = toB > fromB;
+    const last = added ? view.state.doc.line(toB).from : starts[index];
     const { scrollTop, clientHeight } = view.scrollDOM;
-    return view.lineBlockAt(last).bottom > scrollTop && view.lineBlockAt(starts[index]).top < scrollTop + clientHeight;
+    // The editor's positions start under its top padding.
+    const from = scrollTop - view.documentPadding.top;
+    return onScreen(view.lineBlockAt(starts[index]), view.lineBlockAt(last), added, from, from + clientHeight);
   }
 
   /** Puts the keyboard on a block, a little under the top of the view. */
