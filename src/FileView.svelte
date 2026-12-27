@@ -276,7 +276,7 @@
 
   h2 {
     margin: 0;
-    font: 13.5px/24px "IBM Plex Mono", monospace;
+    font: 14px/24px "IBM Plex Mono", monospace;
     overflow-wrap: anywhere;
   }
 
@@ -313,7 +313,7 @@
     margin: 8px 0 0;
     padding: 0;
     color: var(--text);
-    font: clamp(21px, 1.4vw, 27px)/1.3 "Source Serif 4", serif;
+    font: clamp(21px, 1.4vw, 26px)/1.3 "Source Serif 4", serif;
     text-wrap: pretty;
   }
 
@@ -398,7 +398,7 @@
     border: 1px solid var(--separator);
     background: var(--background);
     color: inherit;
-    font: 14.5px "IBM Plex Mono", monospace;
+    font: 14px "IBM Plex Mono", monospace;
   }
 
   p {

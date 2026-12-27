@@ -7,7 +7,7 @@ O desenho dos ecrãs. O âmbito está no [mvp.md](mvp.md) e os termos no [gloss�
 O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 
 ### Ecrãs
-- **Nada aberto:** o nome "crivo" em furos, "Read what your agent wrote.", "Open folder" (Ctrl+O), que também se pode largar uma pasta na janela e, se houver, "Recent": os últimos 8 projetos, a última branch vista e há quanto tempo. Uma pasta que já não existe diz isso e pode sair da lista.
+- **Nada aberto:** o nome "crivo" em furos, "Read what your agent wrote.", "Open folder…" (Ctrl+O), que também se pode largar uma pasta na janela e, se houver, "Recent": os últimos 8 projetos, a última branch vista e há quanto tempo. Uma pasta que já não existe diz isso e pode sair da lista.
 - **Projeto aberto:** barra de título; lateral dos agentes; o terminal com o Claude Code à esquerda; as alterações à direita, numa folha com o canto de cima à esquerda arredondado. A folha tem o Diff map e o ficheiro aberto.
 
 ### Barra de título
@@ -132,10 +132,14 @@ A direção continua a ser a "Route": o Mapa da diff é um percurso, uma linha v
 - O fundo verde ou vermelho começa no sinal; os números de linha ficam sem fundo.
 
 #### Tipografia
-- Código, terminal e caminhos: IBM Plex Mono, sem ligaduras, para `!==` aparecer como está escrito. No código, 14,5 px com linha de 24 px.
-- Motivos do mapa: Source Serif 4, 15,5 px na lista e 21 a 27 px no cabeçalho (conforme a largura da janela), para distinguir o texto do Agente do código.
+- Código, terminal e caminhos: IBM Plex Mono, sem ligaduras, para `!==` aparecer como está escrito. No código e no terminal, 14 px; no código, com linha de 24 px.
+- Motivos do mapa: Source Serif 4, 15 px na lista e 21 a 26 px no cabeçalho (conforme a largura da janela), para distinguir o texto do Agente do código.
 - Botões e etiquetas: IBM Plex Sans, 13 a 14 px.
-- Todos os botões têm a mesma borda fina e cantos de 6 px; as linhas das listas e os botões da janela não. Alturas: 30 px, 36 px nos de ação e 40 px no "Open folder". Os atalhos aparecem desenhados como teclas. Os ícones são desenhados na app.
+- A escala é curta e sem meios pixels: 11 (teclas), 13, 14, 15, 17, 26 e 38, mais o motivo do cabeçalho.
+- Ctrl com + e − aumenta e diminui tudo; Ctrl+0 repõe. Não fica guardado.
+- O que termina alguma coisa nunca é o botão destacado: tem borda e texto vermelhos.
+- Área de clique de 20 px ou mais, também nos furos e na divisão, que se desenham mais pequenos.
+- Todos os botões têm a mesma borda fina e cantos de 6 px; as linhas das listas e os botões da janela não. Alturas: 30 px, 36 px nos de ação e 40 px no "Open folder…". Os atalhos aparecem desenhados como teclas. Os ícones são desenhados na app.
 - As fontes vão dentro da app; as três são OFL 1.1 ([ADR 0003](adr/0003-so-dependencias-que-permitam-distribuir.md)). Usam-se os ficheiros oficiais, sem os modificar nem recortar.
 
 #### Cores

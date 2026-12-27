@@ -532,7 +532,7 @@
       <p id="question">{question?.text}</p>
       <!-- First, so that it has the focus: Enter by habit ends nothing. -->
       <button value="no">Cancel</button>
-      <button class="primary" value="yes">{question?.yes}</button>
+      <button class="danger" value="yes">{question?.yes}</button>
     </form>
   </dialog>
   <div id="shortcuts" class="shortcuts" popover bind:this={help}>
@@ -574,6 +574,8 @@
       <dd>Next match; with Shift, the previous one</dd>
       <dt><kbd>Esc</kbd></dt>
       <dd>Close the search</dd>
+      <dt><kbd>Ctrl + −</kbd></dt>
+      <dd>Larger or smaller; Ctrl+0 restores</dd>
       <dt><kbd>?</kbd></dt>
       <dd>Show or hide this list</dd>
     </dl>
@@ -810,6 +812,7 @@
   }
 
   .divider {
+    position: relative;
     display: flex;
     flex: none;
     flex-direction: column;
@@ -819,6 +822,14 @@
     width: 14px;
     cursor: col-resize;
     touch-action: none;
+  }
+
+  /* 20 px to take hold of, over what is on each side. */
+  .divider::after {
+    content: "";
+    position: absolute;
+    z-index: 4;
+    inset: 0 -3px;
   }
 
   .divider i {
@@ -847,13 +858,23 @@
 
   dialog p {
     margin: 0 0 18px;
-    font-size: 14.5px;
+    font-size: 14px;
   }
 
   dialog button {
     height: 30px;
     margin-right: 8px;
     padding: 0 14px;
+  }
+
+  /* It ends something: never the button that stands out. */
+  dialog .danger {
+    border-color: var(--removed-bar);
+    color: var(--removed-sign);
+  }
+
+  dialog .danger:hover {
+    background: var(--removed);
   }
 
   /* The changes: a sheet laid on the background. */
@@ -894,7 +915,7 @@
     border: none;
     background: none;
     color: inherit;
-    font-size: 14.5px;
+    font-size: 14px;
     line-height: 24px;
     text-align: left;
   }
@@ -919,7 +940,7 @@
   .reason {
     display: block;
     color: var(--reason);
-    font: 15.5px/1.45 "Source Serif 4", serif;
+    font: 15px/1.45 "Source Serif 4", serif;
   }
 
   li {
@@ -1057,14 +1078,14 @@
   .nothing h2 {
     margin: 0 0 10px;
     padding: 0;
-    font-size: 25px;
+    font-size: 26px;
     line-height: 1.3;
   }
 
   .nothing p {
     margin: 0;
     color: var(--secondary);
-    font-size: 15.5px;
+    font-size: 15px;
     line-height: 1.6;
   }
 
@@ -1170,7 +1191,7 @@
     border: none;
     background: none;
     color: inherit;
-    font-size: 14.5px;
+    font-size: 14px;
     line-height: 24px;
     text-align: left;
   }
@@ -1199,11 +1220,17 @@
   }
 
   .views button {
-    height: 26px;
+    height: 28px;
     padding: 0 16px;
     border: none;
     background: none;
     color: var(--secondary);
+  }
+
+  @media (max-width: 799px) {
+    .views button {
+      padding: 0 8px;
+    }
   }
 
   .views button:hover {

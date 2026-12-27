@@ -35,7 +35,7 @@ const look = EditorView.theme({
     pointerEvents: "none",
     zIndex: "300",
   },
-  ".cm-scroller": { fontFamily: '"IBM Plex Mono", monospace', fontSize: "14.5px", lineHeight: "24px" },
+  ".cm-scroller": { fontFamily: '"IBM Plex Mono", monospace', fontSize: "14px", lineHeight: "24px" },
   // The room there is, no more: with lines wrapped the editor can keep the width of a wider window
   // as flex-basis, and the file would scroll sideways.
   ".cm-content": { caretColor: "var(--text)", flexBasis: "0 !important", minWidth: "0" },

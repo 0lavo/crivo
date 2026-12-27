@@ -100,7 +100,7 @@
     border: 1px solid var(--separator);
     background: var(--background);
     color: inherit;
-    font: 14.5px "IBM Plex Mono", monospace;
+    font: 14px "IBM Plex Mono", monospace;
   }
 
   p {
@@ -117,7 +117,7 @@
   .path {
     display: block;
     padding: 8px 12px 2px;
-    font: 14.5px/24px "IBM Plex Mono", monospace;
+    font: 14px/24px "IBM Plex Mono", monospace;
     overflow-wrap: anywhere;
   }
 
