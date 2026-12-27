@@ -27,7 +27,7 @@
   import Start from "./Start.svelte";
   import Subagent from "./Subagent.svelte";
   import TerminalPane from "./TerminalPane.svelte";
-  import { addExtra, renameExtra, type Extra, type Program } from "./terminals";
+  import { addExtra, chosenAfterStart, renameExtra, termId, type Extra, type Program } from "./terminals";
   import TitleBar from "./TitleBar.svelte";
   import { watch } from "./watch";
 
@@ -263,7 +263,6 @@
     if (await panes[extra.key]?.busy()) return `${extra.name} (running a command)`;
   }
 
-  const termId = (extra: Extra) => `term:${extra.key}`;
   const extra = $derived(extras.find((extra) => termId(extra) === chosen));
   /** The keyboard to the terminal on screen. */
   const focusTerminal = () => (extra ? panes[extra.key] : agent)?.focus();
@@ -358,7 +357,7 @@
 
   function newClaude() {
     session = newSession();
-    chosen = "main";
+    chosen = chosenAfterStart(extras, chosen);
     follow = autoPlan(
       () => invoke("request_snapshot", { folder: started }),
       (before) => invoke<Changes>("request_changes", { folder: started, before }),
