@@ -336,6 +336,65 @@ fn size(cols: u16, rows: u16) -> PtySize {
     }
 }
 
+/// A session that was opened, with what is left to follow it: its program and what it writes.
+type Opened = (
+    Session,
+    Box<dyn portable_pty::Child + Send + Sync>,
+    Box<dyn Read + Send>,
+);
+
+/// Starts `command` in a pseudo-terminal of its own, held by the job `assign` puts it in: all of a
+/// session but what the interface is told. The tests start theirs here too.
+fn open(
+    command: CommandBuilder,
+    (cols, rows): (u16, u16),
+    mark: String,
+    handed: [Option<Handed>; 2],
+    assign: impl FnOnce(&win32job::Job, isize) -> Result<(), String>,
+) -> Result<Opened, String> {
+    let text = |error: &dyn std::fmt::Display| error.to_string();
+    let pair = native_pty_system()
+        .openpty(size(cols, rows))
+        .map_err(|error| text(&error))?;
+    let job = job().map_err(|error| text(&error))?;
+    let mut child = pair
+        .slave
+        .spawn_command(command)
+        .map_err(|error| text(&error))?;
+    let assigned = match child.as_raw_handle() {
+        Some(handle) => assign(&job, handle as isize),
+        None => Ok(()),
+    };
+    if let Err(error) = assigned {
+        // Without the job it could be left running after Crivo.
+        let _ = child.kill();
+        return Err(error);
+    }
+    let reader = pair
+        .master
+        .try_clone_reader()
+        .map_err(|error| text(&error))?;
+    let mut writer = pair.master.take_writer().map_err(|error| text(&error))?;
+    let (input, typed) = channel::<String>();
+    // Ends when the session is dropped and its sender with it.
+    std::thread::spawn(move || {
+        for data in typed {
+            if writer.write_all(data.as_bytes()).is_err() || writer.flush().is_err() {
+                break;
+            }
+        }
+    });
+    let session = Session {
+        pid: child.process_id(),
+        mark,
+        job: Some(job),
+        input,
+        master: pair.master,
+        _handed: handed,
+    };
+    Ok((session, child, reader))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn start(
     app: AppHandle,
@@ -376,53 +435,19 @@ fn start(
         &mark,
     )?;
 
-    let failed = |error: &dyn std::fmt::Display| format!("{title} did not start: {error}");
-    let pair = native_pty_system()
-        .openpty(size(cols, rows))
-        .map_err(|error| failed(&error))?;
-    let job = job().map_err(|error| failed(&error))?;
-    let mut child = pair
-        .slave
-        .spawn_command(command)
-        .map_err(|error| failed(&error))?;
-    let assigned = match child.as_raw_handle() {
-        Some(handle) => job.assign_process(handle as isize),
-        None => Ok(()),
+    let assign = |job: &win32job::Job, handle| {
+        job.assign_process(handle)
+            .map_err(|error| error.to_string())
     };
-    if let Err(error) = assigned {
-        // Without the job it could be left running after Crivo.
-        let _ = child.kill();
-        return Err(failed(&error));
-    }
-    let mut reader = pair
-        .master
-        .try_clone_reader()
-        .map_err(|error| failed(&error))?;
-    let mut writer = pair.master.take_writer().map_err(|error| failed(&error))?;
-    let (input, typed) = channel::<String>();
-
-    let session = Session {
-        pid: child.process_id(),
-        mark,
-        job: Some(job),
-        input,
-        master: pair.master,
-        _handed: [settings, rule],
-    };
+    let (session, mut child, mut reader) =
+        open(command, (cols, rows), mark, [settings, rule], assign)
+            .map_err(|error| format!("{title} did not start: {error}"))?;
     app.state::<Terminal>()
         .sessions
         .lock()
         .unwrap()
         .insert(id, session);
 
-    // Ends when the session is dropped and its sender with it.
-    std::thread::spawn(move || {
-        for data in typed {
-            if writer.write_all(data.as_bytes()).is_err() || writer.flush().is_err() {
-                break;
-            }
-        }
-    });
     std::thread::spawn(move || {
         let mut buffer = [0u8; 16 * 1024];
         while let Ok(read) = reader.read(&mut buffer) {
@@ -564,12 +589,17 @@ mod tests {
 
     /// The `ping`s sent to `address`, a test's own; ended too, with `end`.
     fn pings(address: &str, end: bool) -> Vec<Pid> {
+        running("ping.exe", address, end)
+    }
+
+    /// The processes called `name` with `argument`; ended too, with `end`.
+    fn running(name: &str, argument: &str, end: bool) -> Vec<Pid> {
         let mut system = System::new().unwrap();
         let with_commands = ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always);
         system.refresh_processes_specifics(ProcessesToUpdate::All, true, with_commands);
         let mine = system.processes().values().filter(|process| {
-            process.name().eq_ignore_ascii_case("ping.exe")
-                && process.cmd().iter().any(|part| *part == *address)
+            process.name().eq_ignore_ascii_case(name)
+                && process.cmd().iter().any(|part| *part == *argument)
         });
         mine.map(|process| {
             if end {
@@ -580,51 +610,49 @@ mod tests {
         .collect()
     }
 
-    /// A real PowerShell in a session, as `start` makes it, with `typed` waiting for it.
+    /// A real PowerShell in a session, opened as `start` opens it, with `typed` waiting for it.
     fn shell_session(
         mark: &str,
         typed: &str,
     ) -> (Session, Box<dyn portable_pty::Child + Send + Sync>) {
         let_ctrl_c_through();
         let shell = Program::Shell.find_here().expect("PowerShell");
-        let pair = native_pty_system().openpty(size(120, 40)).unwrap();
-        let mut reader = pair.master.try_clone_reader().unwrap();
-        let mut writer = pair.master.take_writer().unwrap();
-        let command = launch(
-            shell,
-            Program::Shell,
-            &std::env::temp_dir(),
-            None,
-            None,
-            mark,
-        )
-        .unwrap();
-        let job = job().unwrap();
-        let child = pair.slave.spawn_command(command).unwrap();
-        job.assign_process(child.as_raw_handle().unwrap() as isize)
-            .unwrap();
+        let folder = std::env::temp_dir();
+        let command = launch(shell, Program::Shell, &folder, None, None, mark).unwrap();
+        let assign = |job: &win32job::Job, handle| {
+            job.assign_process(handle)
+                .map_err(|error| error.to_string())
+        };
+        let (session, child, mut reader) =
+            open(command, (120, 40), mark.to_string(), [None, None], assign).unwrap();
         std::thread::spawn(move || {
             let mut buffer = [0u8; 4096];
             while matches!(reader.read(&mut buffer), Ok(read) if read > 0) {}
         });
-        writer.write_all(b"\x1b[1;1R").unwrap();
-        writer.write_all(typed.as_bytes()).unwrap();
-        // As in the app: the session holds the writer, through the thread that feeds it.
-        let (input, more) = channel::<String>();
-        std::thread::spawn(move || {
-            for data in more {
-                let _ = writer.write_all(data.as_bytes());
-            }
-        });
-        let session = Session {
-            pid: child.process_id(),
-            job: Some(job),
-            input,
-            master: pair.master,
-            _handed: [None, None],
-            mark: mark.to_string(),
-        };
+        // The pseudo-terminal asks where the cursor is, and waits for the answer.
+        session.input.send(format!("\x1b[1;1R{typed}")).unwrap();
         (session, child)
+    }
+
+    #[test]
+    fn a_program_that_cannot_be_put_in_its_job_is_ended() {
+        // With no console of its own, closing the pseudo-terminal leaves it running: only being
+        // ended does. It goes by itself after 10 s.
+        let script = std::env::temp_dir().join(format!("crivo-unheld-{}.vbs", std::process::id()));
+        std::fs::write(&script, "WScript.Sleep 10000").unwrap();
+        let argument = script.to_string_lossy().into_owned();
+        let mut command = CommandBuilder::new("wscript.exe");
+        command.args(["//B", "//Nologo", &argument]);
+        let refused = |_: &win32job::Job, _| Err("no job".to_string());
+
+        let started = open(command, (120, 40), "unheld".into(), [None, None], refused);
+        // Ending a process takes a moment to show.
+        std::thread::sleep(std::time::Duration::from_millis(500));
+
+        let left = running("wscript.exe", &argument, true);
+        std::fs::remove_file(&script).unwrap();
+        assert_eq!(started.err(), Some("no job".to_string()));
+        assert_eq!(left, Vec::<Pid>::new(), "left running");
     }
 
     #[test]
