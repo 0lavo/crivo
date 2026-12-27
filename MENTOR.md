@@ -11,10 +11,10 @@ Regras deste ficheiro (mandam sobre /retomar e /fechar):
 Ler e perceber, numa app desktop, as diffs do código que o Claude Code escreve. Detalhe em [docs/mvp.md](docs/mvp.md), [decisões](docs/adr/) e [glossário](GLOSSARY.md).
 
 ## Onde estamos
-O novo design (#34 a #41), o plano automático ([#42](https://github.com/0lavo/crivo/issues/42)) e a [#44](https://github.com/0lavo/crivo/issues/44), a primeira de cinco melhorias de arquitetura ([#43](https://github.com/0lavo/crivo/issues/43)), estão na main (PRs #51 a #59). A meu pedido, a review foi feita pelo Claude: verificação completa em cada branch, leitura do código e prova na app. A #42 ficou com dois casos por ver na app (uma mensagem durante a correção do plano e o erro de um subagente), só provados em teste. A `design-3` ainda não tem a #44, e a cópia de `%LOCALAPPDATA%\Programs\Crivo\` ainda é a `design-2`. Da fase 1 faltam as medições no portátil da [#4](https://github.com/0lavo/crivo/issues/4) e da [#6](https://github.com/0lavo/crivo/issues/6), em pausa por decisão minha. O que a review do design deixou por corrigir está feito na [#60](https://github.com/0lavo/crivo/issues/60), e a leitura do projeto já tem módulo próprio ([#45](https://github.com/0lavo/crivo/issues/45), [#46](https://github.com/0lavo/crivo/issues/46)), tal como a sessão do Claude Code principal ([#47](https://github.com/0lavo/crivo/issues/47)) e a diff, que responde em linhas ([#48](https://github.com/0lavo/crivo/issues/48)).
+O novo design (#34 a #41), o plano automático ([#42](https://github.com/0lavo/crivo/issues/42)), o que a review deixou por corrigir ([#60](https://github.com/0lavo/crivo/issues/60)) e as melhorias de arquitetura da [#43](https://github.com/0lavo/crivo/issues/43) ([#44](https://github.com/0lavo/crivo/issues/44) a [#49](https://github.com/0lavo/crivo/issues/49)) estão na main. A meu pedido, a review foi feita pelo Claude, com o verificador rápido e prova na app; eu não li as diffs, e o verificador completo não correu. A `design-3` é anterior à #44, e a cópia de `%LOCALAPPDATA%\Programs\Crivo\` ainda é a `design-2`. Da fase 1 faltam as medições no portátil da [#4](https://github.com/0lavo/crivo/issues/4) e da [#6](https://github.com/0lavo/crivo/issues/6), em pausa por decisão minha.
 
 ## Próximo passo
-Usar o Crivo no Hermes e experimentar o plano automático numa conversa nova. Depois: as decisões por confirmar (`.crivo/progresso.md` e `.crivo/progresso-34-38.md`) e a [#49](https://github.com/0lavo/crivo/issues/49), que já não esperam por nada além da ordem entre elas. No fim, rever o Caminho.
+Correr o verificador completo sobre o que entrou desde a `design-3`, gerar uma cópia nova e usá-la no Hermes, a experimentar o plano automático numa conversa nova. Depois, as decisões por confirmar (`.crivo/progresso.md` e `.crivo/progresso-34-38.md`) e rever o Caminho.
 
 ## Caminho
 - [ ] Fase 1: rever no Crivo as alterações de uma branch, com plano, ordem e marcas  ← atual
@@ -46,6 +46,7 @@ Usar o Crivo no Hermes e experimentar o plano automático numa conversa nova. De
 - 2026-12-27: #46, escolher, marcar e ignorar passaram para o mesmo módulo.
 - 2026-12-27: #47, a sessão do Claude Code num só módulo (`src/claude.ts`); corrigido o reinício durante uma comparação, que deixava a sessão nova em "Working".
 - 2026-12-27: #48, a diff responde em linhas; as chaves das marcas ficaram iguais, fixas num teste.
+- 2026-12-27: #49, uma sessão de terminal abre-se sem o Tauri, e os testes arrancam-na como a app.
 
 ## O que mudou no plano
 - 2026-12-23: a atualização automática saiu do MVP; fica um aviso com botão, para o ecrã não mudar durante a leitura.
