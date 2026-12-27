@@ -20,7 +20,7 @@ async fn open_repository(folder: String) -> Result<git::Repository, String> {
 
 /// Cheap enough to ask every few seconds.
 #[tauri::command]
-async fn repository_state(folder: String) -> Result<String, String> {
+async fn repository_state(folder: String) -> Result<git::State, String> {
     tauri::async_runtime::spawn_blocking(move || git::state(Path::new(&folder)))
         .await
         .map_err(|error| error.to_string())?

@@ -27,7 +27,16 @@ pub struct Repository {
     pub plan: Option<String>,
     pub plan_unreadable: bool,
     /// What `repository_state` said just before the content was read.
-    pub state: String,
+    pub state: State,
+}
+
+/// Two states are only ever compared: equal means there is nothing new.
+#[derive(Debug, Default, PartialEq, serde::Serialize)]
+pub struct State {
+    pub tracked: String,
+    /// Each file Git does not track, with its size and date: the ignored ones are left out of the
+    /// comparison.
+    pub untracked: Vec<(String, String)>,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -613,36 +622,47 @@ fn piped(root: &Path, args: &[&str], input: String) -> Result<Vec<u8>, OpenError
     Ok(output.stdout)
 }
 
-/// Everything that a refresh could show differently, without reading what is in the files. Two
-/// states are only ever compared: equal means there is nothing new.
+/// Everything that a refresh could show differently, without reading what is in the files.
 // shortcut: nine Git processes, about 0.4 s on the PC, off the interface thread. Ask one
 // `git status` instead if the laptop feels it.
-pub fn state(folder: &Path) -> Result<String, OpenError> {
+pub fn state(folder: &Path) -> Result<State, OpenError> {
     let repository = read_repository(folder)?;
     let root = &repository.root;
     // A repository that cannot be shown is news too: Refresh then says why.
     let base = match main_branch(root).and_then(|main| merge_base(root, &main)) {
         Ok(base) => base,
-        Err(error) => return Ok(format!("{}\0{error}", repository.branch)),
+        Err(error) => {
+            return Ok(State {
+                tracked: format!("{}\0{error}", repository.branch),
+                untracked: Vec::new(),
+            });
+        }
     };
     let head = read(root, &["rev-parse", "HEAD"])?;
     let changed = diff_since(root, &base, &[])?;
     let untracked = untracked(root)?;
 
     // Size and date tell that a file already in the list was written again.
-    let mut state = format!(
-        "{}\0{base}\0{head}\0{changed}\0{untracked}",
-        repository.branch
-    );
+    let stamp = |path: &str| {
+        std::fs::metadata(root.join(path))
+            .map(|metadata| format!("{}:{:?}", metadata.len(), metadata.modified().ok()))
+            .unwrap_or_default()
+    };
+    let mut tracked = format!("{}\0{base}\0{head}\0{changed}", repository.branch);
     let changed = records(&changed);
-    let paths = changed.iter().map(|record| record.path.as_str());
     // The plan is kept out of Git, so it is not in either list.
-    for path in paths.chain(untracked.split_terminator('\0')).chain([PLAN]) {
-        if let Ok(metadata) = std::fs::metadata(root.join(path)) {
-            state += &format!("\0{}:{:?}", metadata.len(), metadata.modified().ok());
-        }
+    for path in changed
+        .iter()
+        .map(|record| record.path.as_str())
+        .chain([PLAN])
+    {
+        tracked += &format!("\0{}", stamp(path));
     }
-    Ok(state)
+    let untracked = untracked
+        .split_terminator('\0')
+        .map(|path| (path.to_string(), stamp(path)))
+        .collect();
+    Ok(State { tracked, untracked })
 }
 
 /// The changed files as a request to the Agent began: each one's version.
@@ -895,7 +915,7 @@ fn read_repository(folder: &Path) -> Result<Repository, OpenError> {
         files: Vec::new(),
         plan: None,
         plan_unreadable: false,
-        state: String::new(),
+        state: State::default(),
     })
 }
 
@@ -1754,12 +1774,12 @@ mod tests {
     }
 
     /// What a check says about `folder` now.
-    fn state(folder: &Path) -> String {
+    fn state(folder: &Path) -> State {
         super::state(folder).unwrap()
     }
 
     /// What the app keeps to compare with: the state it was given when it opened `folder`.
-    fn state_at_open(folder: &Path) -> String {
+    fn state_at_open(folder: &Path) -> State {
         open_repository(folder).unwrap().state
     }
 
@@ -1771,6 +1791,19 @@ mod tests {
 
         commit(&dir.0);
         assert_ne!(state(&dir.0), opened);
+    }
+
+    #[test]
+    fn what_git_does_not_track_is_told_apart_in_the_state() {
+        let dir = branched(&["a.txt"]);
+        write(&dir.0, "new.log", "1\n");
+        let opened = state_at_open(&dir.0);
+        write(&dir.0, "new.log", "22\n");
+
+        let now = state(&dir.0);
+        assert_eq!(now.tracked, opened.tracked);
+        assert_ne!(now.untracked, opened.untracked);
+        assert_eq!(now.untracked[0].0, "new.log");
     }
 
     #[test]

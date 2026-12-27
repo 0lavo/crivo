@@ -12,7 +12,7 @@
   import { readDiff } from "./diff";
   import { showsByItself, sortByPath, type ChangedFile } from "./files";
   import FileView, { type Kept } from "./FileView.svelte";
-  import { ignore, loadIgnored, reopened, splitIgnored, stopIgnoring } from "./ignore";
+  import { ignore, loadIgnored, reopened, seenState, splitIgnored, stopIgnoring, type State } from "./ignore";
   import Ignored from "./Ignored.svelte";
   import { afterReview, forCrivo, neighbour, nextPending, shortcut, type Action } from "./keys";
   import { clampDivide, defaultDivide, loadDivide, loadView, saveDivide, saveView, startedIn, type View } from "./layout";
@@ -38,7 +38,7 @@
     files: ChangedFile[];
     plan: string | null;
     plan_unreadable: boolean;
-    state: string;
+    state: State;
   };
 
   // `raw`: file contents are only read, never changed.
@@ -155,8 +155,13 @@
     failed = "";
     stopWatching?.();
     stopWatching = watch({
-      baseline: opened.state,
-      state: () => invoke<string>("repository_state", { folder: opened.root }),
+      baseline: "as opened",
+      // Both seen with the rules as they are now: what is ignored changes without a word.
+      state: async () => {
+        const found = await invoke<State>("repository_state", { folder: opened.root });
+        const seen = (state: State) => seenState(state, ignored, split.hidden);
+        return seen(found) === seen(opened.state) ? "as opened" : "changed";
+      },
       paused: () => getCurrentWindow().isMinimized(),
       // With nothing being read, the first changes come in without asking.
       changed: () => (showsByItself(split.shown.length, selected) && !busy ? refresh(true) : (stale = true)),
