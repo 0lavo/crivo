@@ -9,6 +9,7 @@ import { Decoration, EditorView, gutter, GutterMarker, keymap, lineNumbers } fro
 import { tags } from "@lezer/highlight";
 import { onScreen } from "./blocks";
 import type { readDiff } from "./diff";
+import { editorDocs } from "./editor-docs";
 import { positions, type Match } from "./find";
 
 type Diff = ReturnType<typeof readDiff>;
@@ -272,15 +273,16 @@ export function showDiff(
     blocks?: { reviewed: boolean[]; onmark: (index: number, reviewed: boolean) => void };
   } = {},
 ) {
-  const original = Text.of(diff.oldDoc.split("\n"));
-  const current = Text.of(diff.newDoc.split("\n"));
+  const docs = editorDocs(diff);
+  const original = Text.of(docs.old);
+  const current = Text.of(docs.current);
   // The last line is not one of the file's: hidden, and without a number.
-  const phantom = diff.tail || diff.newDoc === "";
+  const phantom = docs.tail || current.length === 0;
   const language = new Compartment();
   const merged = new Compartment();
   let whole = start.whole ?? false;
   // Both number columns have room for the longest number of either version, four digits at least.
-  const longest = Math.max(original.lines, current.lines) - (diff.tail ? 1 : 0);
+  const longest = Math.max(original.lines, current.lines) - (docs.tail ? 1 : 0);
   parent.style.setProperty("--digits", String(Math.max(4, String(longest).length)));
 
   const merge = () => {

@@ -29,7 +29,8 @@ test("shows the same lines whether the files end them with CRLF or LF", () => {
   const diff = readDiff("a\r\nb\r\n", "@@ -1,2 +1,2 @@\n a\r\n-b\r\n+B\r\n");
 
   assert.equal(diff.newText, "a\nB\n");
-  assert.equal(diff.oldDoc, "a\nb\n");
+  assert.deepEqual(diff.oldLines, ["a", "b"]);
+  assert.deepEqual(diff.newLines, ["a", "B"]);
 });
 
 test("joins the two halves of a file that changed type", () => {
@@ -39,18 +40,15 @@ test("joins the two halves of a file that changed type", () => {
   assert.deepEqual(diff.changes, [{ fromA: 0, toA: 1, fromB: 0, toB: 1 }]);
 });
 
-test("adds the editor's empty last line only when a change reaches the end", () => {
-  const start = readDiff("1\n2\n", "@@ -1 +1 @@\n-1\n+one\n");
-  const unchangedEnd = readDiff("1\n2\n3\n4\n5\n6\n", "@@ -1 +1 @@\n-1\n+one\n");
+test("answers in the file's own lines, also with a change at the end or an empty side", () => {
   const changedEnd = readDiff("1\n2\n", "@@ -2 +2 @@\n-2\n+two\n");
+  const added = readDiff("", "@@ -0,0 +1 @@\n+a\n");
 
-  // Otherwise the bar over the unchanged lines at the end counts one too many.
   assert.deepEqual(
-    [start, unchangedEnd, changedEnd].map((diff) => [diff.oldDoc, diff.newDoc]),
+    [changedEnd, added].map((diff) => [diff.oldLines, diff.newLines]),
     [
-      ["1\n2", "one\n2"],
-      ["1\n2\n3\n4\n5\n6", "one\n2\n3\n4\n5\n6"],
-      ["1\n2\n", "1\ntwo\n"],
+      [["1", "2"], ["1", "two"]],
+      [[], ["a"]],
     ],
   );
 });
