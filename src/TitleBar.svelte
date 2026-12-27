@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import type { Snippet } from "svelte";
   import { loadAutoPlan, saveAutoPlan } from "./autoplan";
@@ -49,23 +50,25 @@
     </svg>
     {#if repository}
       <button class="quiet name" title="Open another folder (Ctrl+O)" onclick={onopen} disabled={busy}>
-        {repository.name}
-      </button>
-      <button class="quiet unload" aria-label="Close project" title="Close project" onclick={onclose} disabled={busy}>
-        <span class="words">Close project</span><span class="sign" aria-hidden="true">×</span>
+        <Icon name="folder" /><span>{repository.name}</span>
       </button>
       <h1 title={repository.root}>{repository.branch}</h1>
       <span class="compared">compared with {repository.main}</span>
+      <button class="unload" aria-label="Close project" title="Close project" onclick={onclose} disabled={busy}>
+        <Icon name="close" />
+      </button>
     {/if}
   </div>
   <div class="middle">{@render views?.()}</div>
   <div class="right">
     {@render notice?.()}
     {#if repository}
-      <button class="quiet" aria-keyshortcuts="Control+Shift+F" onclick={onsearch}>Search</button>
+      <button aria-keyshortcuts="Control+Shift+F" onclick={onsearch}><Icon name="search" />Search</button>
     {/if}
-    <button class="quiet" popovertarget="shortcuts" aria-keyshortcuts="?">Shortcuts</button>
-    <button class="quiet" popovertarget="settings">Settings</button>
+    <button class="icon" aria-label="Shortcuts" title="Shortcuts (?)" popovertarget="shortcuts" aria-keyshortcuts="?">
+      <Icon name="keyboard" />
+    </button>
+    <button class="icon" aria-label="Settings" title="Settings" popovertarget="settings"><Icon name="settings" /></button>
     <div class="controls">
       <button class="quiet" aria-label="Minimize" onclick={() => window_.minimize()}>
         <svg width="10" height="10" aria-hidden="true"><path d="M0 5.5H10" /></svg>
@@ -127,7 +130,7 @@
   .right {
     align-self: stretch;
     justify-content: flex-end;
-    gap: 2px;
+    gap: 4px;
   }
 
   svg {
@@ -142,7 +145,7 @@
   }
 
   h1,
-  .name,
+  .name span,
   .compared {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -154,7 +157,12 @@
   }
 
   .name {
-    padding: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 30px;
+    padding: 0 8px;
+    margin-left: -4px;
     color: var(--text);
     font-size: 14px;
   }
@@ -169,41 +177,27 @@
     max-width: 180px;
   }
 
+  /* So much more than the branch that the branch does not give up even the fraction of a pixel
+     that would cut it. */
   .compared {
-    flex-shrink: 100;
+    flex-shrink: 10000;
   }
 
-  .sign {
-    display: none;
-  }
-
-  /* No room for the words in a narrow window: they stay for a screen reader and on pointing. */
-  @media (max-width: 1199px) {
-    .words {
-      display: none;
-    }
-
-    .sign {
-      display: inline;
-      font-size: 15px;
-    }
-  }
-
-  .unload {
-    flex: none;
-    height: 26px;
-    margin-left: -6px;
-    padding: 0 8px;
-    border: 1px solid var(--separator);
-    border-radius: 5px;
-    font-size: 13px;
-  }
-
+  .unload,
   .right > button {
+    display: flex;
     flex: none;
-    height: 32px;
-    padding: 0 10px;
-    border-radius: 5px;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 30px;
+  }
+
+  .unload,
+  .right > .icon {
+    width: 30px;
+    padding: 0;
+    color: var(--secondary);
   }
 
   .controls {
@@ -214,6 +208,8 @@
 
   .controls button {
     width: 46px;
+    padding: 0;
+    border-radius: 0;
   }
 
   .controls svg {

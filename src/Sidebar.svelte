@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
   import { tick } from "svelte";
   import { clock, type Agent, type Ask } from "./agents";
   import Menu from "./Menu.svelte";
@@ -194,7 +195,8 @@
             <span class="line">{status(extra)}</span>
           </span>
         </button>
-        <button class="end text" aria-label="Close {extra.name}" title="Close" onclick={() => onclose(extra.key)}>×</button>
+        <button class="end text" aria-label="Close {extra.name}" title="Close" onclick={() => onclose(extra.key)}><Icon name="close" /></button
+        >
       </li>
     {/each}
   </ul>
@@ -207,7 +209,7 @@
     onpointerenter={(event) => point(event, "new")}
     onpointerleave={() => (pointed = undefined)}
     onfocus={(event) => point(event, "new")}
-    onblur={() => (pointed = undefined)}>+<span class="text">New</span></button
+    onblur={() => (pointed = undefined)}><Icon name="plus" /><span class="text">New</span></button
   >
   <div class="read">
     <div class="text about" aria-live="polite">
@@ -380,14 +382,15 @@
     position: absolute;
     top: 6px;
     right: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     width: 24px;
     height: 24px;
     padding: 0;
     border: none;
-    border-radius: 5px;
     background: var(--chosen);
     color: var(--secondary);
-    font-size: 16px;
     opacity: 0;
   }
 
@@ -407,10 +410,6 @@
     gap: 11px;
     margin: 0 8px 12px;
     padding: 6px 17px;
-    border: 1px solid var(--separator);
-    border-radius: 6px;
-    background: none;
-    color: inherit;
     text-align: left;
   }
 

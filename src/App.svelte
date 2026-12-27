@@ -851,16 +851,9 @@
   }
 
   dialog button {
-    height: 32px;
+    height: 30px;
     margin-right: 8px;
     padding: 0 14px;
-    border-radius: 6px;
-  }
-
-  dialog button:not(.primary) {
-    border: 1px solid var(--route);
-    background: none;
-    color: inherit;
   }
 
   /* The changes: a sheet laid on the background. */
@@ -909,7 +902,6 @@
   kbd {
     margin-left: 8px;
     color: var(--dimmed);
-    font: 12px "IBM Plex Mono", monospace;
   }
 
   .note {
@@ -1201,22 +1193,26 @@
   .views {
     display: flex;
     gap: 2px;
-    padding: 3px;
+    padding: 2px;
+    border: 1px solid var(--separator);
     border-radius: 8px;
-    background: var(--chosen);
   }
 
   .views button {
-    height: 28px;
-    padding: 0 18px;
+    height: 26px;
+    padding: 0 16px;
     border: none;
-    border-radius: 6px;
     background: none;
     color: var(--secondary);
   }
 
+  .views button:hover {
+    color: var(--text);
+  }
+
   .views button[aria-pressed="true"] {
-    background: var(--route);
+    background: var(--chosen);
+    box-shadow: inset 0 0 0 1px var(--route);
     color: var(--text);
   }
 
@@ -1250,9 +1246,8 @@
 
   .notice button {
     flex: none;
-    height: 28px;
+    height: 30px;
     padding: 0 12px;
-    border-radius: 5px;
   }
 
   .shortcuts h2 {

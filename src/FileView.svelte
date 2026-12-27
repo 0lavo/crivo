@@ -1,4 +1,5 @@
 <script module lang="ts">
+  import Icon from "./Icon.svelte";
   import type { Position } from "./view";
 
   /** What a refresh keeps of the open file: `text` is the new file that `at` counts lines in. */
@@ -148,7 +149,7 @@
           onclick={() => {
             whole = !whole;
             shown?.setWhole(whole);
-          }}>Whole file</button
+          }}><Icon name="file" />Whole file</button
         >
       {/if}
     </div>
@@ -236,7 +237,6 @@
       </span>
       {#if footer.reviewed}
         <button
-          class="quiet"
           onclick={() => {
             footer.onunmark();
             focus();
@@ -294,17 +294,16 @@
   }
 
   .whole {
+    display: flex;
     align-self: center;
+    align-items: center;
+    gap: 8px;
     height: 30px;
     margin-left: auto;
-    padding: 0 12px;
-    border: 1px solid var(--route);
-    border-radius: 6px;
-    background: none;
-    color: inherit;
   }
 
   .whole[aria-pressed="true"] {
+    border-color: var(--route);
     background: var(--chosen);
   }
 
@@ -346,23 +345,19 @@
 
   footer button {
     flex: none;
-    height: 38px;
-    padding: 0 16px;
-    border-radius: 7px;
+    height: 36px;
+    padding: 0 14px;
   }
 
-  .review {
+  footer .review {
     display: flex;
     align-items: center;
     gap: 12px;
+    padding-right: 8px;
   }
 
   .review:disabled {
     opacity: 0.6;
-  }
-
-  kbd {
-    font: 12.5px "IBM Plex Mono", monospace;
   }
 
   .editor {

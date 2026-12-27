@@ -11,7 +11,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - **Projeto aberto:** barra de título; lateral dos agentes; o terminal com o Claude Code à esquerda; as alterações à direita, numa folha com o canto de cima à esquerda arredondado. A folha tem o Diff map e o ficheiro aberto.
 
 ### Barra de título
-- É do Crivo, não do Windows, e tem 46 px. À esquerda o símbolo, o nome do repositório (abre outra pasta), "Close project" (abaixo de 1200 px, um "×" com o mesmo nome), a branch e "compared with <branch principal>". Ao centro "Agent / Both / Changes". À direita "Search", "Shortcuts", "Settings" e os três botões da janela.
+- É do Crivo, não do Windows, e tem 46 px. À esquerda o símbolo, o nome do repositório (abre outra pasta), a branch, "compared with <branch principal>" e um "×" que é o "Close project". Ao centro "Agent / Both / Changes". À direita "Search" (ícone e texto), "Shortcuts" e "Settings" (só ícone, com o nome ao apontar) e os três botões da janela.
 - A janela redimensiona-se pelas bordas e cantos, encosta aos lados do ecrã, maximiza com duplo clique e arrasta-se pela barra.
 - O aviso de "Refresh" fica dentro da barra, antes de "Search": nunca tapa os botões da janela nem move o que se está a ler.
 - "Settings" tem o tema, System (o do Windows), Dark ou Light, e, sob "Claude Code", "Automatic plan", uma caixa ligada por defeito, com "Asks it for the plan and reading order. From the next session.". Guardam-se os dois.
@@ -135,6 +135,7 @@ A direção continua a ser a "Route": o Mapa da diff é um percurso, uma linha v
 - Código, terminal e caminhos: IBM Plex Mono, sem ligaduras, para `!==` aparecer como está escrito. No código, 14,5 px com linha de 24 px.
 - Motivos do mapa: Source Serif 4, 15,5 px na lista e 21 a 27 px no cabeçalho (conforme a largura da janela), para distinguir o texto do Agente do código.
 - Botões e etiquetas: IBM Plex Sans, 13 a 14 px.
+- Todos os botões têm a mesma borda fina e cantos de 6 px; as linhas das listas e os botões da janela não. Alturas: 30 px, 36 px nos de ação e 40 px no "Open folder". Os atalhos aparecem desenhados como teclas. Os ícones são desenhados na app.
 - As fontes vão dentro da app; as três são OFL 1.1 ([ADR 0003](adr/0003-so-dependencias-que-permitam-distribuir.md)). Usam-se os ficheiros oficiais, sem os modificar nem recortar.
 
 #### Cores
