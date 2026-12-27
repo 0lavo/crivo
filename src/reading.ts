@@ -205,14 +205,19 @@ export function projectReading(outside: Outside) {
     }
   }
 
-  /** Whether the code is on screen. Coming back to it, nothing was being read: changes come in. */
+  /**
+   * Whether the code is on screen. Coming back to it, nothing was being read: changes come in.
+   * `true` if it read again, which draws the code anew.
+   */
   async function showCode(shown: boolean) {
     const back = shown && !codeShown;
     codeShown = shown;
     const before = reading.repository;
-    if (!back || !before) return;
+    if (!back || !before) return false;
     const changed = await differs(before).catch(() => false);
-    if (changed && reading.repository === before && !reading.busy) await refresh();
+    if (!changed || reading.repository !== before || reading.busy) return false;
+    await refresh();
+    return true;
   }
 
   /** Close project; `mayEnd` can say no. `true` if it closed. */

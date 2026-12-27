@@ -241,7 +241,12 @@
   // An effect, not `show`: it runs once the code is on screen, to read where the person was.
   $effect(() => {
     const code = shown !== "agent";
-    untrack(() => project.showCode(code));
+    untrack(async () => {
+      if (!(await project.showCode(code))) return;
+      // The code was drawn anew, so the focus `show` had put in it is gone.
+      await tick();
+      if (document.activeElement === document.body) focusChanges();
+    });
   });
 
   function show(next: View) {

@@ -377,3 +377,15 @@ test("a refresh that fails on the way back keeps the screen and says why", async
   assert.equal(project.now.stale, true);
   assert.equal(project.now.failed, "git is busy");
 });
+
+test("coming back says whether it read again, for the page to give the focus back", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { project, disk, open } = reading();
+  await open();
+  await project.showCode(false);
+  assert.equal(await project.showCode(true), false);
+  await project.showCode(false);
+  disk.state = { tracked: "written again", untracked: [] };
+
+  assert.equal(await project.showCode(true), true);
+});
