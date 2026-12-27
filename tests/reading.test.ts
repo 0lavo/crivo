@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
+import { ignore } from "../src/ignore.ts";
 import { projectReading, type Outside, type Repository } from "../src/reading.ts";
 
 const file = (path: string, extra: Partial<Repository["files"][number]> = {}) => ({
@@ -110,10 +111,12 @@ test("with nothing being read, what changes comes in by itself", async (t) => {
 async function refreshed(t: TestContext, path: string, after: Repository, ignored: string[] = []) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const world = reading();
+  // As "Ignore folder" saved it: opening reads the rules from the storage.
+  for (const rule of ignored) ignore(world.outside.store, "C:/work", rule);
   world.disk.repository = repository([file("a.ts"), file("b.ts"), file("n/new.ts", { untracked: true, folders: ["n/"] })]);
   await world.open();
   const chosen = world.project.now.repository!.files.find((file) => file.path === path);
-  world.project.set({ selected: chosen ?? (await world.project.unchanged(path)), ignored });
+  world.project.set({ selected: chosen ?? (await world.project.unchanged(path)) });
   world.disk.repository = after;
   await world.project.refresh();
   return world.project.now;
@@ -133,6 +136,7 @@ test("after a refresh a renamed file stays open under its new name", async (t) =
 test("after a refresh an ignored file stays open", async (t) => {
   const files = [file("a.ts"), file("n/new.ts", { untracked: true, folders: ["n/"] })];
   const now = await refreshed(t, "n/new.ts", repository(files), ["n/"]);
+  assert.deepEqual(now.ignored, ["n/"]);
   assert.equal(openPath(now), "n/new.ts");
   assert.equal(now.gone, "");
 });
