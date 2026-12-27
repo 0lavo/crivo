@@ -103,10 +103,6 @@
     flex: none;
     max-width: 50%;
     padding: 2px 10px;
-    border: 1px solid var(--route);
-    border-radius: 5px;
-    background: none;
-    color: inherit;
     overflow-wrap: anywhere;
   }
 </style>

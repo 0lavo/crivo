@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
   import { ago, type Recent } from "./recent";
 
   let {
@@ -57,7 +58,7 @@
       </p>
       <div class="open">
         <button class="primary" aria-keyshortcuts="Control+O" onclick={() => onopen()} disabled={busy}>
-          Open folder <kbd>Ctrl+O</kbd>
+          <Icon name="folder" />Open folder <kbd>Ctrl+O</kbd>
         </button>
         <span>or drop a folder on this window</span>
       </div>
@@ -78,7 +79,7 @@
               {#if exists[i] === false}
                 <p>
                   This folder no longer exists.
-                  <button class="quiet" onclick={() => onremove(project.root)}>Remove</button>
+                  <button onclick={() => onremove(project.root)}>Remove</button>
                 </p>
               {/if}
             </li>
@@ -185,14 +186,16 @@
   }
 
   .primary {
-    height: 46px;
-    padding: 0 20px;
-    font-size: 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 40px;
+    padding: 0 10px 0 16px;
+    font-size: 15px;
   }
 
   kbd {
-    margin-left: 14px;
-    font: 13px "IBM Plex Mono", monospace;
+    margin-left: 4px;
   }
 
   .recent {
@@ -224,7 +227,6 @@
     gap: 2px 24px;
     width: 100%;
     padding: 11px 14px;
-    border-radius: 6px;
     color: var(--text);
     text-align: left;
     overflow-wrap: anywhere;

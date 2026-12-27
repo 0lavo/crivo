@@ -301,7 +301,7 @@
 
   button {
     flex: none;
-    height: 34px;
+    height: 36px;
     padding: 0 14px;
   }
 </style>

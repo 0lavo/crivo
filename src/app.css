@@ -78,6 +78,21 @@ button:disabled {
   cursor: default;
 }
 
+/* One button everywhere: an edge and one radius. `:where` weighs nothing, so that the rows of
+   the lists, which are buttons too, take it all away. */
+:where(button) {
+  padding: 4px 12px;
+  border: 1px solid var(--separator);
+  border-radius: 6px;
+  background: var(--sheet);
+  color: var(--text);
+}
+
+:where(button:hover:enabled) {
+  border-color: var(--route);
+  background: var(--chosen);
+}
+
 /* A button that is only its words until pointed at. */
 .quiet {
   border: none;
@@ -90,14 +105,30 @@ button:disabled {
 }
 
 .primary {
-  border: none;
-  border-radius: 7px;
+  border: 1px solid var(--primary);
   background: var(--primary);
   color: var(--primary-text);
 }
 
 .primary:hover:enabled {
+  border-color: var(--primary-hover);
   background: var(--primary-hover);
+}
+
+/* A shortcut, drawn as its key. */
+kbd {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 5px;
+  border: 1px solid;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  font: 11px/18px "IBM Plex Mono", monospace;
+  text-align: center;
+}
+
+button kbd {
+  opacity: 0.65;
 }
 
 ::highlight(found) {
