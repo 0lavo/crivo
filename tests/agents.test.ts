@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { apply, clock, leave, newSession, see, type Hook, type Session } from "../src/agents.ts";
+import { apply, clock, leave, newSession, places, see, type Hook, type Session } from "../src/agents.ts";
 
 /** The session after `hooks`, one second apart. */
 const after = (hooks: Hook[], from: Session = newSession()) =>
@@ -95,6 +95,26 @@ test("a report is read once another agent is chosen, never while its subagent wo
   session = leave(see(session, "a1"), "a1", 8000);
   assert.deepEqual(session.agents.map((agent) => agent.read), [8000, undefined]);
   assert.equal(leave(session, "a1", 9000).agents[0].read, 8000);
+});
+
+test("a subagent is at work, then a report to read, then read", () => {
+  const stop = (agent: string): Hook => ({ event: "SubagentStop", agent });
+  let session = after([starts("a1", "Explore"), starts("a2", "Plan"), starts("a3", "Explore")]);
+  const where = () =>
+    Object.values(places(session.agents)).map((agents) => agents.map((agent) => agent.id).join(" "));
+  assert.deepEqual(where(), ["a1 a2 a3", "", ""]);
+
+  session = after([stop("a1"), stop("a2")], session);
+  assert.deepEqual(where(), ["a3", "a1 a2", ""]);
+
+  // Read in the order a2, a1: that is the order they fell in.
+  session = leave(see(session, "a2"), "a2", 5000);
+  session = leave(see(session, "a1"), "a1", 6000);
+  assert.deepEqual(where(), ["a3", "", "a2 a1"]);
+
+  // Resumed: at work again, and no report to read.
+  session = after([starts("a2", "Plan")], session);
+  assert.deepEqual(where(), ["a2 a3", "", "a1"]);
 });
 
 test("a subagent that is gone without a word is not left working", () => {

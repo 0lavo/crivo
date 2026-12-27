@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
   import { tick } from "svelte";
-  import { clock, type Agent, type Ask } from "./agents";
+  import { clock, places, type Agent, type Ask } from "./agents";
   import Menu from "./Menu.svelte";
   import type { Extra, Program } from "./terminals";
 
@@ -27,22 +27,29 @@
   let { agents, asks, selected, main, extras, now, narrow, onpick, installed, onnew, onclose, onrename }: Props =
     $props();
 
+  const subagents = $derived(places(agents));
   const rows = $derived([
     { id: "main", name: "Claude Code", time: "", line: main.line, ring: main.ring },
-    ...agents
-      .filter((agent) => agent.read === undefined)
-      .map((agent) => ({
-        id: agent.id,
-        name: agent.name,
-        time: agent.ended === undefined ? clock(now - agent.started) : "Report",
-        line: agent.task,
-        ring:
-          agent.ended === undefined && !asks.some((ask) => ask.agent === agent.id)
-            ? ("working" as const)
-            : ("needs" as const),
-      })),
+    ...subagents.working.map((agent) => ({
+      id: agent.id,
+      name: agent.name,
+      time: clock(now - agent.started),
+      line: agent.task,
+      ring: asks.some((ask) => ask.agent === agent.id) ? ("needs" as const) : ("working" as const),
+    })),
   ]);
-  const counted = $derived(agents.length + 1 + extras.filter((extra) => extra.program !== "shell").length);
+  /** Done, and their report not read yet: apart from who is at work. */
+  const reports = $derived(
+    subagents.unread.map((agent) => ({
+      id: agent.id,
+      name: agent.name,
+      time: "",
+      line: agent.task,
+      ring: "needs" as const,
+      says: "report to read",
+    })),
+  );
+  const counted = $derived(rows.length + extras.filter((extra) => extra.program !== "shell").length);
   const idOf = (extra: Extra) => `term:${extra.key}`;
   const status = (extra: Extra) => (extra.open ? "Open" : "Closed");
 
@@ -110,7 +117,7 @@
   }
 
   /** The reports already read, in the order they were. */
-  const holes = $derived(agents.filter((agent) => agent.read !== undefined).sort((a, b) => a.read! - b.read!));
+  const holes = $derived(subagents.read);
   /** Six to a line, and thirty to begin with. */
   const empty = $derived(Math.max(30, Math.ceil(holes.length / 6) * 6) - holes.length);
 
@@ -120,7 +127,7 @@
   /** The narrow sidebar has no room for names: they show beside it, one at a time. */
   const tip = $derived.by(() => {
     if (!narrow || !pointed) return;
-    const row = rows.find((row) => row.id === pointed!.id);
+    const row = [...rows, ...reports].find((row) => row.id === pointed!.id);
     const extra = extras.find((extra) => idOf(extra) === pointed!.id);
     const name = row
       ? `${row.name}: ${row.line}`
@@ -141,33 +148,37 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+{#snippet agentRow(row: (typeof rows)[number] & { says?: string })}
+  <li>
+    <button
+      class="row"
+      aria-current={selected === row.id}
+      aria-label="{row.name}, {row.says ?? states[row.ring]}: {row.line}"
+      onclick={() => onpick(row.id)}
+      onpointerenter={(event) => point(event, row.id)}
+      onpointerleave={() => (pointed = undefined)}
+      onfocus={(event) => point(event, row.id)}
+      onblur={() => (pointed = undefined)}
+    >
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+        <circle class={row.ring} cx="9" cy="9" r="6.5" />
+        {#if row.ring === "working"}
+          <path class="arc" d="M9 2.5A6.5 6.5 0 0 1 15.5 9" />
+        {/if}
+      </svg>
+      <span class="text">
+        <span class="head"><span class="name">{row.name}</span><span class="time">{row.time}</span></span>
+        <span class={["line", row.ring === "needs" && "needs"]}>{row.line}</span>
+      </span>
+    </button>
+  </li>
+{/snippet}
+
 <nav class={[narrow && "narrow"]} aria-label="Agents" oncontextmenu={newMenu}>
   <h2 class="text">Agents <span>{counted}</span></h2>
   <ul>
     {#each rows as row (row.id)}
-      <li>
-        <button
-          class="row"
-          aria-current={selected === row.id}
-          aria-label="{row.name}, {states[row.ring]}: {row.line}"
-          onclick={() => onpick(row.id)}
-          onpointerenter={(event) => point(event, row.id)}
-          onpointerleave={() => (pointed = undefined)}
-          onfocus={(event) => point(event, row.id)}
-          onblur={() => (pointed = undefined)}
-        >
-          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-            <circle class={row.ring} cx="9" cy="9" r="6.5" />
-            {#if row.ring === "working"}
-              <path class="arc" d="M9 2.5A6.5 6.5 0 0 1 15.5 9" />
-            {/if}
-          </svg>
-          <span class="text">
-            <span class="head"><span class="name">{row.name}</span><span class="time">{row.time}</span></span>
-            <span class={["line", row.ring === "needs" && "needs"]}>{row.line}</span>
-          </span>
-        </button>
-      </li>
+      {@render agentRow(row)}
     {/each}
     {#each extras as extra (extra.key)}
       <li class="extra">
@@ -211,7 +222,15 @@
     onfocus={(event) => point(event, "new")}
     onblur={() => (pointed = undefined)}><Icon name="plus" /><span class="text">New</span></button
   >
-  <div class="read">
+  <section class="read" aria-labelledby="reports-title">
+    <h2 class="text" id="reports-title">Reports <span>{reports.length}</span></h2>
+    {#if reports.length}
+      <ul>
+        {#each reports as row (row.id)}
+          {@render agentRow(row)}
+        {/each}
+      </ul>
+    {/if}
     <div class="text about" aria-live="polite">
       <span class="head">
         <span class="name">{shown ? shown.name : holes.length ? "Read" : "Agents drop in here"}</span>
@@ -239,7 +258,7 @@
         <i aria-hidden="true"></i>
       {/each}
     </div>
-  </div>
+  </section>
   {#if tip}
     <span class="tip" aria-hidden="true" style:top="{tip.top}px">{tip.text}</span>
   {/if}
@@ -430,19 +449,31 @@
     font: inherit;
   }
 
+  /* Its own place, below a line: what is done is never among what runs. */
   .read {
     display: flex;
     flex: none;
     flex-direction: column;
-    max-height: 45%;
+    max-height: 55%;
     margin-top: auto;
-    padding: 14px 0 0 18px;
     border-top: 1px solid var(--separator);
   }
 
+  ul,
+  .mesh {
+    scrollbar-width: thin;
+  }
+
+  /* With many, the list scrolls and the holes stay in sight. */
+  .read ul {
+    flex: 0 1 auto;
+    padding-bottom: 8px;
+  }
+
   .about {
+    flex: none;
     min-height: 54px;
-    padding-right: 14px;
+    padding: 4px 14px 0 18px;
     font-size: 13px;
     line-height: 18px;
   }
@@ -455,8 +486,8 @@
     display: grid;
     grid-template-columns: repeat(6, 20px);
     gap: 12px 13px;
-    min-height: 0;
-    padding: 3px 2px 16px;
+    min-height: 56px;
+    padding: 3px 2px 16px 18px;
     /* Only the holes scroll: who is pointed at stays in sight. */
     overflow: hidden auto;
   }
@@ -525,12 +556,13 @@
   }
 
   .narrow .read {
-    padding-left: 8px;
+    padding-top: 6px;
   }
 
   .narrow .mesh {
     grid-template-columns: repeat(2, 20px);
     gap: 8px;
+    padding-left: 8px;
     scrollbar-width: none;
   }
 
