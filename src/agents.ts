@@ -176,6 +176,13 @@ export function apply(session: Session, hook: Hook, now: number): Session {
   return { state: asks.length ? "asking" : doing, doing, asks, ...subagents(session, hook, now) };
 }
 
+/** Asked for something as it was stopping, it goes on: not the person's turn until its next tool. */
+export const resumed = (session: Session): Session => ({
+  ...session,
+  state: session.asks.length ? "asking" : "working",
+  doing: "working",
+});
+
 const mark = (session: Session, id: string, change: (agent: Agent) => Agent): Session => ({
   ...session,
   agents: session.agents.map((agent) => (agent.id === id && agent.ended !== undefined ? change(agent) : agent)),

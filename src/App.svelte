@@ -4,8 +4,9 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { open } from "@tauri-apps/plugin-dialog";
   import { onMount, tick, untrack } from "svelte";
-  import { apply, leave as leaveAgent, newSession, see, type Hook } from "./agents";
-  import { autoPlan, type Changes } from "./autoplan";
+  import type { Hook } from "./agents";
+  import type { Changes } from "./autoplan";
+  import { claudeSession, shownAs } from "./claude";
   import { closingQuestion, type Leaving } from "./closing";
   import { confirm } from "./confirm";
   import type { ChangedFile } from "./files";
@@ -65,12 +66,17 @@
   let panes = $state<Record<number, TerminalPane>>({});
   /** The folder whose agent was shown: `claude` starts then, and not before. */
   let started = $state("");
-  /** `claude` is running. */
-  let running = $state(false);
-  /** What its hooks told of the session: its subagents and their reports. */
-  let session = $state.raw(newSession());
-  /** "Automatic plan": what to ask that session's Claude Code for. */
-  let follow: ReturnType<typeof autoPlan>;
+  const claude = claudeSession({
+    snapshot: () => invoke("request_snapshot", { folder: started }),
+    changes: (before) => invoke<Changes>("request_changes", { folder: started, before }),
+    ignored: () => loadIgnored(localStorage, started),
+    reply: (ask, problem) => invoke("hook_reply", { ask, problem }),
+    now: () => Date.now(),
+    changed: (next) => (main = next),
+  });
+  let main = $state.raw(claude.now);
+  const session = $derived(main.session);
+  const running = $derived(main.running);
   /** What is on screen: "main" for Claude Code, a subagent, or "term:" and a terminal's key. */
   let chosen = $state("main");
   /** For the time the agents have been at work. */
@@ -233,41 +239,22 @@
   const narrow = $derived(smallWindow || shown === "changes");
   const subagent = $derived(session.agents.find((agent) => agent.id === chosen));
 
-  const lines = { ready: "Ready", working: "Working", asking: "Needs you", turn: "Your turn" };
   /** Claude Code's line, in the sidebar and above its terminal. */
-  const mainLine = $derived(!started ? "Not started" : !running ? "Not running" : lines[session.state]);
-  const mainRing = $derived(!running ? "off" : session.state === "working" ? "working" : "needs");
+  const shownMain = $derived(shownAs(main, Boolean(started)));
 
   function newClaude() {
-    session = newSession();
+    claude.start();
     chosen = chosenAfterStart(extras, chosen);
-    follow = autoPlan(
-      () => invoke("request_snapshot", { folder: started }),
-      (before) => invoke<Changes>("request_changes", { folder: started, before }),
-      () => loadIgnored(localStorage, started),
-    );
   }
 
-  function claudeRuns(yes: boolean) {
-    running = yes;
-    // What it started ends with it.
-    if (!yes) session = apply(session, { event: "Stop", running: [] }, Date.now());
-  }
-
-  async function hooked(hook: Hook) {
+  function hooked(hook: Hook) {
     now = Date.now();
-    session = apply(session, hook, now);
-    const problem = await follow(hook);
-    if (hook.ask === undefined) return;
-    // Claude Code waits for this answer, also when there is nothing to ask.
-    await invoke("hook_reply", { ask: hook.ask, problem });
-    // It goes on: without this the sidebar would say "Your turn" until its next tool.
-    if (problem) session = apply(session, { event: "PreToolUse" }, Date.now());
+    claude.hook(hook);
   }
 
   /** Another agent is chosen: the report left on screen counts as read. */
   function pick(id: string) {
-    if (id !== chosen) session = leaveAgent(session, chosen, Date.now());
+    if (id !== chosen) claude.leave(chosen);
     chosen = id;
     if (shown === "changes") show("both");
     // A subagent's page is only read.
@@ -285,7 +272,7 @@
   // A report counts as seen only if its page is on screen: in "Changes" it is not.
   $effect(() => {
     if (subagent && shown !== "changes" && subagent.ended !== undefined && !subagent.seen) {
-      session = see(session, subagent.id);
+      claude.see(subagent.id);
     }
   });
 
@@ -300,7 +287,7 @@
   async function leave(inTerminal: boolean) {
     if (inTerminal ? shown === "agent" : shown === "changes") show("both");
     if (!inTerminal && subagent) {
-      session = leaveAgent(session, chosen, Date.now());
+      claude.leave(chosen);
       chosen = "main";
     }
     await tick();
@@ -597,7 +584,7 @@
       agents={session.agents}
       asks={session.asks}
       selected={chosen}
-      main={{ line: mainLine, ring: mainRing }}
+      main={shownMain}
       {extras}
       {now}
       {narrow}
@@ -620,10 +607,10 @@
               folder={repository.root}
               paths={repository.files.map((file) => file.path)}
               onopen={openNamed}
-              onrunning={claudeRuns}
+              onrunning={claude.running}
               onstart={newClaude}
               onhook={hooked}
-              status={mainLine}
+              status={shownMain.line}
             />
           {/key}
         </div>
