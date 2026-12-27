@@ -228,30 +228,21 @@ fn read_plan(root: &Path) -> (Option<String>, bool) {
 fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenError> {
     let base = merge_base(root, main)?;
     // One command for the list and the patch, so that the two cannot disagree.
-    let index = IndexCopy::new(root)?;
-    // The last flags keep Git's hunks the same whatever the user's settings say.
-    let args = [
-        "-c",
-        "diff.suppressBlankEmpty=false",
-        "diff",
-        "--raw",
-        "--numstat",
-        "--patch",
-        "-z",
-        "--no-abbrev",
-        "--find-renames",
-        "--unified=3",
-        "--inter-hunk-context=0",
-        "--no-color",
-        "--no-ext-diff",
-        "--no-textconv",
-        "--submodule=short",
+    // The other flags keep Git's hunks the same whatever the user's settings say.
+    let diff = diff_since(
+        root,
         &base,
-        "--",
-    ];
-    let mut diff = command(root, &args);
-    diff.env("GIT_INDEX_FILE", &index.0);
-    let diff = succeeded(diff)?;
+        &[
+            "--numstat",
+            "--patch",
+            "--unified=3",
+            "--inter-hunk-context=0",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--submodule=short",
+        ],
+    )?;
     // The records end with an empty field, and the patch follows.
     let (raw, patch) = diff.split_once("\0\0").unwrap_or_default();
     let records = records(raw);
@@ -270,54 +261,34 @@ fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenError>
         .collect();
     let mut blobs = blobs(root, &ids)?.into_iter();
 
-    // By path, so that no file is listed twice.
-    let mut files = BTreeMap::new();
-    for (record, hunks) in records.into_iter().zip(chunks) {
+    let diffed = records.into_iter().zip(chunks).map(|(mut record, hunks)| {
         let diff = (!record.binary).then(|| {
             let old = match record.old_blob {
                 Some(_) => blobs.next().unwrap_or_default(),
-                None => record.old_commit.unwrap_or_default(),
+                None => record.old_commit.take().unwrap_or_default(),
             };
             FileDiff { old, patch: hunks }
         });
-        files.insert(
-            record.path.clone(),
-            ChangedFile {
-                path: record.path,
-                status: record.status,
-                old_path: record.old_path,
-                diff,
-                unreadable: false,
-                untracked: false,
-                version: record.new_blob.unwrap_or_default(),
-            },
-        );
-    }
+        (record, diff)
+    });
 
     // Files Git does not track yet are not in the diff.
-    let untracked = read(root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
-    for path in untracked.split_terminator('\0') {
-        let new = match read_new(&root.join(path)) {
+    let untracked = untracked(root)?;
+    let new: BTreeMap<&str, _> = untracked
+        .split_terminator('\0')
+        .filter_map(|path| match read_new(&root.join(path)) {
             // Gone since Git listed it.
-            Err(error) if error.kind() == ErrorKind::NotFound => continue,
+            Err(error) if error.kind() == ErrorKind::NotFound => None,
             // One file that cannot be read must not hide the others.
-            new => new,
+            new => Some((path, new)),
+        })
+        .collect();
+
+    let mut files = listing(diffed, new.keys().copied());
+    for (path, new) in new {
+        let Some(file) = files.get_mut(path) else {
+            continue;
         };
-        let file = files
-            .entry(path.to_string())
-            .or_insert_with(|| ChangedFile {
-                path: path.to_string(),
-                status: Status::New,
-                old_path: None,
-                diff: None,
-                unreadable: false,
-                untracked: true,
-                version: String::new(),
-            });
-        // Also in the diff: taken out of the index but still on disk.
-        if file.status == Status::Deleted {
-            file.status = Status::Changed;
-        }
         let old = file.diff.take().map(|diff| diff.old).unwrap_or_default();
         file.unreadable = new.is_err();
         file.diff = new.ok().flatten().map(|new| FileDiff {
@@ -328,6 +299,68 @@ fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenError>
     let mut files: Vec<ChangedFile> = files.into_values().collect();
     set_versions(root, &mut files)?;
     Ok(files)
+}
+
+/// `git diff` of the files on disk against `base`, with renames found.
+fn diff_since(root: &Path, base: &str, options: &[&str]) -> Result<String, OpenError> {
+    let index = IndexCopy::new(root)?;
+    let mut diff = command(
+        root,
+        &[
+            "-c",
+            "diff.suppressBlankEmpty=false",
+            "diff",
+            "--raw",
+            "-z",
+            "--no-abbrev",
+            "--find-renames",
+        ],
+    );
+    diff.args(options)
+        .args([base, "--"])
+        .env("GIT_INDEX_FILE", &index.0);
+    succeeded(diff)
+}
+
+/// The paths Git does not track yet and does not ignore, each ended by a zero byte.
+fn untracked(root: &Path) -> Result<String, OpenError> {
+    read(root, &["ls-files", "--others", "--exclude-standard", "-z"])
+}
+
+/// What changed, by path: what the diff lists and what Git does not track. A file taken out of the
+/// index and still on disk is in both: it is one Git tracked, that changed.
+fn listing<'a>(
+    diffed: impl IntoIterator<Item = (Record, Option<FileDiff>)>,
+    untracked: impl IntoIterator<Item = &'a str>,
+) -> BTreeMap<String, ChangedFile> {
+    let file = |path: String, status, untracked| ChangedFile {
+        path,
+        status,
+        old_path: None,
+        diff: None,
+        unreadable: false,
+        untracked,
+        version: String::new(),
+    };
+    let mut files = BTreeMap::new();
+    for (record, diff) in diffed {
+        let entry = ChangedFile {
+            old_path: record.old_path,
+            diff,
+            version: record.new_blob.unwrap_or_default(),
+            ..file(record.path.clone(), record.status, false)
+        };
+        files.insert(record.path, entry);
+    }
+    for path in untracked {
+        let entry = files
+            .entry(path.to_string())
+            .or_insert_with(|| file(path.to_string(), Status::New, true));
+        if entry.status == Status::Deleted {
+            entry.status = Status::Changed;
+        }
+    }
+    files
 }
 
 /// Git's id of each file as it is now. It only computes them: nothing is stored.
@@ -560,14 +593,8 @@ pub fn state(folder: &Path) -> Result<String, OpenError> {
         Err(error) => return Ok(format!("{}\0{error}", repository.branch)),
     };
     let head = read(root, &["rev-parse", "HEAD"])?;
-    let index = IndexCopy::new(root)?;
-    let mut diff = command(
-        root,
-        &["diff", "--raw", "-z", "--no-abbrev", "--find-renames"],
-    );
-    diff.args([&base, "--"]).env("GIT_INDEX_FILE", &index.0);
-    let changed = succeeded(diff)?;
-    let untracked = read(root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+    let changed = diff_since(root, &base, &[])?;
+    let untracked = untracked(root)?;
 
     // Size and date tell that a file already in the list was written again.
     let mut state = format!(
@@ -609,37 +636,14 @@ pub struct Touched {
     pub untracked: bool,
 }
 
-/// What `changed_files` would list, without reading what is in the files: asked at each request.
+/// What `changed_files` lists, without reading what is in the files: asked at each request.
 fn versions(root: &Path) -> Result<BTreeMap<String, ChangedFile>, OpenError> {
     let base = merge_base(root, &main_branch(root)?)?;
-    let listed = |path: String, status, untracked, version| {
-        let file = ChangedFile {
-            path: path.clone(),
-            status,
-            old_path: None,
-            diff: None,
-            unreadable: false,
-            untracked,
-            version,
-        };
-        (path, file)
-    };
-    let index = IndexCopy::new(root)?;
-    let args = ["diff", "--raw", "-z", "--no-abbrev", "--find-renames"];
-    let mut diff = command(root, &args);
-    diff.args([&base, "--"]).env("GIT_INDEX_FILE", &index.0);
-    let mut files: BTreeMap<_, _> = records(&succeeded(diff)?)
-        .into_iter()
-        .map(|record| {
-            let version = record.new_blob.unwrap_or_default();
-            listed(record.path, record.status, false, version)
-        })
-        .collect();
-    let untracked = read(root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
-    files.extend(
-        untracked
-            .split_terminator('\0')
-            .map(|path| listed(path.to_string(), Status::New, true, String::new())),
+    let records = records(&diff_since(root, &base, &[])?);
+    let untracked = untracked(root)?;
+    let files = listing(
+        records.into_iter().map(|record| (record, None)),
+        untracked.split_terminator('\0'),
     );
     let mut files: Vec<ChangedFile> = files.into_values().collect();
     set_versions(root, &mut files)?;
@@ -2042,6 +2046,21 @@ mod tests {
             commit_all(&dir.0);
         });
         assert_eq!(changed, ["a.txt", "new.txt"]);
+    }
+
+    #[test]
+    fn a_file_taken_out_of_the_index_is_still_one_git_tracked() {
+        let dir = branched(&["kept.txt"]);
+        let before = snapshot(&dir.0).unwrap();
+        run(&dir.0, &["rm", "-q", "--cached", "kept.txt"]);
+
+        let changed: Vec<(String, bool)> = changed_since(&dir.0, &before)
+            .unwrap()
+            .files
+            .into_iter()
+            .map(|file| (file.path, file.untracked))
+            .collect();
+        assert_eq!(changed, [("kept.txt".to_string(), false)]);
     }
 
     #[test]
