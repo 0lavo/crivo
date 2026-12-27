@@ -71,7 +71,7 @@ O que passava a meta era quase todo lixo por recolher no processo que desenha a 
 ## O que fica por resolver
 
 - Com o Crivo morto à força, um programa com janela ou consola própria arrancado de um PowerShell da Microsoft Store pode ficar a correr (medido num teste, não na app). Aceite: ao fechar normalmente não fica nada.
-- O `sysinfo` termina cada processo com `taskkill`, só pelo número: entre a leitura e o fecho há um instante em que o Windows podia já o ter dado a outro (lido no código, não observado).
+- O `sysinfo` termina cada processo com `taskkill`, pelo número. Não há risco de acertar noutro: abre cada processo ao lê-lo e mantém-no aberto até ao fecho, e o Windows não reutiliza um número enquanto isso (lido no código). A exceção é um processo que não se deixe abrir.
 - Um programa arrancado com um ambiente novo (`Start-Process -UseNewEnvironment`) cujo pai já acabou não se encontra. Um programa arrancado como administrador também não se consegue terminar (nenhum dos dois foi testado).
 - Um editor, um browser ou um serviço de fundo (o do `git`, por exemplo) que só tenha arrancado a partir de um terminal termina com ele. Ao fechar, o Crivo pergunta antes; se for a shell a sair com `exit`, termina sem perguntar.
 
