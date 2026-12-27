@@ -13,7 +13,6 @@ export type Hook = {
   launched?: string;
   report?: string;
   running?: string[];
-  behind?: boolean;
 };
 
 /** Claude Code itself: it needs the person when `ready`, `asking` or on their `turn`. */
@@ -44,24 +43,18 @@ export type Session = {
   /** What Claude Code is at, under any question still open. */
   doing: State;
   asks: Ask[];
-  /** A command was left running when Claude Code last stopped. */
-  behind: boolean;
   /** In the order they started. */
   agents: Agent[];
   /** Tasks given out whose subagent has not started. `agent` once the answer says who took it. */
   given: { call: string; kind: string; task: string; agent?: string }[];
-  /** Some hook arrived. They may be blocked by the person's own settings. */
-  heard: boolean;
 };
 
 export const newSession = (): Session => ({
   state: "ready",
   doing: "ready",
   asks: [],
-  behind: false,
   agents: [],
   given: [],
-  heard: false,
 });
 
 /** The most steps kept of a subagent. */
@@ -178,8 +171,7 @@ function subagents(session: Session, hook: Hook, now: number): Pick<Session, "ag
 export function apply(session: Session, hook: Hook, now: number): Session {
   const asks = questions(session.asks, hook);
   const doing = activity(session.doing, hook);
-  const behind = hook.event === "Stop" && !hook.agent ? Boolean(hook.behind) : session.behind;
-  return { state: asks.length ? "asking" : doing, doing, asks, behind, ...subagents(session, hook, now), heard: true };
+  return { state: asks.length ? "asking" : doing, doing, asks, ...subagents(session, hook, now) };
 }
 
 const mark = (session: Session, id: string, change: (agent: Agent) => Agent): Session => ({
@@ -193,13 +185,6 @@ export const see = (session: Session, id: string) => mark(session, id, (agent) =
 /** What becomes of `id` when another agent is chosen: a report that was on screen is read. */
 export const leave = (session: Session, id: string, now: number) =>
   mark(session, id, (agent) => (agent.seen ? { ...agent, read: agent.read ?? now } : agent));
-
-/** Whether ending `claude` would lose work. In doubt, it would. */
-export function busy(session: Session, running: boolean): boolean {
-  const idle = session.state === "ready" || session.state === "turn";
-  const working = !idle || session.behind || session.agents.some((agent) => agent.ended === undefined);
-  return running && (!session.heard || working);
-}
 
 export function clock(ms: number): string {
   const seconds = Math.floor(ms / 1000);

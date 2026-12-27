@@ -7,6 +7,7 @@
     repository,
     busy,
     onopen,
+    onclose,
     onsearch,
     notice,
     views,
@@ -14,6 +15,8 @@
     repository?: { name: string; branch: string; main: string; root: string };
     busy: boolean;
     onopen: () => void;
+    /** "Close project": back to the start screen. */
+    onclose: () => void;
     onsearch: () => void;
     notice?: Snippet;
     /** What goes in the middle, with a project open. */
@@ -45,6 +48,9 @@
     {#if repository}
       <button class="quiet name" title="Open another folder (Ctrl+O)" onclick={onopen} disabled={busy}>
         {repository.name}
+      </button>
+      <button class="quiet unload" aria-label="Close project" title="Close project" onclick={onclose} disabled={busy}>
+        <span class="words">Close project</span><span class="sign" aria-hidden="true">×</span>
       </button>
       <h1 title={repository.root}>{repository.branch}</h1>
       <span class="compared">compared with {repository.main}</span>
@@ -143,6 +149,42 @@
 
   .compared {
     color: var(--dimmed);
+  }
+
+  /* The project's name is the last to be cut, and what it is compared with the first. */
+  .name {
+    flex: none;
+    max-width: 180px;
+  }
+
+  .compared {
+    flex-shrink: 100;
+  }
+
+  .sign {
+    display: none;
+  }
+
+  /* No room for the words in a narrow window: they stay for a screen reader and on pointing. */
+  @media (max-width: 1199px) {
+    .words {
+      display: none;
+    }
+
+    .sign {
+      display: inline;
+      font-size: 15px;
+    }
+  }
+
+  .unload {
+    flex: none;
+    height: 26px;
+    margin-left: -6px;
+    padding: 0 8px;
+    border: 1px solid var(--separator);
+    border-radius: 5px;
+    font-size: 13px;
   }
 
   .right > button {

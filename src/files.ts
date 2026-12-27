@@ -5,6 +5,8 @@ export type ChangedFile = {
   /** `null` for a binary file. */
   diff: { old: string; patch: string } | null;
   unreadable: boolean;
+  /** Git does not follow it yet. */
+  untracked: boolean;
   /** Changes whenever the content does. */
   version: string;
   /** What tells its blocks apart; none for a file that is not in the diff. */

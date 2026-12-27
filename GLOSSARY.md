@@ -38,3 +38,10 @@ _Avoid_: hunk
 **Revisto** (*Reviewed*):
 Um bloco que o utilizador marcou como lido; deixa de o estar se mudar o seu conteúdo ou alguma das 3 linhas antes ou depois dele no ficheiro antigo. Um ficheiro está revisto quando todos os seus blocos o estão.
 _Avoid_: visto, aprovado
+
+**Ignorado** (*Ignored*):
+Um ficheiro que o Git ainda não segue e que o utilizador tirou da lista, só no Crivo. Não conta para a review nem fica revisto.
+_Avoid_: excluído, escondido
+
+**Fechar o projeto** (*Close project*):
+Voltar ao ecrã inicial sem fechar o Crivo, terminando o que o projeto tinha a correr.
