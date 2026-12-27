@@ -195,6 +195,13 @@ export const see = (session: Session, id: string) => mark(session, id, (agent) =
 export const leave = (session: Session, id: string, now: number) =>
   mark(session, id, (agent) => (agent.seen ? { ...agent, read: agent.read ?? now } : agent));
 
+/** The subagents by where the sidebar shows them; those read, in the order they were. */
+export const places = (agents: Agent[]) => ({
+  working: agents.filter((agent) => agent.ended === undefined),
+  unread: agents.filter((agent) => agent.ended !== undefined && agent.read === undefined),
+  read: agents.filter((agent) => agent.read !== undefined).sort((a, b) => a.read! - b.read!),
+});
+
 export function clock(ms: number): string {
   const seconds = Math.floor(ms / 1000);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;

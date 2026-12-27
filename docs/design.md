@@ -43,12 +43,13 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - "Terminal" abre um PowerShell (o `pwsh`, se houver) na pasta do projeto. "Agent ›" mostra os agentes encontrados no PC (Claude Code e Codex) e abre o escolhido num terminal novo, na mesma pasta.
 - Cada um fica na lateral com nome e "Open" ou "Closed". "Working", "Your turn", "Needs you" e os subagentes são só do Claude principal; os outros não recebem os hooks do Crivo.
 - Passa-se de uns para os outros sem perder o que têm escrito. Muda-se o nome com o botão direito, Shift+F10, F2 ou duplo clique; fecha-se com o "×" ou pelo menu.
-- "Agents N" conta o Claude Code, os subagentes e os agentes do "New". Os PowerShell não contam.
+- "Agents N" conta o Claude Code, os subagentes a trabalhar e os agentes do "New". Os PowerShell não contam, nem os subagentes que já terminaram.
 - Dois agentes na mesma pasta podem misturar alterações, e o Crivo não diz quem fez o quê.
 
 ### Lateral dos agentes
-- Em cima, com nome, tarefa e tempo: o Claude Code e os subagentes a trabalhar ou com relatório por ler. O anel cheio de luz quer dizer que precisa de mim; o arco a rodar, que está a trabalhar.
-- Quando leio um relatório e passo para outro agente, ele cai para um furo em baixo. Apontar ou focar mostra quem era; clicar abre. Há pelo menos 30 furos, 6 por linha, com scroll.
+- Em cima, sob "Agents", com nome, tarefa e tempo: o Claude Code, os subagentes a trabalhar e os terminais do "New". O anel cheio de luz quer dizer que precisa de mim; o arco a rodar, que está a trabalhar.
+- Em baixo, separada por uma linha, a área "Reports": os subagentes que terminaram e cujo relatório está por ler, com o anel cheio de luz. O número conta só esses.
+- Quando leio um relatório e passo para outro agente, ele cai para um furo na área "Reports". Apontar ou focar mostra quem era; clicar abre. Há pelo menos 30 furos, 6 por linha, com scroll.
 - Um turno que acaba por um erro da API deixa o Claude Code como na minha vez, e não "a trabalhar".
 - Um subagente mostra-se só para ler: a tarefa, os passos e, no fim, o relatório tal como veio, sob "Report".
 - Abaixo de 1440 px de janela, ou em "Changes", tem 64 px e só os símbolos (2 furos por linha).
