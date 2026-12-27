@@ -327,6 +327,33 @@ fn script(program: &Path) -> CommandBuilder {
     command
 }
 
+/// Claude Code takes clicks only in its fullscreen renderer, which it gives up on a computer where
+/// a session ended in its first seconds, as one closed with its project does. Asked for this way,
+/// no session counts as such. Unless the person chose another renderer.
+fn keep_fullscreen(command: &mut CommandBuilder, kind: Program, user_settings: &str) {
+    const ASK: &str = "CLAUDE_CODE_NO_FLICKER";
+    if !matches!(kind, Program::Main | Program::Claude) || command.get_env(ASK).is_some() {
+        return;
+    }
+    let settings: serde_json::Value = serde_json::from_str(user_settings).unwrap_or_default();
+    if settings["tui"]
+        .as_str()
+        .is_none_or(|tui| tui == "fullscreen")
+    {
+        command.env(ASK, "1");
+    }
+}
+
+/// The person's own settings of Claude Code, or nothing.
+fn user_settings() -> String {
+    let folder = std::env::var_os("CLAUDE_CONFIG_DIR")
+        .map(PathBuf::from)
+        .or_else(|| Some(PathBuf::from(std::env::var_os("USERPROFILE")?).join(".claude")));
+    folder
+        .and_then(|folder| std::fs::read_to_string(folder.join("settings.json")).ok())
+        .unwrap_or_default()
+}
+
 fn size(cols: u16, rows: u16) -> PtySize {
     PtySize {
         cols: cols.max(1),
@@ -426,7 +453,7 @@ fn start(
     let path = |file: &Option<Handed>| file.as_ref().map(|file| file.0.clone());
     let (hooks_file, rule_file) = (path(&settings), path(&rule));
     let mark = format!("{}-{id}", std::process::id());
-    let command = launch(
+    let mut command = launch(
         program,
         kind,
         Path::new(&folder),
@@ -434,6 +461,7 @@ fn start(
         rule_file.as_deref(),
         &mark,
     )?;
+    keep_fullscreen(&mut command, kind, &user_settings());
 
     let assign = |job: &win32job::Job, handle| {
         job.assign_process(handle)
@@ -717,6 +745,28 @@ mod tests {
         let args = "args:--settings \"C:\\a b\\hooks.json\" --append-system-prompt-file \"C:\\a b\\rule.md\":end";
         assert!(output.contains(args), "{output:?}");
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn claude_code_is_asked_for_the_renderer_that_takes_clicks() {
+        let asked = |kind: Program, settings: &str| {
+            let mut command = CommandBuilder::new("claude.exe");
+            // Whatever the tests were started with.
+            command.env_remove("CLAUDE_CODE_NO_FLICKER");
+            keep_fullscreen(&mut command, kind, settings);
+            command
+                .get_env("CLAUDE_CODE_NO_FLICKER")
+                .map(OsStr::to_owned)
+        };
+        let yes = Some(OsString::from("1"));
+
+        assert_eq!(asked(Program::Main, ""), yes);
+        assert_eq!(asked(Program::Claude, r#"{"tui": "fullscreen"}"#), yes);
+        // What the person chose stays.
+        assert_eq!(asked(Program::Main, r#"{"tui": "default"}"#), None);
+        // Nobody else is Claude Code.
+        assert_eq!(asked(Program::Shell, ""), None);
+        assert_eq!(asked(Program::Codex, ""), None);
     }
 
     #[test]
