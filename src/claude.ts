@@ -30,6 +30,8 @@ export function claudeSession<Snapshot>(outside: Outside<Snapshot>) {
   let claude: Claude = { session: newSession(), running: false };
   const follower = () => autoPlan(outside.snapshot, outside.changes, outside.ignored);
   let follow = follower();
+  /** Counts each start and exit: what is owed to an earlier one changes nothing after it. */
+  let life = 0;
 
   function set(patch: Partial<Claude>) {
     claude = { ...claude, ...patch };
@@ -42,20 +44,23 @@ export function claudeSession<Snapshot>(outside: Outside<Snapshot>) {
     },
     /** A new `claude` is being started: what was known of the last one is gone. */
     start() {
+      life++;
       follow = follower();
       set({ session: newSession() });
     },
     /** It started, or it exited: what it had at work ends with it. */
     running(yes: boolean) {
+      if (!yes) life++;
       set({ running: yes, session: yes ? claude.session : apply(claude.session, { event: "Stop", running: [] }, outside.now()) });
     },
     async hook(hook: Hook) {
+      const mine = life;
       set({ session: apply(claude.session, hook, outside.now()) });
       const problem = await follow(hook);
       if (hook.ask === undefined) return;
       // Claude Code waits for this answer, also when there is nothing to ask.
       await outside.reply(hook.ask, problem);
-      if (problem) set({ session: resumed(claude.session) });
+      if (problem && mine === life) set({ session: resumed(claude.session) });
     },
     see: (id: string) => set({ session: see(claude.session, id) }),
     leave: (id: string) => set({ session: leave(claude.session, id, outside.now()) }),

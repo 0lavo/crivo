@@ -88,3 +88,32 @@ test("a new one starts with nothing of the last", async () => {
   assert.deepEqual(session.now.session.agents, []);
   assert.equal(session.now.session.state, "ready");
 });
+
+test("restart with a comparison pending: the old answer changes nothing in the new one", async () => {
+  const comparison = Promise.withResolvers<void>();
+  const { session, replies, prompt, stop, shown } = claude(comparison.promise);
+  await prompt();
+  const pending = stop();
+
+  session.running(false);
+  session.start();
+  session.running(true);
+  comparison.resolve();
+  await pending;
+
+  assert.deepEqual(shown(), { line: "Ready", ring: "needs" });
+  assert.equal(replies.length, 2);
+});
+
+test("exit with a comparison pending leaves it as it exited", async () => {
+  const comparison = Promise.withResolvers<void>();
+  const { session, prompt, stop } = claude(comparison.promise);
+  await prompt();
+  const pending = stop();
+
+  session.running(false);
+  comparison.resolve();
+  await pending;
+
+  assert.equal(session.now.session.state, "turn");
+});
