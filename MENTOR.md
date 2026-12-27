@@ -11,10 +11,10 @@ Regras deste ficheiro (mandam sobre /retomar e /fechar):
 Ler e perceber, numa app desktop, as diffs do código que o Claude Code escreve. Detalhe em [docs/mvp.md](docs/mvp.md), [decisões](docs/adr/) e [glossário](GLOSSARY.md).
 
 ## Onde estamos
-O novo design (#34 a #41) e o plano automático ([#42](https://github.com/0lavo/crivo/issues/42), em `feat/auto-plan`) estão no GitHub, em branches empilhadas, sem PR nem merge: vou usá-los uns dias antes de rever. A #42 está provada na app. A cópia para esse uso está em `%LOCALAPPDATA%\Programs\Crivo\crivo.exe`, no PC. Na main está a fase 1, menos as medições no portátil da [#4](https://github.com/0lavo/crivo/issues/4) e da [#6](https://github.com/0lavo/crivo/issues/6), em pausa por decisão minha.
+O novo design (#34 a #41) e o plano automático ([#42](https://github.com/0lavo/crivo/issues/42), em `feat/auto-plan`) estão no GitHub, em branches empilhadas, sem PR nem merge. Por cima, a [#44](https://github.com/0lavo/crivo/issues/44), em `refactor/git-changes`, está revista mas ainda sem push: é a primeira de cinco melhorias de arquitetura ([#43](https://github.com/0lavo/crivo/issues/43)), e falta-lhe a verificação rápida completa, que não correu por falta de memória. A #42 está acabada e com `npm run check` verde; na app ficaram por ver dois casos (uma mensagem durante a correção do plano e o erro de um subagente), só provados em teste. A app com a #42 está em `.crivo/design-3/crivo.exe`; a cópia de `%LOCALAPPDATA%\Programs\Crivo\` ainda é a `design-2`, sem o plano automático. Na main está a fase 1, menos as medições no portátil da [#4](https://github.com/0lavo/crivo/issues/4) e da [#6](https://github.com/0lavo/crivo/issues/6), em pausa por decisão minha.
 
 ## Próximo passo
-Experimentar o plano automático no Hermes, com o `.crivo/design-3/crivo.exe`, e continuar o uso real nos outros projetos. Só depois: o que está por corrigir (`.crivo/progresso.md`), as decisões por confirmar (`.crivo/progresso.md` e `.crivo/progresso-34-38.md`), os PRs, a começar na base da pilha, e o merge. No fim, rever o Caminho.
+Usar o `.crivo/design-3/crivo.exe` no Hermes e experimentar o plano automático numa conversa nova: é a próxima prova da #42. O meu feedback vai num prompt à parte. Só depois: o que está por corrigir e as decisões por confirmar (`.crivo/progresso.md` e `.crivo/progresso-34-38.md`), os PRs, a começar na base da pilha, e o merge. Depois do merge, a [#45](https://github.com/0lavo/crivo/issues/45) a [#49](https://github.com/0lavo/crivo/issues/49). No fim, rever o Caminho.
 
 ## Caminho
 - [ ] Fase 1: rever no Crivo as alterações de uma branch, com plano, ordem e marcas  ← atual
@@ -29,8 +29,6 @@ Experimentar o plano automático no Hermes, com o `.crivo/design-3/crivo.exe`, e
 - [#13](https://github.com/0lavo/crivo/issues/13): três casos raros apontados pelo verificador completo, por decidir (descritos no [PR #33](https://github.com/0lavo/crivo/pull/33)).
 
 ## O que já fizemos
-- 2026-12-24: corrigidos, com TDD, os erros que o verificador encontrou na #4. Um caminho muito longo (295 caracteres) continua a mostrar o erro do Git.
-- 2026-12-24: o verificador antigo passa a dois, um rápido no fim de cada issue e um completo quando eu pedir ([PR #24](https://github.com/0lavo/crivo/pull/24)).
 - 2026-12-24: #5, a lista dos ficheiros alterados ([PR #25](https://github.com/0lavo/crivo/pull/25)).
 - 2026-12-24: #6, a diff do ficheiro ([PR #26](https://github.com/0lavo/crivo/pull/26)). A issue fica aberta até à medição no portátil.
 - 2026-12-24: #7, o plano e o mapa da diff ([PR #27](https://github.com/0lavo/crivo/pull/27)).
@@ -40,6 +38,8 @@ Experimentar o plano automático no Hermes, com o `.crivo/design-3/crivo.exe`, e
 - 2026-12-26: #34 a #41, o novo design, o terminal com o Claude Code, os agentes na lateral e o botão "New", com push e sem PR; limites aos processos de teste depois de uma sonda do verificador bloquear o PC.
 - 2026-12-26: o que a review da #39 à #41 encontrou ficou registado em `.crivo/progresso.md`, por corrigir; cópia da app fora do projeto, para o uso real.
 - 2026-12-26: #42, o Crivo dá a regra do plano ao Claude e pede-o no fim, em qualquer projeto, com push e sem PR.
+- 2026-12-27: #42 provada na app e revista pelo verificador rápido; corrigidos três erros em que um pedido era perdido ou o plano era pedido duas vezes.
+- 2026-12-27: #44, um só sítio para o que o Git diz que mudou; a lista e o plano automático passam a concordar, e um plano que não se lê já não é pedido ao Claude.
 
 ## O que mudou no plano
 - 2026-12-23: a atualização automática saiu do MVP; fica um aviso com botão, para o ecrã não mudar durante a leitura.
@@ -59,3 +59,4 @@ Experimentar o plano automático no Hermes, com o `.crivo/design-3/crivo.exe`, e
 - 2026-12-26: o novo design e o terminal dentro do Crivo (fase 3) passam à frente da fase 2.
 - 2026-12-26: antes das decisões, dos PRs e do merge do novo design, uso o Crivo uns dias nos meus outros projetos.
 - 2026-12-26: a regra do plano deixa de ir para o `CLAUDE.md` global: é o Crivo que a dá ([ADR 0007](docs/adr/0007-agentes-pelos-hooks.md)).
+- 2026-12-27: depois de uma revisão de arquitetura, entram cinco melhorias (#43); só a #44 avança antes do merge da pilha.
