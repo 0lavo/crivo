@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { ignore } from "../src/ignore.ts";
+import { reviewState } from "../src/marks.ts";
 import { projectReading, type Outside, type Repository } from "../src/reading.ts";
 
 const file = (path: string, extra: Partial<Repository["files"][number]> = {}) => ({
@@ -116,7 +117,7 @@ async function refreshed(t: TestContext, path: string, after: Repository, ignore
   world.disk.repository = repository([file("a.ts"), file("b.ts"), file("n/new.ts", { untracked: true, folders: ["n/"] })]);
   await world.open();
   const chosen = world.project.now.repository!.files.find((file) => file.path === path);
-  world.project.set({ selected: chosen ?? (await world.project.unchanged(path)) });
+  world.project.choose(chosen ?? (await world.project.unchanged(path)));
   world.disk.repository = after;
   await world.project.refresh();
   return world.project.now;
@@ -159,7 +160,7 @@ test("a refresh nobody asked for does not bring in another Plan", async (t) => {
   const { project, disk, open } = reading();
   disk.repository = repository([]);
   await open();
-  project.set({ selected: "plan" });
+  project.choose("plan");
   const read = project.now.repository;
 
   disk.repository = repository([], { plan: "---\nbranch: feat/x\n---\n## Request\nAnother.\n" });
@@ -173,7 +174,15 @@ test("Close project leaves nothing of the project behind", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { project, disk, open } = reading();
   await open();
-  project.set({ ignored: ["x"], marks: { "a.ts": "1" }, gone: "old.ts", failed: "why" });
+  project.mark(project.now.repository!.files[1], true);
+  project.ignore("x");
+  // The open file loses its changes, and then the folder is no longer one Git knows.
+  disk.repository = repository([file("b.ts")]);
+  await project.refresh();
+  disk.repository = repository([], { root: "C:/moved" });
+  await project.refresh();
+  assert.equal(project.now.gone, "a.ts");
+  assert.equal(project.now.failed, "not a Git repository");
 
   assert.equal(await project.close(async () => true), true);
   disk.state = { tracked: "written again", untracked: [] };
@@ -201,4 +210,77 @@ test("saying no to Close project keeps it", async (t) => {
 
   assert.equal(openPath(project.now), "a.ts");
   assert.equal(project.now.busy, false);
+});
+
+const changed = (path: string) =>
+  file(path, { diff: { old: "one\ntwo\n", patch: "@@ -1,2 +1,2 @@\n one\n-two\n+TWO\n" } });
+
+test("marks saved before the module are still Reviewed, by block and by version", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const world = reading();
+  world.disk.repository = repository([changed("a.ts"), file("b.bin", { version: "7" })]);
+  // As the page saved them, key and all.
+  world.outside.store.setItem(
+    'reviewed:["C:/work","feat/x"]',
+    '{"a.ts":{"blocks":["2enejh4ie4a:0/1@19u8hye7yac"],"whole":true},"b.bin":"7"}',
+  );
+
+  await world.open();
+
+  const { marks, repository: read } = world.project.now;
+  assert.deepEqual(read!.files.map((one) => reviewState(marks, one)), ["reviewed", "reviewed"]);
+});
+
+test("what is marked is kept for that folder and branch", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const world = reading();
+  world.disk.repository = repository([changed("a.ts"), changed("b.ts")]);
+  await world.open();
+  const [a, b] = world.project.now.repository!.files;
+
+  world.project.mark(a, true);
+  world.project.markBlock(b, 0, true);
+  const states = () => world.project.now.repository!.files.map((one) => reviewState(world.project.now.marks, one));
+  assert.deepEqual(states(), ["reviewed", "reviewed"]);
+
+  await world.project.close(async () => true);
+  await world.open();
+  assert.deepEqual(states(), ["reviewed", "reviewed"]);
+
+  world.disk.repository = { ...world.disk.repository, branch: "feat/y" };
+  await world.project.refresh();
+  assert.deepEqual(states(), ["pending", "pending"]);
+});
+
+test("ignoring the open file, or its folder, moves to another file", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const world = reading();
+  const untracked = (path: string) => file(path, { untracked: true, folders: ["n/"] });
+  world.disk.repository = repository([file("a.ts"), untracked("n/one.ts"), untracked("z.ts")]);
+  await world.open();
+  const [, one, z] = world.project.now.repository!.files;
+
+  world.project.choose(one);
+  world.project.ignore("n/");
+  assert.equal(openPath(world.project.now), "a.ts");
+
+  world.project.choose(z);
+  world.project.ignore("z.ts");
+  assert.equal(openPath(world.project.now), "a.ts");
+  assert.deepEqual(world.project.now.ignored, ["n/", "z.ts"]);
+
+  world.project.stopIgnoring(["n/"]);
+  assert.deepEqual(world.project.now.ignored, ["z.ts"]);
+});
+
+test("ignoring another file leaves the open one", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const world = reading();
+  world.disk.repository = repository([file("a.ts"), file("b.ts"), file("z.ts", { untracked: true })]);
+  await world.open();
+  world.project.choose(world.project.now.repository!.files[1]);
+
+  world.project.ignore("z.ts");
+
+  assert.equal(openPath(world.project.now), "b.ts");
 });

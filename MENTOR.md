@@ -11,10 +11,10 @@ Regras deste ficheiro (mandam sobre /retomar e /fechar):
 Ler e perceber, numa app desktop, as diffs do código que o Claude Code escreve. Detalhe em [docs/mvp.md](docs/mvp.md), [decisões](docs/adr/) e [glossário](GLOSSARY.md).
 
 ## Onde estamos
-O novo design (#34 a #41), o plano automático ([#42](https://github.com/0lavo/crivo/issues/42)) e a [#44](https://github.com/0lavo/crivo/issues/44), a primeira de cinco melhorias de arquitetura ([#43](https://github.com/0lavo/crivo/issues/43)), estão na main (PRs #51 a #59). A meu pedido, a review foi feita pelo Claude: verificação completa em cada branch, leitura do código e prova na app. A #42 ficou com dois casos por ver na app (uma mensagem durante a correção do plano e o erro de um subagente), só provados em teste. A `design-3` ainda não tem a #44, e a cópia de `%LOCALAPPDATA%\Programs\Crivo\` ainda é a `design-2`. Da fase 1 faltam as medições no portátil da [#4](https://github.com/0lavo/crivo/issues/4) e da [#6](https://github.com/0lavo/crivo/issues/6), em pausa por decisão minha. O que a review do design deixou por corrigir está feito na [#60](https://github.com/0lavo/crivo/issues/60), e a leitura do projeto já tem módulo próprio ([#45](https://github.com/0lavo/crivo/issues/45)).
+O novo design (#34 a #41), o plano automático ([#42](https://github.com/0lavo/crivo/issues/42)) e a [#44](https://github.com/0lavo/crivo/issues/44), a primeira de cinco melhorias de arquitetura ([#43](https://github.com/0lavo/crivo/issues/43)), estão na main (PRs #51 a #59). A meu pedido, a review foi feita pelo Claude: verificação completa em cada branch, leitura do código e prova na app. A #42 ficou com dois casos por ver na app (uma mensagem durante a correção do plano e o erro de um subagente), só provados em teste. A `design-3` ainda não tem a #44, e a cópia de `%LOCALAPPDATA%\Programs\Crivo\` ainda é a `design-2`. Da fase 1 faltam as medições no portátil da [#4](https://github.com/0lavo/crivo/issues/4) e da [#6](https://github.com/0lavo/crivo/issues/6), em pausa por decisão minha. O que a review do design deixou por corrigir está feito na [#60](https://github.com/0lavo/crivo/issues/60), e a leitura do projeto já tem módulo próprio ([#45](https://github.com/0lavo/crivo/issues/45), [#46](https://github.com/0lavo/crivo/issues/46)).
 
 ## Próximo passo
-Usar o Crivo no Hermes e experimentar o plano automático numa conversa nova. Depois: as decisões por confirmar (`.crivo/progresso.md` e `.crivo/progresso-34-38.md`) e a [#46](https://github.com/0lavo/crivo/issues/46) a [#49](https://github.com/0lavo/crivo/issues/49), que já não esperam por nada além da ordem entre elas. No fim, rever o Caminho.
+Usar o Crivo no Hermes e experimentar o plano automático numa conversa nova. Depois: as decisões por confirmar (`.crivo/progresso.md` e `.crivo/progresso-34-38.md`) e a [#47](https://github.com/0lavo/crivo/issues/47) a [#49](https://github.com/0lavo/crivo/issues/49), que já não esperam por nada além da ordem entre elas. No fim, rever o Caminho.
 
 ## Caminho
 - [ ] Fase 1: rever no Crivo as alterações de uma branch, com plano, ordem e marcas  ← atual
@@ -43,6 +43,7 @@ Usar o Crivo no Hermes e experimentar o plano automático numa conversa nova. De
 - 2026-12-27: #34 a #42 e #44 integradas na main (PRs #51 a #59), com a review feita pelo Claude a meu pedido.
 - 2026-12-27: #60, corrigido o que a review deixou (pastas que se podem ignorar, "Refresh" só por ignorados, aviso ao fechar, terminal aberto a partir de "Changes", testes Rust um de cada vez).
 - 2026-12-27: #45, abrir, atualizar e fechar um projeto saíram da página para `src/reading.ts`, com testes.
+- 2026-12-27: #46, escolher, marcar e ignorar passaram para o mesmo módulo.
 
 ## O que mudou no plano
 - 2026-12-23: a atualização automática saiu do MVP; fica um aviso com botão, para o ecrã não mudar durante a leitura.

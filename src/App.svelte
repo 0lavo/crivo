@@ -10,12 +10,12 @@
   import { confirm } from "./confirm";
   import type { ChangedFile } from "./files";
   import FileView from "./FileView.svelte";
-  import { ignore, loadIgnored, stopIgnoring, type State } from "./ignore";
+  import { loadIgnored, type State } from "./ignore";
   import Ignored from "./Ignored.svelte";
   import { afterReview, forCrivo, neighbour, nextPending, shortcut, type Action } from "./keys";
   import { clampDivide, defaultDivide, loadDivide, loadView, saveDivide, saveView, startedIn, type View } from "./layout";
   import Menu from "./Menu.svelte";
-  import { reviewedBlocks, reviewState, saveBlockMark, saveMark } from "./marks";
+  import { reviewedBlocks, reviewState } from "./marks";
   import PlanView from "./PlanView.svelte";
   import { listOf, planOf, projectReading, type Repository } from "./reading";
   import Search, { type Hit } from "./Search.svelte";
@@ -114,17 +114,7 @@
     };
   }
 
-  function mark(file: ChangedFile, reviewed: boolean) {
-    project.set({ marks: saveMark(localStorage, repository!.root, repository!.branch, file, reviewed) });
-  }
-
-  function markBlock(file: ChangedFile, index: number, reviewed: boolean) {
-    project.set({ marks: saveBlockMark(localStorage, repository!.root, repository!.branch, file, index, reviewed) });
-  }
-
-  function choose(next: ChangedFile | "plan") {
-    project.set({ selected: next, kept: undefined, gone: "", error: "" });
-  }
+  const { choose, mark, markBlock } = project;
 
   function openFolder(known?: string) {
     return project.open(
@@ -201,10 +191,7 @@
   }
 
   function ignoreRule(rule: string) {
-    project.set({ ignored: ignore(localStorage, repository!.root, rule) });
-    if (split.hidden.some(({ file }) => file === selected)) {
-      project.set({ selected: plan ? "plan" : listed[0]?.file, kept: undefined });
-    }
+    project.ignore(rule);
     // What had the focus left the list.
     tick().then(() => document.querySelector<HTMLElement>('nav[aria-labelledby] [aria-current="true"]')?.focus());
   }
@@ -747,7 +734,7 @@
         {/if}
         <Ignored
           hidden={split.hidden}
-          onstop={(rules) => project.set({ ignored: stopIgnoring(localStorage, repository!.root, rules) })}
+          onstop={project.stopIgnoring}
         />
       </nav>
       {#if selected === "plan" && plan}
