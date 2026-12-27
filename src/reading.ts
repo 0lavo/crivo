@@ -6,8 +6,8 @@ import { blockKeys } from "./blocks.ts";
 import { readDiff } from "./diff.ts";
 import type { Kept } from "./FileView.svelte";
 import { showsByItself, sortByPath, type ChangedFile } from "./files.ts";
-import { loadIgnored, reopened, seenState, splitIgnored, type State } from "./ignore.ts";
-import { migrateMarks, type Marks } from "./marks.ts";
+import { ignore, loadIgnored, reopened, seenState, splitIgnored, stopIgnoring, type State } from "./ignore.ts";
+import { migrateMarks, saveBlockMark, saveMark, type Marks } from "./marks.ts";
 import { openInstead } from "./open.ts";
 import { orderByMap, readPlan } from "./plan.ts";
 import { forget, loadRecent, remember, type Recent } from "./recent.ts";
@@ -226,12 +226,35 @@ export function projectReading(outside: Outside) {
     }
   }
 
+  function choose(next: ChangedFile | "plan") {
+    set({ selected: next, kept: undefined, gone: "", error: "" });
+  }
+
+  function mark(file: ChangedFile, reviewed: boolean) {
+    const { root, branch } = reading.repository!;
+    set({ marks: saveMark(outside.store, root, branch, file, reviewed) });
+  }
+
+  function markBlock(file: ChangedFile, index: number, reviewed: boolean) {
+    const { root, branch } = reading.repository!;
+    set({ marks: saveBlockMark(outside.store, root, branch, file, index, reviewed) });
+  }
+
+  /** Leaves a file or a folder out of the list; if the open file goes with it, another takes its place. */
+  function ignoreRule(rule: string) {
+    set({ ignored: ignore(outside.store, reading.repository!.root, rule) });
+    if (list().split.hidden.some(({ file }) => file === reading.selected)) set({ selected: first(), kept: undefined });
+  }
+
   return {
     get now() {
       return reading;
     },
-    /** What the page still changes by itself. */
-    set,
+    choose,
+    mark,
+    markBlock,
+    ignore: ignoreRule,
+    stopIgnoring: (rules: string[]) => set({ ignored: stopIgnoring(outside.store, reading.repository!.root, rules) }),
     open,
     refresh,
     close,
