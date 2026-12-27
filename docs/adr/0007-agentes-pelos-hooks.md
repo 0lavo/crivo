@@ -24,6 +24,7 @@ Com "Automatic plan" (ligado por defeito), o Claude principal arranca com a regr
 - Pede uma vez por pedido. Na paragem seguinte a resposta é vazia, mesmo que o plano continue errado. Não se usa o `stop_hook_active` para isto: um hook `Stop` da própria pessoa também o liga, e o Crivo nunca chegaria a pedir.
 - A continuação depois do pedido não dispara outro `UserPromptSubmit` (verificado na versão 2.1.358).
 - O Crivo espera 8 s pela interface e o Claude Code 10 s pelo Crivo. Com o Crivo fechado, a ligação falha e o `claude` continua. Um Crivo bloqueado custa até 10 s no início e no fim de cada pedido.
+- Uma mensagem escrita enquanto o Claude trabalha dispara outro `UserPromptSubmit` (visto na versão 2.1.358). É o mesmo pedido até ao `Stop`: a primeira fotografia mantém-se.
 - Com subagentes ainda a trabalhar, espera pelo fim. Um pedido interrompido (Esc) ou cortado por um erro da API é esquecido.
 
 **Limites:**
@@ -31,6 +32,8 @@ Com "Automatic plan" (ligado por defeito), o Claude principal arranca com a regr
 - **Conversa retomada:** o Claude Code grava o system prompt no primeiro pedido e reutiliza-o. Uma conversa começada sem a regra não a recebe ao ser retomada (verificado), e por isso o pedido do fim leva-a. O contrário também: uma conversa começada no Crivo mantém a regra fora dele ou com a opção desligada.
 - Contam como do pedido as edições feitas por outros durante ele (a pessoa, um agente do "New") e o que um `git pull` ou um merge de outra branch que não a principal trouxer.
 - Se o projeto não tiver `main`, `master` nem `origin/HEAD`, ou a pasta deixar de ser um repositório Git, não se pede nada.
+- Sem `origin/HEAD`, um commit feito na própria `main` durante o pedido não se vê, como na vista das diffs.
+- Uma branch criada durante o pedido a partir de outra que não a `main` (ou `detached` nela) conta o que essa outra já tinha, mesmo sem edições.
 - O texto do pedido aparece no terminal, como qualquer resposta de um hook `Stop`.
 
 ## Porque não se leem as transcrições

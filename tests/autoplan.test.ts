@@ -170,3 +170,13 @@ test("the automatic plan is on until it is turned off", () => {
   saveAutoPlan(store, true);
   assert.equal(loadAutoPlan(store), true);
 });
+
+test("a message written while Claude works is part of the same request", async () => {
+  const { prompt, stop, seen } = session();
+
+  await prompt();
+  await prompt();
+  assert.match((await stop())!, /There is no/);
+  // Also what had changed before the message.
+  assert.deepEqual(seen, [1]);
+});

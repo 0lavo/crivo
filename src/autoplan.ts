@@ -35,22 +35,23 @@ export function autoPlan<Snapshot>(
   changes: (before: Snapshot) => Promise<Changes>,
   ignored: () => string[],
 ) {
-  /** The request being followed, and its files as it began. `waiting` for its subagents. */
-  let request: { before: Promise<Snapshot | null>; asked: boolean; waiting?: boolean } | undefined;
+  /** The request being followed, and its files as it began. `ended` once it stopped for good. */
+  let request: { before: Promise<Snapshot | null>; asked: boolean; ended?: boolean } | undefined;
 
   return async ({ event, ask, running }: Turn): Promise<string | null> => {
     if (event === "Interrupt" || event === "StopFailure") request = undefined;
     // Claude Code waits on no other hook, and on none with the option off.
     if (ask === undefined) return null;
-    // While subagents work, what comes is still the same request.
-    if (event === "UserPromptSubmit" && !request?.waiting) {
+    // Until Claude stops, a message or its subagents' news is still the same request: what it had
+    // changed by then must not be taken for old.
+    if (event === "UserPromptSubmit" && (!request || request.ended)) {
       request = { before: snapshot().catch(() => null), asked: false };
       await request.before;
     }
     if (event !== "Stop" || !request) return null;
     const mine = request;
-    mine.waiting = Boolean(running?.length);
-    if (mine.waiting) return null;
+    mine.ended = !running?.length;
+    if (!mine.ended) return null;
     const before = await mine.before;
     if (before === null || mine.asked) return null;
     try {
