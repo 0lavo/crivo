@@ -2,13 +2,20 @@
 import { splitIgnored } from "./ignore.ts";
 import { readPlan } from "./plan.ts";
 
-export type Changes = { branch: string; plan: string | null; files: { path: string; untracked: boolean }[] };
+export type Changes = {
+  branch: string;
+  plan: string | null;
+  plan_unreadable: boolean;
+  files: { path: string; untracked: boolean }[];
+};
 
 /** The most files named in one request: a generated folder can hold thousands. */
 const NAMED = 20;
 
 /** What is wrong with the plan after a request that changed `files`; null when nothing is. */
-export function planProblem({ branch, plan: text, files }: Changes, ignored: string[]): string | null {
+export function planProblem({ branch, plan: text, plan_unreadable, files }: Changes, ignored: string[]): string | null {
+  // Claude may not be able to fix it, and the app already says it could not be read.
+  if (plan_unreadable) return null;
   // The plan's own folder, in case its `.gitignore` is missing.
   const changed = splitIgnored(files, ignored).shown.filter((file) => !file.path.startsWith(".crivo/"));
   if (!changed.length) return null;

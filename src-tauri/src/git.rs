@@ -625,8 +625,9 @@ pub struct Snapshot {
 #[derive(Debug, serde::Serialize)]
 pub struct Changes {
     pub branch: String,
-    /// `.crivo/revisao.md`, if it can be read.
+    /// `.crivo/revisao.md`, if the file is there.
     pub plan: Option<String>,
+    pub plan_unreadable: bool,
     pub files: Vec<Touched>,
 }
 
@@ -695,9 +696,10 @@ pub fn changed_since(folder: &Path, before: &Snapshot) -> Result<Changes, OpenEr
             untracked: file.untracked,
         })
         .collect();
-    let plan = std::fs::read(root.join(".crivo/revisao.md")).ok();
+    let (plan, plan_unreadable) = read_plan(root);
     Ok(Changes {
-        plan: plan.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()),
+        plan,
+        plan_unreadable,
         branch: repository.branch,
         files,
     })
@@ -2061,6 +2063,22 @@ mod tests {
             .map(|file| (file.path, file.untracked))
             .collect();
         assert_eq!(changed, [("kept.txt".to_string(), false)]);
+    }
+
+    #[test]
+    fn a_plan_that_cannot_be_read_is_not_a_missing_one_after_a_request() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = branched(&[]);
+        write(&dir.0, ".crivo/.gitignore", "*\n");
+        write(&dir.0, ".crivo/revisao.md", "the plan\n");
+        let before = snapshot(&dir.0).unwrap();
+        let _held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(dir.0.join(".crivo/revisao.md"))
+            .unwrap();
+
+        assert!(changed_since(&dir.0, &before).unwrap().plan_unreadable);
     }
 
     #[test]

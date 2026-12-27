@@ -15,7 +15,7 @@ A lateral mostra o que os *hooks* do Claude Code contam. Cada `claude` arranca c
 Com "Automatic plan" (ligado por defeito), o Claude principal arranca com a regra do `.crivo/revisao.md` acrescentada ao system prompt (`--append-system-prompt-file`), e o Crivo faz esperar dois hooks:
 
 - No `UserPromptSubmit`, a interface guarda a versão de cada ficheiro alterado e o último commit de cada branch.
-- No `Stop`, compara. Só contam os ficheiros que o pedido mudou: não os que já estavam assim, os ignorados no Crivo, a pasta `.crivo/` nem, numa branch que já existia, o que ela já tinha commitado. Se o plano faltar, for de outra branch, tiver outro formato ou não nomear algum, a resposta é `{"decision":"block"}` com o que falta e a regra.
+- No `Stop`, compara. Só contam os ficheiros que o pedido mudou: não os que já estavam assim, os ignorados no Crivo, a pasta `.crivo/` nem, numa branch que já existia, o que ela já tinha commitado. Se o plano faltar, for de outra branch, tiver outro formato ou não nomear algum, a resposta é `{"decision":"block"}` com o que falta e a regra. Se o plano existir e não se conseguir ler, não pede nada: o Claude pode não conseguir resolver a causa, e a app já avisa.
 
 **Porquê:** a regra só no `CLAUDE.md` do Crivo deixava os outros projetos sem plano, ordem nem motivos, e um Agente pode saltá-la. Assim é igual para quem baixar a app, sem nada para instalar.
 
