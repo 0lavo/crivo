@@ -12,11 +12,15 @@ Rever o código que o Claude escreve no `/diff` ou no VS Code é apertado e deso
 - Uma diff difícil de ler e a falta de contexto também me incomodam.
 - Ter de fazer push só para rever é mau.
 
+## Objetivo
+
+O Crivo é a IDE para quem já não escreve código à mão: pede-se a um agente e lê-se o que ele fez. O agente corre num terminal à esquerda, as alterações aparecem à direita e uma lateral mostra os agentes.
+
 ## Foco
 
 Vi o T3 Code, que já faz grande parte da visão completa. Continuo com o Crivo, focado em ler e perceber a diff, sem competir com ele no resto. Uso dois computadores com Windows.
 
-O MVP é a Fase 1.
+O MVP é a Fase 1 (ler as alterações). A Fase 3 (o agente dentro do Crivo) passa à frente da Fase 2, porque pedir e ler no mesmo sítio é o que faz do Crivo a IDE de quem não escreve código.
 
 ## Entra
 
@@ -33,13 +37,20 @@ O MVP é a Fase 1.
 - Tema claro e escuro.
 - A regra no `CLAUDE.md` do Crivo para o Agente escrever o Plano e o Mapa da diff em `.crivo/revisao.md`: um por repositório, com o nome da branch no topo. Fica fora do Git por um `.crivo/.gitignore` próprio, sem tocar no `.gitignore` do projeto. O Plano é escrito na aprovação e o mapa no fim. A regra passa para o `CLAUDE.md` global quando provar que ajuda.
 
+## Entra também, com o agente dentro da app
+
+- Um terminal verdadeiro com o Claude Code na pasta aberta: um projeto e uma sessão de cada vez. "Agent / Both / Changes" e uma divisão que se arrasta.
+- Uma lateral com essa sessão e os subagentes que ela lança: quem trabalha, quem precisa de mim e o relatório de cada um. Ver subagentes não é orquestrar: o Crivo não lança sessões, não as corre em paralelo e não manda nos subagentes.
+- Um ecrã inicial com os projetos recentes e a escolha do tema (System, Dark, Light).
+- O Crivo continua útil sem o Claude Code instalado: diz isso na zona do agente e as alterações funcionam na mesma.
+
 ## Fica fora
 
 Atualização automática, ir para a definição, reordenar a lista, duas colunas, painel do plano, esconder os revistos, marcar linhas, detetar código movido, ignorar espaços, ver um commit isolado, escolher a branch base, sincronizar marcas entre computadores, outros agentes e instalador.
 
 ## Fora do projeto
 
-Vários agentes em paralelo, telemóvel, acesso remoto e worktrees.
+Orquestrar vários agentes (várias sessões em paralelo), telemóvel, acesso remoto e worktrees.
 
 Os motivos do que foi rejeitado nos ecrãs estão no [design.md](design.md).
 
@@ -47,8 +58,8 @@ Os motivos do que foi rejeitado nos ecrãs estão no [design.md](design.md).
 
 ## Fases seguintes
 
+- **Fase 3 (agora, antes da 2):** o terminal com o Claude Code e a lateral dos agentes.
 - **Fase 2:** comentários para o Agente corrigir, depois alterações por commit, depois rever um PR do GitHub.
-- **Fase 3:** terminal com o Claude Code.
 - **Mais tarde:** atualização automática, gestão de tarefas, plugins em falta, outros agentes e distribuição.
 
 ## Riscos

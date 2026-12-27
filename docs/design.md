@@ -4,19 +4,48 @@ O desenho dos ecrãs. O âmbito está no [mvp.md](mvp.md) e os termos no [gloss�
 
 ## Decidido
 
-### Lista de ficheiros
-- Fica à esquerda, como no VS Code, de cima para baixo pela ordem do Mapa da diff. Clica-se em qualquer um para saltar.
-- É uma lista simples, sem árvore de pastas, porque a árvore estragava a ordem. Cada ficheiro mostra o nome e, mais discreto, o caminho da pasta, para distinguir nomes iguais.
+O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
+
+### Ecrãs
+- **Nada aberto:** o nome "crivo" em furos, "Read what your agent wrote.", "Open folder" (Ctrl+O), que também se pode largar uma pasta na janela e, se houver, "Recent": os últimos 8 projetos, a última branch vista e há quanto tempo. Uma pasta que já não existe diz isso e pode sair da lista.
+- **Projeto aberto:** barra de título; lateral dos agentes; o terminal com o Claude Code à esquerda; as alterações à direita, numa folha com o canto de cima à esquerda arredondado. A folha tem o Diff map e o ficheiro aberto.
+
+### Barra de título
+- É do Crivo, não do Windows, e tem 46 px. À esquerda o símbolo, o nome do repositório (abre outra pasta), a branch e "compared with <branch principal>". Ao centro "Agent / Both / Changes". À direita "Search", "Shortcuts", "Settings" e os três botões da janela.
+- A janela redimensiona-se pelas bordas e cantos, encosta aos lados do ecrã, maximiza com duplo clique e arrasta-se pela barra.
+- O aviso de "Refresh" fica dentro da barra, antes de "Search": nunca tapa os botões da janela nem move o que se está a ler.
+- "Settings" tem só o tema: System (o do Windows), Dark ou Light. Guarda-se.
+
+### Terminal
+- Um terminal verdadeiro: o Claude Code desenha o seu próprio ecrã; o Crivo dá-lhe a letra e as cores do tema.
+- "Agent", "Both" e "Changes" com Ctrl+1, Ctrl+2 e Ctrl+3; a escolha fica guardada. Em "Changes" o `claude` só arranca quando se mostra o agente.
+- A divisão tem três pontos: arrasta-se, move-se com as setas, duplo clique repõe, entre 20% e 78%, e fica guardada.
+- Com o foco no terminal, as teclas são do Claude Code; F6 sai dele (e volta). Ctrl+1, Ctrl+2 e Ctrl+3 continuam a ser do Crivo.
+- Um caminho de um ficheiro alterado, escrito no terminal, abre a sua diff ao clicar.
+- Quando o `claude` termina, diz isso e oferece abrir outro. Trocar de pasta ou fechar o Crivo com o agente a trabalhar pede confirmação.
+
+### Lateral dos agentes
+- Em cima, com nome, tarefa e tempo: o Claude Code e os subagentes a trabalhar ou com relatório por ler. O anel cheio de luz quer dizer que precisa de mim; o arco a rodar, que está a trabalhar.
+- Quando leio um relatório e passo para outro agente, ele cai para um furo em baixo. Apontar ou focar mostra quem era; clicar abre. Há pelo menos 30 furos, 6 por linha, com scroll.
+- Um subagente mostra-se só para ler: a tarefa, os passos e, no fim, o relatório tal como veio, sob "Report".
+- Abaixo de 1440 px de janela, ou em "Changes", tem 64 px e só os símbolos (2 furos por linha).
+- Com "reduzir movimento" do Windows nada se anima.
+
+### Alterações
+- O Diff map é a lista da esquerda da folha, de cima para baixo pela ordem do Mapa da diff. Com a folha abaixo de 880 px encolhe para os pontos (60 px); o nome do ficheiro vê-se ao apontar e pelo teclado.
+- É uma lista simples, sem árvore de pastas, porque a árvore estragava a ordem. Cada ficheiro mostra o nome e, mais discreto, o caminho da pasta.
 - "Plan" é o primeiro item, aberto ao começar a review, e há um atalho para voltar a ele.
-- Os ficheiros "off the map" vão para o fim, marcados como tal, para nada ficar escondido. Sem mapa, a ordem é alfabética e a app diz porque não há plano.
-- Cada ficheiro mostra se é novo, apagado ou renomeado. Sem indicação, foi alterado; o cabeçalho do ficheiro diz sempre o estado.
-- No topo: o nome do repositório, a branch em destaque e "compared with <branch principal>", por exemplo "compared with origin/main". O caminho completo fica mais discreto.
+- Os ficheiros "off the map" vão para o fim, marcados como tal. Sem mapa, a ordem é alfabética e a app diz porque não há plano.
+- Cada ficheiro mostra se é novo, apagado ou renomeado; o cabeçalho do ficheiro diz sempre o estado.
+- Sem alterações: "No changes yet". Só neste caso, em que não há nada a ser lido, as primeiras alterações aparecem sozinhas.
 
 ### Ficheiro aberto
 - Vê-se um de cada vez.
-- Por cima da diff, a linha do mapa que explica porque o ficheiro mudou.
-- Números de linha antigos e novos, com uma barra verde ou vermelha ao lado, para se ver o que foi adicionado e removido. Há também `+` e `−`, para não depender só da cor.
-- As duas colunas de números têm sempre a mesma largura, mesmo quando uma está vazia (ficheiro novo ou apagado): a do maior número de linha das duas versões, com um mínimo de 4 algarismos. O código começa sempre no mesmo sítio.
+- O cabeçalho tem o caminho, o estado, `+` e `−` e "Whole file"; por baixo, o motivo do mapa, que é o texto maior do cabeçalho.
+- O rodapé tem os blocos revistos, o próximo ficheiro e "Mark reviewed" (o mesmo que R). Com o ficheiro revisto, o botão diz "Next file" e há "Unmark" para desmarcar o ficheiro inteiro.
+- O código adapta-se à largura: as linhas compridas partem e não há scroll horizontal. A continuação não tem número, e copiar dá o texto original.
+- Números de linha antigos e novos, com uma barra verde ou vermelha ao lado e `+` e `−`, para não depender só da cor.
+- As duas colunas de números têm sempre a mesma largura: a do maior número de linha das duas versões, com um mínimo de 4 algarismos.
 - Cores de sintaxe, contexto expansível e ficheiro inteiro.
 - Lockfiles, binários e ficheiros com mais de 1000 linhas alteradas começam fechados. Os de texto abrem com "show"; um binário diz "binary".
 - Ctrl+A seleciona só o ficheiro aberto e destaca só o que vai ser copiado: as linhas removidas não ficam destacadas. Ao copiar vem só o texto do ficheiro novo, sem linhas removidas, números nem sinais; num ficheiro apagado não há nada para copiar ([#6](https://github.com/0lavo/crivo/issues/6)).
@@ -29,22 +58,22 @@ O desenho dos ecrãs. O âmbito está no [mvp.md](mvp.md) e os termos no [gloss�
 - Mudar, juntar ou tirar um de vários blocos iguais (mesmo conteúdo e contexto) tira a marca aos outros. Aceite: erra para o lado seguro.
 - Num ficheiro que não é UTF-8, bytes diferentes aparecem iguais (o carácter de substituição, U+FFFD). Se o texto o tiver, a marca de cada bloco leva também a versão do ficheiro: qualquer mudança tira todas as marcas desse ficheiro. Num ficheiro apagado não há versão a comparar ([#34](https://github.com/0lavo/crivo/issues/34)).
 - Um bloco que sai do ficheiro e volta igual continua lido, se entretanto não marcar nem desmarcar outro bloco do ficheiro.
-- "Mark file reviewed" marca e desmarca todos os blocos. Uma marca por ficheiro já guardada, e ainda válida, passa a marcar todos.
+- "Mark reviewed" (ou R) marca todos os blocos e "Unmark" desmarca-os. Uma marca por ficheiro já guardada, e ainda válida, passa a marcar todos.
 - Um contador mostra o que falta ("4 of 12").
 - Os revistos ficam esbatidos, na mesma posição, para não se perder o sítio.
 - Um ficheiro que mudou depois de marcado diz "changed since you reviewed it".
 
 ### Alterações, teclado e pesquisa
-- Quando há alterações, aparece um aviso com o botão "Refresh" no canto superior direito, por cima do topo, sem empurrar o texto. Nada muda até carregar, para o texto não saltar durante a leitura.
+- Quando há alterações, aparece um aviso com o botão "Refresh" na barra de título, sem empurrar o texto. Nada muda até carregar, para o texto não saltar durante a leitura.
 - A app verifica a cada 5 segundos, só a ler, e pára com a janela minimizada. Contam os commits, os ficheiros novos, novas edições a um ficheiro já alterado, a troca de branch, a mudança do merge-base e o `.crivo/revisao.md`.
 - Ao atualizar, mantêm-se o ficheiro aberto, a vista (inteiro ou dobrado) e a linha do ficheiro novo que estava no topo, mesmo que tenham entrado linhas acima; se foi apagada, a mais próxima. Se o ficheiro aberto deixou de ter alterações, a app diz. Se a atualização falhar, fica o ecrã anterior e o aviso mostra o erro.
-- A review faz-se toda pelo teclado. A lista de atalhos vê-se na app ("?" ou o botão "Shortcuts", no topo) e o foco é visível: o código em foco tem uma moldura.
+- A review faz-se toda pelo teclado. A lista de atalhos vê-se na app ("?" ou o botão "Shortcuts", na barra de título) e o foco é visível: o código em foco tem uma moldura.
 - J e K: ficheiro seguinte e anterior, pela ordem da lista, parando nas pontas. N: próximo por rever, dando a volta ao fim da lista; se não houver nenhum, fica onde está. R: marca como revisto e vai para o próximo por rever. P: Plan.
 - "." e ",": bloco seguinte e anterior, que fica assinalado e perto do topo. B: marca o bloco assinalado e avança. Se ele estiver fora do ecrã, o B só leva ao bloco que vem a seguir ao que está à vista, sem marcar nada.
 - Os atalhos funcionam com o foco no código, que é só de leitura, e não disparam numa caixa de texto nem com Ctrl ou Alt. Ao mudar de ficheiro pelo teclado, o foco vai para o código (ou para o "show" de um ficheiro fechado).
 - Ctrl+F procura no ficheiro e Ctrl+Shift+F no repositório. Nos dois o texto é literal e não distingue maiúsculas. Escape fecha.
 - No ficheiro, a barra fica por cima do código, sem o empurrar. Enter e Shift+Enter passam ao resultado seguinte e anterior. Conta também as linhas removidas e abre a barra que esconda um resultado. Num ficheiro fechado, só depois do "show".
-- No repositório, o painel fica no lugar da lista, agrupado por ficheiro. Só procura ao carregar em Enter, uma procura de cada vez, e mostra no máximo 1000 resultados, dizendo quando há mais. Entram os ficheiros novos e ficam de fora os ignorados e os binários. Um ficheiro que está no Git mas corresponde ao `.gitignore` (`git add -f`) também não aparece, por causa do `git grep --untracked`.
+- No repositório, o painel fica no lugar do Diff map, agrupado por ficheiro. Só procura ao carregar em Enter, uma procura de cada vez, e mostra no máximo 1000 resultados, dizendo quando há mais. Entram os ficheiros novos e ficam de fora os ignorados e os binários. Um ficheiro que está no Git mas corresponde ao `.gitignore` (`git add -f`) também não aparece, por causa do `git grep --untracked`.
 - Limite conhecido: com um ficheiro já renomeado aberto, renomeá-lo outra vez e carregar em "Refresh" diz que já não tem alterações, em vez de seguir o novo nome.
 - Um resultado num ficheiro alterado abre a sua diff nessa linha. Num que não mudou, abre só para leitura, com uma só coluna de números, sem marca de revisto e sem contar no "4 of 12".
 
@@ -53,53 +82,53 @@ O desenho dos ecrãs. O âmbito está no [mvp.md](mvp.md) e os termos no [gloss�
 
 ### Aspeto
 
-A direção é a "Route", escolhida entre três: o Mapa da diff é um percurso, uma linha vertical que se preenche à medida que revejo, com o motivo de cada ficheiro por rever. O problema do MVP é perder-me sem saber porque cada ficheiro mudou. A paleta é neutra para a cor ficar no código; verde e vermelho são só da diff.
+A direção continua a ser a "Route": o Mapa da diff é um percurso, uma linha vertical que se preenche à medida que revejo, com o motivo de cada ficheiro por rever. A paleta é neutra para a cor ficar no código; verde e vermelho são só da diff. Os agentes usam o mesmo vocabulário: anéis e furos de um crivo.
 
-Entra por partes: a lista na [#5](https://github.com/0lavo/crivo/issues/5) e o ficheiro aberto na [#6](https://github.com/0lavo/crivo/issues/6). Os motivos e a linha do percurso ficam para a [#7](https://github.com/0lavo/crivo/issues/7); os pontos, o contador e a caixa de revisto para a [#9](https://github.com/0lavo/crivo/issues/9). Até à #7 o título é "Files".
-
-#### Lista
+#### Percurso
 - Cada ficheiro numa entrada: pasta mais discreta e nome, na mesma linha. Nomes compridos partem a linha e nunca são cortados.
-- Os ficheiros por rever mostram o motivo do mapa por baixo. Os revistos ficam com a pasta, o nome e o estado, sem o motivo, esbatidos e na mesma posição. O motivo continua por cima da diff.
-- O estado (new, deleted, renamed) aparece em texto neutro. "changed" não se escreve na lista, por ser o normal; vê-se no cabeçalho do ficheiro.
+- Os ficheiros por rever mostram o motivo do mapa por baixo. Os revistos ficam esbatidos, na mesma posição, sem o motivo.
+- O estado (new, deleted, renamed) aparece em texto neutro; "changed" não se escreve na lista.
 - Linha vertical com um ponto por ficheiro: cheio = revisto, anel = aberto, vazio = por rever. O contador "4 of 12" fica ao lado do título "Diff map".
-- Um ficheiro revisto que está aberto tem o anel com o centro cheio. Um que mudou depois de marcado volta a ter o ponto vazio e o motivo, com "changed since you reviewed it", porque a marca caiu.
-- O "Plan" fica por cima do "Diff map", fora da linha e sem ponto, porque não é um ficheiro para rever.
-- O ficheiro aberto tem fundo cinzento. Com as marcas por bloco ([#13](https://github.com/0lavo/crivo/issues/13)), diz também "1 of 3 blocks reviewed".
-- Os "off the map" ficam no fim, fora da linha, com "Off the map: the agent gave no reason for these". Contam no "4 of 12", porque também têm de ser revistos. Cada um tem o seu ponto, com os mesmos estados, mas sem linha vertical.
-- Sem mapa: ordem alfabética, com pontos mas sem linha vertical nem motivos, porque não há percurso. A app diz porque não há plano. O título passa a "Files", com o contador ao lado, no mesmo sítio.
+- Um ficheiro revisto que está aberto tem o anel com o centro cheio. Um que mudou depois de marcado volta a ter o ponto vazio e o motivo, com "changed since you reviewed it".
+- O "Plan" fica por cima do "Diff map", fora da linha e sem ponto.
+- O ficheiro aberto tem fundo cinzento e diz "1 of 3 blocks reviewed".
+- Os "off the map" ficam no fim, fora da linha, com "Off the map: the agent gave no reason for these". Contam no "4 of 12". Cada um tem o seu ponto, sem linha vertical.
+- Sem mapa: ordem alfabética, com pontos mas sem linha nem motivos. O título passa a "Files".
 
-#### Ficheiro aberto
-- Em cima: caminho, estado, `+` e `−`, "Whole file" e "Mark file reviewed"; por baixo, o motivo do mapa.
-- "Mark file reviewed" é uma caixa com texto no cabeçalho. É a caixa por ficheiro da [#9](https://github.com/0lavo/crivo/issues/9); o ponto na lista só mostra o estado.
-- Marca por bloco ([#13](https://github.com/0lavo/crivo/issues/13)): uma caixa na margem, na primeira linha do bloco (a das linhas removidas, se as houver). Não entra na ordem do Tab: pelo teclado há o B.
+#### Medidas
+- Barra de título: 46 px. A folha das alterações tem cantos de 9 px em cima, à esquerda.
+- Lateral: 224 px; 64 px abaixo de 1440 px de janela ou em "Changes". Furos de 16 px.
+- Diff map: 345 px; só pontos (60 px) quando a folha tem menos de 880 px.
+- Divisão: entre 20% e 78%.
+- Mínimo da janela: 960×600.
+- Marca por bloco: uma caixa na margem, na primeira linha do bloco. Não entra na ordem do Tab: pelo teclado há o B.
 - O fundo verde ou vermelho começa no sinal; os números de linha ficam sem fundo.
 
-#### Janela
-- Redimensiona-se pelas bordas e cantos, como qualquer janela do Windows.
-- A lista ocupa 28% da largura, entre 280 e 540 px, com scroll próprio. O resto é do código.
-- Mínimo proposto: 960×600, a confirmar na app.
-
 #### Tipografia
-- Código e caminhos: IBM Plex Mono, 14,5 px com linha de 24 px, sem ligaduras, para `!==` aparecer como está escrito.
-- Motivos do mapa: Source Serif 4, 15,5 px na lista e 19 px no cabeçalho, para distinguir o texto do Agente do código.
+- Código, terminal e caminhos: IBM Plex Mono, sem ligaduras, para `!==` aparecer como está escrito. No código, 14,5 px com linha de 24 px.
+- Motivos do mapa: Source Serif 4, 15,5 px na lista e 28 px no cabeçalho, para distinguir o texto do Agente do código.
 - Botões e etiquetas: IBM Plex Sans, 13 a 14 px.
-- As fontes vão dentro da app; as três são OFL 1.1 ([ADR 0003](adr/0003-so-dependencias-que-permitam-distribuir.md)).
-- Usam-se os ficheiros oficiais, sem os modificar nem recortar, porque "Plex" e "Source" são nomes reservados. O aviso de licença vai com a app.
+- As fontes vão dentro da app; as três são OFL 1.1 ([ADR 0003](adr/0003-so-dependencias-que-permitam-distribuir.md)). Usam-se os ficheiros oficiais, sem os modificar nem recortar.
 
 #### Cores
 
-Há tema escuro e claro desde a [#5](https://github.com/0lavo/crivo/issues/5), a seguir o Windows. Poder mudá-lo na app fica para depois da [#9](https://github.com/0lavo/crivo/issues/9).
-
 | Uso | Escuro | Claro |
 |---|---|---|
-| Fundo | `#0f1012` | `#ffffff` |
-| Texto, linha preenchida e caixas | `#dcdee1` | `#1b1d20` |
+| Fundo da app e do terminal | `#0a0b0d` | `#eef0f2` |
+| Fundo da zona das alterações | `#121417` | `#ffffff` |
+| Separadores | `#292c31` | `#d9dce0` |
+| Texto | `#dcdee1` | `#1b1d20` |
 | Texto secundário | `#a3a8af` | `#565b62` |
-| Revistos e números de linha | `#8b9098` | `#646971` |
-| Texto dos motivos na lista | `#c6c9ce` | `#33373c` |
-| Linha por preencher | `#4a4e55` | `#b9bec4` |
-| Separadores | `#2b2e33` | `#d9dce0` |
+| Revistos e números de linha | `#8b9098` | `#5f646c` |
+| Motivos na lista | `#c6c9ce` | `#33373c` |
+| Linha por preencher e pontos da divisão | `#4a4e55` | `#b9bec4` |
+| Furos vazios | `#34383e` | `#c9cdd2` |
 | Ficheiro aberto | `#22252a` | `#e9ebee` |
+| Agente escolhido | `#22252a` | `#dfe2e6` |
+| Realce: precisa de mim | `#ffffff` | `#000000` |
+| Botão principal: fundo | `#f1f2f4` | `#1b1d20` |
+| Botão principal: texto | `#0f1012` | `#ffffff` |
+| Botão principal: ao apontar | `#ffffff` | `#000000` |
 | Selecionado com Ctrl+A | `#1f3d61` | `#cfe1fb` |
 | Adicionado: fundo | `#13291d` | `#e1f3e6` |
 | Adicionado: barra | `#45b36b` | `#2a8f4c` |
@@ -115,9 +144,9 @@ Há tema escuro e claro desde a [#5](https://github.com/0lavo/crivo/issues/5), a
 
 ## Aceite por agora
 
-- **Uma coluna**, com as linhas removidas e adicionadas juntas: duas colunas, com a lista ao lado, apertavam o código. Revê-se se não servir.
+- **Uma coluna**, com as linhas removidas e adicionadas juntas: duas colunas, com o percurso e o terminal ao lado, apertavam o código. Revê-se se não servir.
 - **Cada clique abre toda a região escondida**, e não por partes: é um limite do CodeMirror ([ADR 0005](adr/0005-vista-de-diffs-com-codemirror-merge.md)).
-- **Lista larga, até 540 px:** com muitos ficheiros obriga a fazer scroll; em troca, vê-se o motivo de cada ficheiro. Revê-se se apertar o código no portátil.
+- **Diff map com motivos:** com muitos ficheiros obriga a fazer scroll; em troca, vê-se o motivo de cada um. Com pouco espaço encolhe para pontos.
 
 ## Rejeitado
 
@@ -127,6 +156,7 @@ Como o resto do que fica fora, pode voltar se aparecer uma user story que o just
 - **Reordenar a lista:** basta poder saltar para qualquer ficheiro.
 - **Árvore de pastas:** estragava a ordem.
 - **Painel do plano à direita:** o "Plan" já é o primeiro item, e a largura fica para o código. Perde-se a comparação lado a lado do plano com o código.
+- **Tirar PASS ou FAIL do texto de um relatório:** o texto é livre; adivinhar dava vereditos errados. O protótipo dizia "one FAIL"; a app diz "Report".
 - **Esconder os revistos:** as marcas bastam.
 - **Ctrl+clique para seguir funções:** ajudava muito a ler o código, mas numa app própria exigia servidores de linguagem. Entrou a pesquisa no repositório.
 - **Atualização automática do ecrã:** o texto saltava durante a leitura.

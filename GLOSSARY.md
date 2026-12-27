@@ -9,6 +9,18 @@ Entre parênteses, o termo em inglês usado na interface, no código e no GitHub
 **Agente** (*Agent*):
 A IA que implementa o código e escreve o Plano e o Mapa da diff. O Claude Code é o primeiro suportado, mas não o único possível.
 
+**Subagente** (*Subagent*):
+Um agente que o Agente lança para uma tarefa. No Crivo só se lê: não tem terminal nem se lhe escreve.
+_Avoid_: sub-agente, agente filho
+
+**Relatório** (*Report*):
+O texto final que um Subagente entrega, mostrado tal como veio.
+_Avoid_: resultado, veredito
+
+**Lateral dos agentes** (*Agents sidebar*):
+A coluna à esquerda com o Claude Code e os Subagentes da sessão. Na interface chama-se "Agents".
+_Avoid_: orquestrador, painel
+
 **Plano** (*Plan*):
 O pedido e o que foi aprovado fazer, escritos pelo Agente antes de implementar.
 

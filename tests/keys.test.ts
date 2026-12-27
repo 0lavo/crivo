@@ -58,3 +58,11 @@ test("the keys of the blocks, and B held down marks only one", () => {
   assert.equal(shortcut(press("b", { repeat: true }), false), undefined);
   assert.equal(shortcut(press("."), true), undefined);
 });
+
+test("Ctrl+O opens a folder, also while typing", () => {
+  const press = { key: "o", ctrlKey: true, altKey: false, metaKey: false };
+
+  assert.equal(shortcut(press, false), "open");
+  assert.equal(shortcut(press, true), "open");
+  assert.equal(shortcut({ ...press, ctrlKey: false }, false), undefined);
+});
