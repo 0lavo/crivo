@@ -11,6 +11,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 /// Windows flag: do not flash a console window for each `git` call.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+/// Where the Agent writes the plan, from the root.
+const PLAN: &str = ".crivo/revisao.md";
+
 #[derive(Debug, serde::Serialize)]
 pub struct Repository {
     pub root: PathBuf,
@@ -197,34 +200,49 @@ fn merge_base(root: &Path, main: &str) -> Result<String, OpenError> {
     Ok(text(&found.stdout))
 }
 
+/// All that the app shows of the repository that contains `folder`.
+pub fn open_repository(folder: &Path) -> Result<Repository, OpenError> {
+    // Before reading: what changes meanwhile is then reported by the next check.
+    let state = state(folder);
+    let mut repository = read_repository(folder)?;
+    let main = main_branch(&repository.root)?;
+    repository.files = changed_files(&repository.root, &main)?;
+    repository.main = main
+        .trim_start_matches("refs/remotes/")
+        .trim_start_matches("refs/heads/")
+        .to_string();
+    (repository.plan, repository.plan_unreadable) = read_plan(&repository.root);
+    repository.state = state?;
+    Ok(repository)
+}
+
+/// The plan, and whether it is there but cannot be read.
+fn read_plan(root: &Path) -> (Option<String>, bool) {
+    match std::fs::read(root.join(PLAN)) {
+        Ok(bytes) => (Some(String::from_utf8_lossy(&bytes).into_owned()), false),
+        Err(error) => (None, error.kind() != ErrorKind::NotFound),
+    }
+}
+
 /// Everything that changed since the branch left `main`: committed, not committed and new.
-pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenError> {
+fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenError> {
     let base = merge_base(root, main)?;
     // One command for the list and the patch, so that the two cannot disagree.
-    let index = IndexCopy::new(root)?;
-    // The last flags keep Git's hunks the same whatever the user's settings say.
-    let args = [
-        "-c",
-        "diff.suppressBlankEmpty=false",
-        "diff",
-        "--raw",
-        "--numstat",
-        "--patch",
-        "-z",
-        "--no-abbrev",
-        "--find-renames",
-        "--unified=3",
-        "--inter-hunk-context=0",
-        "--no-color",
-        "--no-ext-diff",
-        "--no-textconv",
-        "--submodule=short",
+    // The other flags keep Git's hunks the same whatever the user's settings say.
+    let diff = diff_since(
+        root,
         &base,
-        "--",
-    ];
-    let mut diff = command(root, &args);
-    diff.env("GIT_INDEX_FILE", &index.0);
-    let diff = succeeded(diff)?;
+        &[
+            "--numstat",
+            "--patch",
+            "--unified=3",
+            "--inter-hunk-context=0",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--submodule=short",
+        ],
+    )?;
     // The records end with an empty field, and the patch follows.
     let (raw, patch) = diff.split_once("\0\0").unwrap_or_default();
     let records = records(raw);
@@ -243,54 +261,34 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
         .collect();
     let mut blobs = blobs(root, &ids)?.into_iter();
 
-    // By path, so that no file is listed twice.
-    let mut files = BTreeMap::new();
-    for (record, hunks) in records.into_iter().zip(chunks) {
+    let diffed = records.into_iter().zip(chunks).map(|(mut record, hunks)| {
         let diff = (!record.binary).then(|| {
             let old = match record.old_blob {
                 Some(_) => blobs.next().unwrap_or_default(),
-                None => record.old_commit.unwrap_or_default(),
+                None => record.old_commit.take().unwrap_or_default(),
             };
             FileDiff { old, patch: hunks }
         });
-        files.insert(
-            record.path.clone(),
-            ChangedFile {
-                path: record.path,
-                status: record.status,
-                old_path: record.old_path,
-                diff,
-                unreadable: false,
-                untracked: false,
-                version: record.new_blob.unwrap_or_default(),
-            },
-        );
-    }
+        (record, diff)
+    });
 
     // Files Git does not track yet are not in the diff.
-    let untracked = read(root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
-    for path in untracked.split_terminator('\0') {
-        let new = match read_new(&root.join(path)) {
+    let untracked = untracked(root)?;
+    let new: BTreeMap<&str, _> = untracked
+        .split_terminator('\0')
+        .filter_map(|path| match read_new(&root.join(path)) {
             // Gone since Git listed it.
-            Err(error) if error.kind() == ErrorKind::NotFound => continue,
+            Err(error) if error.kind() == ErrorKind::NotFound => None,
             // One file that cannot be read must not hide the others.
-            new => new,
+            new => Some((path, new)),
+        })
+        .collect();
+
+    let mut files = listing(diffed, new.keys().copied());
+    for (path, new) in new {
+        let Some(file) = files.get_mut(path) else {
+            continue;
         };
-        let file = files
-            .entry(path.to_string())
-            .or_insert_with(|| ChangedFile {
-                path: path.to_string(),
-                status: Status::New,
-                old_path: None,
-                diff: None,
-                unreadable: false,
-                untracked: true,
-                version: String::new(),
-            });
-        // Also in the diff: taken out of the index but still on disk.
-        if file.status == Status::Deleted {
-            file.status = Status::Changed;
-        }
         let old = file.diff.take().map(|diff| diff.old).unwrap_or_default();
         file.unreadable = new.is_err();
         file.diff = new.ok().flatten().map(|new| FileDiff {
@@ -301,6 +299,68 @@ pub fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenEr
     let mut files: Vec<ChangedFile> = files.into_values().collect();
     set_versions(root, &mut files)?;
     Ok(files)
+}
+
+/// `git diff` of the files on disk against `base`, with renames found.
+fn diff_since(root: &Path, base: &str, options: &[&str]) -> Result<String, OpenError> {
+    let index = IndexCopy::new(root)?;
+    let mut diff = command(
+        root,
+        &[
+            "-c",
+            "diff.suppressBlankEmpty=false",
+            "diff",
+            "--raw",
+            "-z",
+            "--no-abbrev",
+            "--find-renames",
+        ],
+    );
+    diff.args(options)
+        .args([base, "--"])
+        .env("GIT_INDEX_FILE", &index.0);
+    succeeded(diff)
+}
+
+/// The paths Git does not track yet and does not ignore, each ended by a zero byte.
+fn untracked(root: &Path) -> Result<String, OpenError> {
+    read(root, &["ls-files", "--others", "--exclude-standard", "-z"])
+}
+
+/// What changed, by path: what the diff lists and what Git does not track. A file taken out of the
+/// index and still on disk is in both: it is one Git tracked, that changed.
+fn listing<'a>(
+    diffed: impl IntoIterator<Item = (Record, Option<FileDiff>)>,
+    untracked: impl IntoIterator<Item = &'a str>,
+) -> BTreeMap<String, ChangedFile> {
+    let file = |path: String, status, untracked| ChangedFile {
+        path,
+        status,
+        old_path: None,
+        diff: None,
+        unreadable: false,
+        untracked,
+        version: String::new(),
+    };
+    let mut files = BTreeMap::new();
+    for (record, diff) in diffed {
+        let entry = ChangedFile {
+            old_path: record.old_path,
+            diff,
+            version: record.new_blob.unwrap_or_default(),
+            ..file(record.path.clone(), record.status, false)
+        };
+        files.insert(record.path, entry);
+    }
+    for path in untracked {
+        let entry = files
+            .entry(path.to_string())
+            .or_insert_with(|| file(path.to_string(), Status::New, true));
+        if entry.status == Status::Deleted {
+            entry.status = Status::Changed;
+        }
+    }
+    files
 }
 
 /// Git's id of each file as it is now. It only computes them: nothing is stored.
@@ -533,14 +593,8 @@ pub fn state(folder: &Path) -> Result<String, OpenError> {
         Err(error) => return Ok(format!("{}\0{error}", repository.branch)),
     };
     let head = read(root, &["rev-parse", "HEAD"])?;
-    let index = IndexCopy::new(root)?;
-    let mut diff = command(
-        root,
-        &["diff", "--raw", "-z", "--no-abbrev", "--find-renames"],
-    );
-    diff.args([&base, "--"]).env("GIT_INDEX_FILE", &index.0);
-    let changed = succeeded(diff)?;
-    let untracked = read(root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+    let changed = diff_since(root, &base, &[])?;
+    let untracked = untracked(root)?;
 
     // Size and date tell that a file already in the list was written again.
     let mut state = format!(
@@ -550,15 +604,105 @@ pub fn state(folder: &Path) -> Result<String, OpenError> {
     let changed = records(&changed);
     let paths = changed.iter().map(|record| record.path.as_str());
     // The plan is kept out of Git, so it is not in either list.
-    for path in paths
-        .chain(untracked.split_terminator('\0'))
-        .chain([".crivo/revisao.md"])
-    {
+    for path in paths.chain(untracked.split_terminator('\0')).chain([PLAN]) {
         if let Ok(metadata) = std::fs::metadata(root.join(path)) {
             state += &format!("\0{}:{:?}", metadata.len(), metadata.modified().ok());
         }
     }
     Ok(state)
+}
+
+/// The changed files as a request to the Agent began: each one's version.
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct Snapshot {
+    files: BTreeMap<String, String>,
+    branch: String,
+    /// Each branch's last commit.
+    tips: BTreeMap<String, String>,
+}
+
+/// What a request did, and the plan as it left it.
+#[derive(Debug, serde::Serialize)]
+pub struct Changes {
+    pub branch: String,
+    /// `.crivo/revisao.md`, if the file is there.
+    pub plan: Option<String>,
+    pub plan_unreadable: bool,
+    pub files: Vec<Touched>,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct Touched {
+    pub path: String,
+    pub untracked: bool,
+}
+
+/// What `changed_files` lists, without reading what is in the files: asked at each request.
+fn versions(root: &Path) -> Result<BTreeMap<String, ChangedFile>, OpenError> {
+    let base = merge_base(root, &main_branch(root)?)?;
+    let records = records(&diff_since(root, &base, &[])?);
+    let untracked = untracked(root)?;
+    let files = listing(
+        records.into_iter().map(|record| (record, None)),
+        untracked.split_terminator('\0'),
+    );
+    let mut files: Vec<ChangedFile> = files.into_values().collect();
+    set_versions(root, &mut files)?;
+    Ok(files
+        .into_iter()
+        .map(|file| (file.path.clone(), file))
+        .collect())
+}
+
+pub fn snapshot(folder: &Path) -> Result<Snapshot, OpenError> {
+    let repository = read_repository(folder)?;
+    let files = versions(&repository.root)?;
+    let format = "--format=%(objectname) %(refname)";
+    let heads = read(&repository.root, &["for-each-ref", format, "refs/heads/"])?;
+    let tips = heads
+        .lines()
+        .filter_map(|line| line.split_once(" refs/heads/"))
+        .map(|(commit, branch)| (branch.to_string(), commit.to_string()))
+        .collect();
+    Ok(Snapshot {
+        branch: repository.branch,
+        tips,
+        files: files
+            .into_values()
+            .map(|file| (file.path, file.version))
+            .collect(),
+    })
+}
+
+/// The changed files that the request changed: not those that were already as they are now.
+pub fn changed_since(folder: &Path, before: &Snapshot) -> Result<Changes, OpenError> {
+    let repository = read_repository(folder)?;
+    let root = &repository.root;
+    // On a branch that was already there, what that branch had committed is not the request's.
+    let tip = before.tips.get(&repository.branch);
+    let differs = match tip.filter(|_| repository.branch != before.branch) {
+        Some(tip) => Some(read(root, &["diff", "--name-only", "-z", tip, "--"])?),
+        None => None,
+    };
+    let differs: Option<Vec<&str>> = differs
+        .as_deref()
+        .map(|d| d.split_terminator('\0').collect());
+    let files = versions(root)?
+        .into_values()
+        .filter(|file| before.files.get(&file.path) != Some(&file.version))
+        .filter(|file| file.untracked || differs.as_ref().is_none_or(|d| d.contains(&&*file.path)))
+        .map(|file| Touched {
+            path: file.path,
+            untracked: file.untracked,
+        })
+        .collect();
+    let (plan, plan_unreadable) = read_plan(root);
+    Ok(Changes {
+        plan,
+        plan_unreadable,
+        branch: repository.branch,
+        files,
+    })
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -678,7 +822,7 @@ fn around(line: &[u8], at: usize) -> String {
 }
 
 /// The repository that contains `folder`: its root and current branch.
-pub fn read_repository(folder: &Path) -> Result<Repository, OpenError> {
+fn read_repository(folder: &Path) -> Result<Repository, OpenError> {
     let top = git(folder, &["rev-parse", "--show-toplevel"])?;
     if !top.status.success() {
         let message = text(&top.stderr);
@@ -719,7 +863,7 @@ pub fn read_repository(folder: &Path) -> Result<Repository, OpenError> {
 }
 
 /// Full name of the main branch: where `origin/HEAD` points, else `main`, else `master`.
-pub fn main_branch(root: &Path) -> Result<String, OpenError> {
+fn main_branch(root: &Path) -> Result<String, OpenError> {
     let origin = git(root, &["symbolic-ref", "-q", "refs/remotes/origin/HEAD"])?;
     let origin = origin.status.success().then(|| text(&origin.stdout));
 
@@ -832,8 +976,7 @@ mod tests {
 
     /// The list the app shows when it opens `folder`, one "status path" per file.
     fn listed(folder: &Path) -> Vec<String> {
-        let folder = folder.to_str().unwrap().to_string();
-        tauri::async_runtime::block_on(crate::open_repository(folder))
+        open_repository(folder)
             .unwrap()
             .files
             .iter()
@@ -846,8 +989,7 @@ mod tests {
 
     /// What the app gets for `path` when it opens `folder`.
     fn diff_of(folder: &Path, path: &str) -> Option<FileDiff> {
-        let folder = folder.to_str().unwrap().to_string();
-        tauri::async_runtime::block_on(crate::open_repository(folder))
+        open_repository(folder)
             .unwrap()
             .files
             .into_iter()
@@ -950,9 +1092,9 @@ mod tests {
 
     /// What the app gets when it opens `folder`: the branch, or the message on screen.
     fn open(folder: &Path) -> Result<String, String> {
-        let folder = folder.to_str().unwrap().to_string();
-        tauri::async_runtime::block_on(crate::open_repository(folder))
+        open_repository(folder)
             .map(|repository| repository.branch)
+            .map_err(|error| error.to_string())
     }
 
     #[test]
@@ -1383,10 +1525,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(listed(&dir.0), ["New held.log", "New other.txt"]);
-        let opened = dir.0.to_str().unwrap().to_string();
-        let files = tauri::async_runtime::block_on(crate::open_repository(opened))
-            .unwrap()
-            .files;
+        let files = open_repository(&dir.0).unwrap().files;
         assert!(files[0].unreadable && files[0].diff.is_none());
         assert!(!files[1].unreadable && files[1].diff.is_some());
     }
@@ -1403,8 +1542,7 @@ mod tests {
         write(&dir.0, "new.txt", "c\n");
         write(&dir.0, ".impeccable/state.json", "{}\n");
 
-        let folder = dir.0.to_str().unwrap().to_string();
-        let untracked: Vec<String> = tauri::async_runtime::block_on(crate::open_repository(folder))
+        let untracked: Vec<String> = open_repository(&dir.0)
             .unwrap()
             .files
             .into_iter()
@@ -1417,12 +1555,7 @@ mod tests {
 
     #[test]
     fn the_repository_says_which_branch_it_is_compared_with() {
-        let compared = |folder: &Path| {
-            let folder = folder.to_str().unwrap().to_string();
-            tauri::async_runtime::block_on(crate::open_repository(folder))
-                .unwrap()
-                .main
-        };
+        let compared = |folder: &Path| open_repository(folder).unwrap().main;
         let dir = branched(&[]);
         assert_eq!(compared(&dir.0), "main");
 
@@ -1479,8 +1612,7 @@ mod tests {
     fn the_plan_the_agent_wrote_is_read_with_the_repository() {
         use std::os::windows::fs::OpenOptionsExt;
         let plan = |folder: &Path| {
-            let folder = folder.to_str().unwrap().to_string();
-            let opened = tauri::async_runtime::block_on(crate::open_repository(folder)).unwrap();
+            let opened = open_repository(folder).unwrap();
             (opened.plan, opened.plan_unreadable)
         };
         let dir = branched(&[]);
@@ -1506,8 +1638,7 @@ mod tests {
         const TWO: &str = "f719efd430d52bcfc8566a43b2eb655688d38871";
         let dir = branched(&["changed.txt", "gone.txt"]);
         let versions = || {
-            let folder = dir.0.to_str().unwrap().to_string();
-            tauri::async_runtime::block_on(crate::open_repository(folder))
+            open_repository(&dir.0)
                 .unwrap()
                 .files
                 .into_iter()
@@ -1554,9 +1685,7 @@ mod tests {
             .open(dir.0.join("a.txt"))
             .unwrap();
 
-        let folder = dir.0.to_str().unwrap().to_string();
-        let opened = tauri::async_runtime::block_on(crate::open_repository(folder));
-        let files = opened.unwrap().files;
+        let files = open_repository(&dir.0).unwrap().files;
 
         assert_eq!(
             files[0].diff,
@@ -1580,11 +1709,7 @@ mod tests {
         // Git for Windows' default, on a repository that already holds CRLF.
         run(&dir.0, &["config", "core.autocrlf", "true"]);
         write(&dir.0, "a.txt", "two\r\n");
-        let version = || {
-            let folder = dir.0.to_str().unwrap().to_string();
-            let opened = tauri::async_runtime::block_on(crate::open_repository(folder));
-            opened.unwrap().files[0].version.clone()
-        };
+        let version = || open_repository(&dir.0).unwrap().files[0].version.clone();
 
         let before = version();
         commit_all(&dir.0);
@@ -1593,15 +1718,12 @@ mod tests {
 
     /// What a check says about `folder` now.
     fn state(folder: &Path) -> String {
-        let folder = folder.to_str().unwrap().to_string();
-        tauri::async_runtime::block_on(crate::repository_state(folder)).unwrap()
+        super::state(folder).unwrap()
     }
 
     /// What the app keeps to compare with: the state it was given when it opened `folder`.
     fn state_at_open(folder: &Path) -> String {
-        let folder = folder.to_str().unwrap().to_string();
-        let opened = tauri::async_runtime::block_on(crate::open_repository(folder));
-        opened.unwrap().state
+        open_repository(folder).unwrap().state
     }
 
     #[test]
@@ -1721,8 +1843,7 @@ mod tests {
     }
 
     fn search_in(folder: &Path, text: &str) -> Search {
-        let folder = folder.to_str().unwrap().to_string();
-        tauri::async_runtime::block_on(crate::search(folder, text.into())).unwrap()
+        search(folder, text).unwrap()
     }
 
     /// What a search of `folder` shows, one "path:line text" per hit.
@@ -1816,11 +1937,6 @@ mod tests {
         );
     }
 
-    fn read_in(folder: &Path, path: &str) -> Result<Option<String>, String> {
-        let folder = folder.to_str().unwrap().to_string();
-        tauri::async_runtime::block_on(crate::read_file(folder, path.into()))
-    }
-
     #[test]
     fn a_file_of_the_repository_is_read_and_a_binary_one_has_no_text() {
         let dir = branched(&[]);
@@ -1828,10 +1944,10 @@ mod tests {
         write(&dir.0, "a.bin", "a\0b");
 
         assert_eq!(
-            read_in(&dir.0, "uma pasta/são três.txt"),
+            read_file(&dir.0, "uma pasta/são três.txt"),
             Ok(Some("one\r\ntwo\n".into()))
         );
-        assert_eq!(read_in(&dir.0, "a.bin"), Ok(None));
+        assert_eq!(read_file(&dir.0, "a.bin"), Ok(None));
     }
 
     #[test]
@@ -1856,10 +1972,119 @@ mod tests {
             absolute.to_str().unwrap().to_string(),
             "door/secret.txt".to_string(),
         ] {
-            let read = read_in(&dir.0, &path);
+            let read = read_file(&dir.0, &path);
             assert!(read.is_err(), "{path}: {read:?}");
         }
         // Only the junction: removing the folder must not reach through it.
         fs::remove_dir(dir.0.join("door")).unwrap();
+    }
+
+    /// The files a request changed, when what it did is `act`.
+    fn since(folder: &Path, act: impl FnOnce()) -> Vec<String> {
+        let before = snapshot(folder).unwrap();
+        act();
+        let changed = changed_since(folder, &before).unwrap().files;
+        changed.into_iter().map(|file| file.path).collect()
+    }
+
+    #[test]
+    fn what_a_request_edits_adds_and_deletes_is_its_change() {
+        let dir = branched(&["a.txt", "b.txt", "c.txt"]);
+        let changed = since(&dir.0, || {
+            write(&dir.0, "a.txt", "another\n");
+            write(&dir.0, "new file.txt", "new\n");
+            fs::remove_file(dir.0.join("b.txt")).unwrap();
+        });
+        assert_eq!(changed, ["a.txt", "b.txt", "new file.txt"]);
+    }
+
+    #[test]
+    fn what_was_already_changed_when_the_request_began_is_not_its_change() {
+        let dir = branched(&["a.txt", "b.txt"]);
+        write(&dir.0, "committed.txt", "on the branch\n");
+        commit_all(&dir.0);
+        write(&dir.0, "a.txt", "edited before\n");
+        write(&dir.0, "new.txt", "new before\n");
+        fs::remove_file(dir.0.join("b.txt")).unwrap();
+        // Nothing done: a question. Committing what was there is no change of the files either.
+        assert_eq!(since(&dir.0, || {}), [""; 0]);
+        assert_eq!(since(&dir.0, || commit_all(&dir.0)), [""; 0]);
+        // Edited again, it is the request's.
+        assert_eq!(
+            since(&dir.0, || write(&dir.0, "a.txt", "again\n")),
+            ["a.txt"]
+        );
+    }
+
+    #[test]
+    fn going_to_another_branch_changes_none_of_its_files() {
+        let dir = branched(&["a.txt"]);
+        write(&dir.0, "theirs.txt", "on the other branch\n");
+        write(&dir.0, "a.txt", "theirs too\n");
+        commit_all(&dir.0);
+        run(&dir.0, &["checkout", "-q", "main"]);
+
+        assert_eq!(
+            since(&dir.0, || run(&dir.0, &["checkout", "-q", "work"])),
+            [""; 0]
+        );
+        // What is done on it after going there is the request's.
+        run(&dir.0, &["checkout", "-q", "main"]);
+        let changed = since(&dir.0, || {
+            run(&dir.0, &["checkout", "-q", "work"]);
+            write(&dir.0, "a.txt", "mine\n");
+            write(&dir.0, "new.txt", "mine\n");
+        });
+        assert_eq!(changed, ["a.txt", "new.txt"]);
+    }
+
+    #[test]
+    fn what_is_committed_during_a_request_is_its_change_also_on_a_branch_of_its_own() {
+        let dir = branched(&["a.txt"]);
+        let changed = since(&dir.0, || {
+            run(&dir.0, &["checkout", "-q", "-b", "feat/new"]);
+            write(&dir.0, "a.txt", "mine\n");
+            write(&dir.0, "new.txt", "mine\n");
+            commit_all(&dir.0);
+        });
+        assert_eq!(changed, ["a.txt", "new.txt"]);
+    }
+
+    #[test]
+    fn a_file_taken_out_of_the_index_is_still_one_git_tracked() {
+        let dir = branched(&["kept.txt"]);
+        let before = snapshot(&dir.0).unwrap();
+        run(&dir.0, &["rm", "-q", "--cached", "kept.txt"]);
+
+        let changed: Vec<(String, bool)> = changed_since(&dir.0, &before)
+            .unwrap()
+            .files
+            .into_iter()
+            .map(|file| (file.path, file.untracked))
+            .collect();
+        assert_eq!(changed, [("kept.txt".to_string(), false)]);
+    }
+
+    #[test]
+    fn a_plan_that_cannot_be_read_is_not_a_missing_one_after_a_request() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = branched(&[]);
+        write(&dir.0, ".crivo/.gitignore", "*\n");
+        write(&dir.0, ".crivo/revisao.md", "the plan\n");
+        let before = snapshot(&dir.0).unwrap();
+        let _held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(dir.0.join(".crivo/revisao.md"))
+            .unwrap();
+
+        assert!(changed_since(&dir.0, &before).unwrap().plan_unreadable);
+    }
+
+    #[test]
+    fn a_folder_without_git_has_no_snapshot() {
+        let dir = TempDir::new();
+        write(&dir.0, "a.txt", "text\n");
+        assert!(matches!(snapshot(&dir.0), Err(OpenError::NotARepository)));
     }
 }

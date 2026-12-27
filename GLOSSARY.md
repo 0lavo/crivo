@@ -38,6 +38,10 @@ O pedido e o que foi aprovado fazer, escritos pelo Agente antes de implementar.
 A lista, escrita pelo Agente no fim de uma implementação, dos ficheiros alterados pela ordem em que devem ser lidos, cada um com o motivo da alteração.
 _Avoid_: ordem de leitura, guia de revisão
 
+**Plano automático** (*Automatic plan*):
+A definição com que o Crivo dá ao Claude principal a regra do Plano e do Mapa da diff e, se um pedido que mudou ficheiros acabar sem eles, os pede uma vez.
+_Avoid_: modo plano (é outra coisa no Claude Code)
+
 **Fora do mapa** (*Off the map*):
 Um ficheiro alterado que o Mapa da diff não menciona.
 

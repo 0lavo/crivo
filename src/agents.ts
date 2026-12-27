@@ -13,6 +13,8 @@ export type Hook = {
   launched?: string;
   report?: string;
   running?: string[];
+  /** Claude Code waits for `hook_reply` with this number. */
+  ask?: number;
 };
 
 /** Claude Code itself: it needs the person when `ready`, `asking` or on their `turn`. */

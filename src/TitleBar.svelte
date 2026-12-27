@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import type { Snippet } from "svelte";
+  import { loadAutoPlan, saveAutoPlan } from "./autoplan";
   import { applyTheme, loadTheme, type Theme } from "./theme";
 
   let {
@@ -24,6 +25,7 @@
   } = $props();
 
   let theme = $state(loadTheme());
+  let autoPlan = $state(loadAutoPlan(localStorage));
   const window_ = getCurrentWindow();
   const themes: [Theme, string][] = [
     ["system", "System"],
@@ -84,6 +86,16 @@
     {#each themes as [value, label] (value)}
       <label><input type="radio" name="theme" {value} bind:group={theme} onchange={() => applyTheme(value)} />{label}</label>
     {/each}
+  </fieldset>
+  <!-- Not a border of the fieldset: its legend would sit on the line. -->
+  <hr />
+  <fieldset>
+    <legend>Claude Code</legend>
+    <label>
+      <input type="checkbox" bind:checked={autoPlan} onchange={() => saveAutoPlan(localStorage, autoPlan)} aria-describedby="auto-plan" />
+      Automatic plan
+    </label>
+    <p id="auto-plan">Asks it for the plan and reading order. From the next session.</p>
   </fieldset>
 </div>
 
@@ -249,5 +261,19 @@
 
   input {
     accent-color: var(--text);
+  }
+
+  hr {
+    margin: 12px 0 4px;
+    border: none;
+    border-top: 1px solid var(--separator);
+  }
+
+  #settings p {
+    max-width: 24ch;
+    margin: 0;
+    color: var(--secondary);
+    font-size: 13px;
+    white-space: normal;
   }
 </style>
