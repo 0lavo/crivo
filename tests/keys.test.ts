@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { afterReview, forCrivo, neighbour, nextPending, shortcut } from "../src/keys.ts";
+import { afterReview, forCrivo, neighbour, nextPending, shortcut, underList } from "../src/keys.ts";
 
 const press = (key: string, held = {}) => ({ key, ctrlKey: false, altKey: false, metaKey: false, ...held });
 
@@ -38,9 +38,11 @@ test("the next file not reviewed goes round the end of the list", () => {
   assert.equal(nextPending(files, undefined, reviewed("a")), "b");
 });
 
-test("with a list open on top, no key reaches what is under it", () => {
-  const asked = ["r", "b", "j", "c", "?"].map((key) => shortcut(press(key), false, true));
-  assert.deepEqual(asked, [undefined, undefined, undefined, undefined, "help"]);
+test("with a list open on top, nothing reaches what is under it, and Escape is left to close it", () => {
+  const ctrl = { ctrlKey: true };
+  const pressed = [press("r"), press("j"), press("a", ctrl), press("f", ctrl), press("?"), press("Escape"), press("Tab")];
+  const asked = pressed.map((key) => underList(key));
+  assert.deepEqual(asked, ["block", "block", "block", "block", "help", undefined, undefined]);
 });
 
 test("a key held down does not mark files that were never seen", () => {

@@ -16,7 +16,7 @@
   import Settings from "./Settings.svelte";
   import { loadIgnored, type State } from "./ignore";
   import Ignored from "./Ignored.svelte";
-  import { afterReview, forCrivo, neighbour, nextPending, shortcut, type Action } from "./keys";
+  import { afterReview, forCrivo, neighbour, nextPending, shortcut, underList, type Action } from "./keys";
   import { clampDivide, defaultDivide, loadDivide, loadView, saveDivide, saveView, startedIn, type View } from "./layout";
   import Menu from "./Menu.svelte";
   import { reviewedBlocks, reviewState } from "./marks";
@@ -418,9 +418,14 @@
     const inTerminal = event.target instanceof Element && Boolean(event.target.closest(".xterm"));
     // Claude Code's keys are its own.
     if (inTerminal && !forCrivo(event)) return;
-    // The list of shortcuts closes itself.
+    // A click on an empty part of a list leaves the focus outside it, over what it covers.
+    if (document.querySelector("[popover]:popover-open")) {
+      const does = underList(event);
+      if (does) event.preventDefault();
+      if (does === "help") help.togglePopover();
+      return;
+    }
     if (event.key === "Escape") {
-      if (help.matches(":popover-open")) return;
       if (view && "closeComment" in view && view.closeComment()) event.preventDefault();
       else if (view && "closeFind" in view && view.closeFind()) event.preventDefault();
       else if (searching) closeSearch();
@@ -430,8 +435,7 @@
       view?.selectAll();
       return;
     }
-    // A click on an empty part of a list leaves the focus outside it, over what it covers.
-    const action = shortcut(event, typing(event.target), Boolean(document.querySelector("[popover]:popover-open")));
+    const action = shortcut(event, typing(event.target));
     if (!action) return;
     event.preventDefault();
     if (action === "help") help.togglePopover();

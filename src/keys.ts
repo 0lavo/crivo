@@ -32,13 +32,11 @@ const actions: Record<string, Action> = {
 
 const views: Record<string, Action> = { "1": "agentView", "2": "bothViews", "3": "changesView" };
 
-/** What a key press asks for. `covered`: a list is open on top, and only its own key still works. */
+/** What a key press asks for. */
 export function shortcut(
   press: { key: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean; shiftKey?: boolean; repeat?: boolean },
   typing: boolean,
-  covered = false,
 ): Action | undefined {
-  if (covered) return press.key === "?" ? "help" : undefined;
   if (press.key === "F6") return "switch";
   if (press.ctrlKey && !press.altKey && !press.metaKey) {
     if (views[press.key]) return views[press.key];
@@ -50,6 +48,16 @@ export function shortcut(
   const action = actions[press.key.toLowerCase()];
   // Held down, a key must not mark what was never seen.
   return press.repeat && (action === "review" || action === "block") ? undefined : action;
+}
+
+/**
+ * What becomes of a key pressed outside a list open on top. "block": it must not reach what is under
+ * the list. Nothing: left as it is, so that Escape closes the list.
+ */
+export function underList(press: Parameters<typeof shortcut>[0]): "help" | "block" | undefined {
+  const action = shortcut(press, false);
+  if (action === "help") return action;
+  if (action || (press.ctrlKey && press.key.toLowerCase() === "a")) return "block";
 }
 
 /** With the focus in the terminal, only the way out of it and the views are not Claude Code's. */
