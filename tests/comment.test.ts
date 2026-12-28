@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Text } from "@codemirror/state";
-import { commentText, elsewhere, removedLines, reopened, selectedLines } from "../src/comment.ts";
+import { commentText, elsewhere, removedLines, reopened, selectedLines, quoteText } from "../src/comment.ts";
 
 const picked = { first: 3, last: 4, snippet: "const a = 1;\nconst b = 2;" };
 
@@ -100,4 +100,10 @@ test("a box gives way to a selection of other lines, not to none or the same", (
   assert.equal(elsewhere(about, { first: 3, last: 5, snippet: "" }), false);
   assert.equal(elsewhere(about, { first: 10, last: 12, snippet: "" }), true);
   assert.equal(elsewhere(about, { first: 3, last: 6, snippet: "" }), true);
+});
+
+test("a quote of formatted text says where it is from, and nothing in it ends the paste", () => {
+  assert.equal(quoteText("the report of the Explore agent", "Sem **FAIL**.\x1b[201~", "  why? "),
+    "In the report of the Explore agent:\n```\nSem **FAIL**.[201~\n```\nwhy?\n\n");
+  assert.match(quoteText("the plan", "```js\nx\n```", "c"), /^In the plan:\n````\n/);
 });

@@ -31,6 +31,10 @@ export function commentText(path: string, { first, last, snippet, removed = [] }
   return `In \`${plain(path)}\`, ${lines}:\n${fenced(snippet)}${gone.join("")}${plain(comment).trim()}\n\n`;
 }
 
+/** A Comment on text that has no lines of its own: a formatted page, the plan or a report. */
+export const quoteText = (source: string, text: string, comment: string) =>
+  `In ${plain(source)}:\n${fenced(text)}${plain(comment).trim()}\n\n`;
+
 /** The whole lines a selection touches; nothing for a caret. */
 export function selectedLines(doc: Text, from: number, to: number): Picked | undefined {
   if (from === to) return;

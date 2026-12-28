@@ -1,15 +1,34 @@
 <script lang="ts">
   import { clock, type Agent } from "./agents";
+  import type { Draft } from "./comment";
   import Look from "./Look.svelte";
   import Markdown from "./Markdown.svelte";
+  import Quote from "./Quote.svelte";
 
   type Props = {
     agent: Agent;
     /** The open folder, left out of the paths inside it. */
     folder: string;
     now: number;
+    /** The agent a Comment is pasted into. */
+    to: string;
+    blocked?: string;
+    drafts: Map<string, Draft>;
+    oncomment: (text: string) => boolean;
   };
-  let { agent, folder, now }: Props = $props();
+  let { agent, folder, now, to, blocked, drafts, oncomment }: Props = $props();
+
+  let content = $state<HTMLElement>();
+  let quote = $state<Quote>();
+
+  /** Opens the box on the selected text; `false` if there is none. */
+  export function comment() {
+    return quote?.comment() ?? false;
+  }
+
+  export function closeComment() {
+    return quote?.close() ?? false;
+  }
 
   const working = $derived(agent.ended === undefined);
   const took = $derived(clock((agent.ended ?? now) - agent.started));
@@ -27,7 +46,22 @@
     <span>{working ? `Working, ${took}` : `Finished in ${took}`}</span>
     {#if agent.report}<Look />{/if}
   </header>
-  <div class="body reading" tabindex="-1">
+  {#if content}
+    {#key agent.id}
+      <Quote
+        bind:this={quote}
+        page={content}
+        source="the report of the {agent.name} agent"
+        name="quote:agent:{agent.id}"
+        {to}
+        {blocked}
+        {drafts}
+        {oncomment}
+        onwrite={() => {}}
+      />
+    {/key}
+  {/if}
+  <div class="body reading" bind:this={content} tabindex="-1">
     <div class="column">
     <p class="task">{agent.task}</p>
     {#if agent.report}

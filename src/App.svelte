@@ -190,13 +190,21 @@
 
   const extra = $derived(extras.find((extra) => termId(extra) === chosen));
 
-  const blocked = $derived(pasteBlocked(main, Boolean(started)));
+  /** The agent of "New" last looked at, which a Comment goes to; nothing for Claude Code itself. */
+  let talking = $state<number>();
+  const target = $derived(extras.find((extra) => extra.key === talking));
+  const to = $derived(target?.name ?? "Claude Code");
+  const blocked = $derived(
+    target ? (target.open ? undefined : `${target.name} is not running.`) : pasteBlocked(main, Boolean(started)),
+  );
+  let report = $state<Subagent>();
 
-  /** Into Claude Code's input, on screen to be read and sent; the focus stays on the code. */
+  /** Into that agent's input, on screen to be read and sent; the focus stays where it was. */
   function comment(text: string) {
-    if (blocked || !agent?.paste(text)) return false;
+    const pane = target ? panes[target.key] : agent;
+    if (blocked || !pane?.paste(text)) return false;
     claude.leave(chosen);
-    chosen = "main";
+    chosen = target ? termId(target) : "main";
     if (shown === "changes") show("both");
     return true;
   }
@@ -303,6 +311,10 @@
   function pick(id: string) {
     if (id !== chosen) claude.leave(chosen);
     chosen = id;
+    const picked = extras.find((extra) => termId(extra) === id);
+    // A shell takes no Comment, and a report is read for the agent already in use.
+    if (id === "main") talking = undefined;
+    else if (picked && picked.program !== "shell") talking = picked.key;
     if (shown === "changes") show("both");
     // A subagent's page is only read.
     if (id === "main" || id.startsWith("term:")) tick().then(focusTerminal);
@@ -427,7 +439,7 @@
       return;
     }
     if (event.key === "Escape") {
-      if (view && "closeComment" in view && view.closeComment()) event.preventDefault();
+      if (report?.closeComment() || view?.closeComment()) event.preventDefault();
       else if (view && "closeFind" in view && view.closeFind()) event.preventDefault();
       else if (searching) closeSearch();
     } else if (!typing(event.target) && event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "a") {
@@ -447,6 +459,10 @@
     else if (action === "bothViews") show("both");
     else if (action === "changesView") show("changes");
     else if (action === "switch") leave(inTerminal);
+    // A report is beside the agent, the files and the plan beside the changes.
+    else if (action === "comment") {
+      if (!(shown !== "changes" && report?.comment()) && shown !== "agent") view?.comment();
+    }
     else if (action === "search") searchRepository();
     // With only the agent on screen, a key must not mark what is not seen.
     else if (shown !== "agent") act(action);
@@ -457,7 +473,7 @@
     target instanceof Element &&
     target.matches("input:not([type=checkbox]), textarea, select, [contenteditable]:not(.cm-content)");
 
-  function act(action: Exclude<Action, "help" | "find" | "search" | "open" | "switch" | `${View}View` | "bothViews">) {
+  function act(action: Exclude<Action, "help" | "find" | "search" | "open" | "switch" | `${View}View` | "bothViews" | "comment">) {
     if (action === "plan") {
       if (plan) go("plan");
       return;
@@ -466,10 +482,6 @@
       if (!view || !("stepBlock" in view)) return;
       if (action === "block") view.markBlock();
       else view.stepBlock(action === "nextBlock" ? 1 : -1);
-      return;
-    }
-    if (action === "comment") {
-      if (view && "comment" in view) view.comment();
       return;
     }
     const files = listed.map((item) => item.file);
@@ -702,7 +714,16 @@
           </div>
         {/each}
         {#if subagent}
-          <Subagent agent={subagent} folder={repository.root} {now} />
+          <Subagent
+            bind:this={report}
+            agent={subagent}
+            folder={repository.root}
+            {now}
+            {to}
+            {blocked}
+            {drafts}
+            oncomment={comment}
+          />
         {/if}
       </div>
     {/if}
@@ -818,7 +839,17 @@
         </div>
       </nav>
       {#if selected === "plan" && plan}
-        <PlanView bind:this={view} sections={plan.sections} />
+        <PlanView
+          bind:this={view}
+          sections={plan.sections}
+          {to}
+          {blocked}
+          {drafts}
+          oncomment={comment}
+          onwrite={() => {
+            if (!started) show("both");
+          }}
+        />
       {:else if selected && selected !== "plan"}
         {#key selected}
           {const file = $derived(selected)}
@@ -831,6 +862,7 @@
             kept={kept?.path === file.path ? kept : undefined}
             blocks={reviewedBlocks(marks, file)}
             onblock={(index, reviewed) => markBlock(file, index, reviewed)}
+            {to}
             {blocked}
             {drafts}
             oncomment={comment}

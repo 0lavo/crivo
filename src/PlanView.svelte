@@ -1,21 +1,43 @@
 <script lang="ts">
   import Markdown from "./Markdown.svelte";
   import Look from "./Look.svelte";
+  import Quote from "./Quote.svelte";
+  import type { Draft } from "./comment";
 
-  let { sections }: { sections: { title: string; body: string }[] } = $props();
-  let content: HTMLElement;
+  type Props = {
+    sections: { title: string; body: string }[];
+    to: string;
+    blocked?: string;
+    drafts: Map<string, Draft>;
+    oncomment: (text: string) => boolean;
+    onwrite: () => void;
+  };
+  let { sections, ...comments }: Props = $props();
+  let content = $state<HTMLElement>();
+  let quote = $state<Quote>();
+
+  export function comment() {
+    quote?.comment();
+  }
+
+  export function closeComment() {
+    return quote?.close() ?? false;
+  }
 
   export function selectAll() {
-    getSelection()!.selectAllChildren(content);
+    getSelection()!.selectAllChildren(content!);
   }
 
   export function focus() {
-    content.focus();
+    content?.focus();
   }
 </script>
 
 <section aria-label="Plan">
   <header><h2>Plan</h2><Look /></header>
+  {#if content}
+    <Quote bind:this={quote} page={content} source="the plan" name="quote:plan" {...comments} />
+  {/if}
   <div class="body reading" bind:this={content} tabindex="-1">
     <div class="column">
       {#each sections as { title, body }}
