@@ -115,7 +115,7 @@ button:disabled {
 }
 
 /* Outside the button: inside it, the neutral outline is lost on the accent. */
-.primary:focus-visible {
+button.primary:focus-visible {
   outline-offset: 2px;
 }
 

@@ -1077,14 +1077,12 @@
     background: var(--open-file);
   }
 
-  /* A little larger than the others, on the same centre: more of the white shows. */
+  /* A little larger than the others, so that more of the white shows: the outline grows it where
+     it is, wide or narrow. */
   li.reviewed::after {
-    top: 10px;
-    left: 12px;
-    width: 12px;
-    height: 12px;
     border-color: var(--accent);
     background: var(--accent);
+    outline: 1px solid var(--accent);
   }
 
   li.reviewed.open::after {

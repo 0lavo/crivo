@@ -196,7 +196,7 @@
     border: none;
     border-radius: 999px;
     background: none;
-    font-size: 16px;
+    font-size: 15px;
   }
 
   .stepper button:hover {
