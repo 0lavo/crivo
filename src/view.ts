@@ -8,6 +8,7 @@ import { Compartment, EditorSelection, EditorState, StateEffect, Text, type Exte
 import { Decoration, EditorView, gutter, GutterMarker, keymap, lineNumbers } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { onScreen } from "./blocks";
+import { selectedLines, type Picked } from "./comment";
 import type { readDiff } from "./diff";
 import { editorDocs } from "./editor-docs";
 import { positions, type Match } from "./find";
@@ -277,6 +278,7 @@ export function showDiff(
     at?: Position;
     /** For a file marked block by block: which are reviewed, and what a box asks for. */
     blocks?: { reviewed: boolean[]; onmark: (index: number, reviewed: boolean) => void };
+    onselect?: (picked: Picked | undefined) => void;
   } = {},
 ) {
   const docs = editorDocs(diff);
@@ -533,7 +535,11 @@ export function showDiff(
       EditorView.lineWrapping,
       look,
       selecting,
-      EditorView.updateListener.of(() => {
+      EditorView.updateListener.of((update) => {
+        if (update.selectionSet) {
+          const { from, to } = update.state.selection.main;
+          start.onselect?.(selectedLines(update.state.doc, from, to));
+        }
         follow();
         if (sought) repaint();
       }),

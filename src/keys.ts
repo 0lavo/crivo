@@ -14,7 +14,8 @@ export type Action =
   | "changesView"
   | "nextBlock"
   | "previousBlock"
-  | "block";
+  | "block"
+  | "comment";
 
 const actions: Record<string, Action> = {
   j: "next",
@@ -26,6 +27,7 @@ const actions: Record<string, Action> = {
   ".": "nextBlock",
   ",": "previousBlock",
   b: "block",
+  c: "comment",
 };
 
 const views: Record<string, Action> = { "1": "agentView", "2": "bothViews", "3": "changesView" };

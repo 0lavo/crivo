@@ -90,6 +90,13 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - Lockfiles, binários e ficheiros com mais de 1000 linhas alteradas começam fechados. Os de texto abrem com "show"; um binário diz "binary".
 - Ctrl+A seleciona só o ficheiro aberto e destaca só o que vai ser copiado: as linhas removidas não ficam destacadas. Ao copiar vem só o texto do ficheiro novo, sem linhas removidas, números nem sinais; num ficheiro apagado não há nada para copiar ([#6](https://github.com/0lavo/crivo/issues/6)).
 
+### Comentários
+- Com linhas selecionadas num ficheiro aberto, alterado ou não, aparece "Comment" no canto de cima do código; a tecla C faz o mesmo ([#76](https://github.com/0lavo/crivo/issues/76)).
+- Na caixa, Enter cola, Shift+Enter faz uma linha nova e Esc cancela. O que se cola diz o caminho, as linhas, o trecho (linhas inteiras), o texto e "Change only this part.".
+- Vai para a caixa do Claude Code principal **sem ser enviado**, e vários juntam-se. O Crivo não os guarda. O Claude Code mostra o que foi colado recolhido, como "[Pasted text #1 +7 lines]".
+- Do ficheiro só passam texto, linhas novas e tabs: um carácter de controlo podia terminar a colagem e carregar em teclas.
+- Bloqueado com "Needs you" (uma colagem numa pergunta respondia-lhe) e sem o Claude Code a correr. Com só o código à vista, passa para "Both"; o foco fica no código.
+
 ### Marcas de revisto
 - Uma por bloco, para uma correção não obrigar a reler o ficheiro inteiro ([#13](https://github.com/0lavo/crivo/issues/13)). Um ficheiro com blocos está revisto quando todos estão. Um sem blocos (binário, só mudança de nome) marca-se inteiro, pelo conteúdo.
 - A marca de um bloco guarda o seu conteúdo e o contexto (as 3 linhas antes e as 3 depois no ficheiro antigo), não o número da linha. O bloco só está lido se os dois forem os mesmos; entre blocos iguais também no contexto, contam a ordem e quantos são.

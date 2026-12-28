@@ -183,6 +183,24 @@
   }
 
   const extra = $derived(extras.find((extra) => termId(extra) === chosen));
+
+  /** Why a Comment cannot go to Claude Code now: a paste into a question could answer it. */
+  const blocked = $derived(
+    !running
+      ? "Claude Code is not running."
+      : session.state === "asking"
+        ? "Claude Code needs you first."
+        : undefined,
+  );
+
+  /** Into Claude Code's input, on screen to be read and sent; the focus stays on the code. */
+  function comment(text: string) {
+    if (blocked || !agent?.paste(text)) return false;
+    claude.leave(chosen);
+    chosen = "main";
+    if (shown === "changes") show("both");
+    return true;
+  }
   /** The keyboard to the terminal on screen. */
   const focusTerminal = () => (extra ? panes[extra.key] : agent)?.focus();
 
@@ -397,7 +415,8 @@
     // The list of shortcuts closes itself.
     if (event.key === "Escape") {
       if (help.matches(":popover-open")) return;
-      if (view && "closeFind" in view && view.closeFind()) event.preventDefault();
+      if (view && "closeComment" in view && view.closeComment()) event.preventDefault();
+      else if (view && "closeFind" in view && view.closeFind()) event.preventDefault();
       else if (searching) closeSearch();
     } else if (!typing(event.target) && event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "a") {
       // Left alone, the page would select the whole app.
@@ -435,6 +454,10 @@
       if (!view || !("stepBlock" in view)) return;
       if (action === "block") view.markBlock();
       else view.stepBlock(action === "nextBlock" ? 1 : -1);
+      return;
+    }
+    if (action === "comment") {
+      if (view && "comment" in view) view.comment();
       return;
     }
     const files = listed.map((item) => item.file);
@@ -591,6 +614,8 @@
       <dd>Previous block</dd>
       <dt><kbd>B</kbd></dt>
       <dd>Mark the block reviewed, then the next one</dd>
+      <dt><kbd>C</kbd></dt>
+      <dd>Comment on the selected lines, for Claude Code</dd>
       <dt><kbd>Ctrl+A</kbd></dt>
       <dd>Select the whole file</dd>
       <dt><kbd>Ctrl+F</kbd></dt>
@@ -790,6 +815,8 @@
             kept={kept?.path === file.path ? kept : undefined}
             blocks={reviewedBlocks(marks, file)}
             onblock={(index, reviewed) => markBlock(file, index, reviewed)}
+            {blocked}
+            oncomment={comment}
           />
         {/key}
       {:else if gone}

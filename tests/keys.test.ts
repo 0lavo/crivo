@@ -97,3 +97,9 @@ test("in the terminal the keys are Claude Code's, but for the views and F6", () 
     assert.equal(mine(key, held), false, key);
   }
 });
+
+test("C comments on the selection, but not while typing", () => {
+  assert.equal(shortcut(press("c"), false), "comment");
+  assert.equal(shortcut(press("c"), true), undefined);
+  assert.equal(shortcut(press("c", { ctrlKey: true }), false), undefined);
+});
