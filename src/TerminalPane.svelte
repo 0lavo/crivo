@@ -52,6 +52,16 @@
     terminal?.focus();
   }
 
+  /**
+   * Pasted as Ctrl+V does it, and never sent. `false` if it could not be: a program that did not
+   * ask for pasted text would take each new line as Enter.
+   */
+  export function paste(text: string) {
+    if (session === undefined || !terminal?.modes.bracketedPasteMode) return false;
+    terminal.paste(text);
+    return true;
+  }
+
   /** Whether a shell has a command running: its own, such as `Start-Sleep`, or a program. */
   export async function busy() {
     if (session === undefined) return false;
