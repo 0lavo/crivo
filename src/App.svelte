@@ -11,6 +11,7 @@
   import { confirm } from "./confirm";
   import type { ChangedFile } from "./files";
   import FileView from "./FileView.svelte";
+  import type { Draft } from "./comment";
   import { beep, loadSettings, saveSettings } from "./settings";
   import Settings from "./Settings.svelte";
   import { loadIgnored, type State } from "./ignore";
@@ -308,6 +309,11 @@
   }
 
   const root = $derived(repository?.root);
+  /** Half-written Comments: they last as long as the project is open. */
+  const drafts = $derived.by(() => {
+    void root;
+    return new Map<string, Draft>();
+  });
   // Another folder: in "Changes" no new `claude` starts to clear the last one's agents. An effect,
   // to run after the old terminal is gone: what it reads while torn down is still the old session.
   $effect(() => {
@@ -817,6 +823,7 @@
             blocks={reviewedBlocks(marks, file)}
             onblock={(index, reviewed) => markBlock(file, index, reviewed)}
             {blocked}
+            {drafts}
             oncomment={comment}
           />
         {/key}

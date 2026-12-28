@@ -8,7 +8,7 @@
 
 <script lang="ts">
   import { tick, untrack } from "svelte";
-  import { commentText, type Picked } from "./comment";
+  import { commentText, reopened, type Draft, type Picked } from "./comment";
   import { readDiff } from "./diff";
   import { startsClosed, type ChangedFile } from "./files";
   import { findInDiff, nearestLine, type Match } from "./find";
@@ -37,10 +37,12 @@
     onblock?: (index: number, reviewed: boolean) => void;
     /** Why a Comment cannot be pasted now; nothing when it can. */
     blocked?: string;
+    /** Half-written Comments by path, kept while the view is not on screen. */
+    drafts: Map<string, Draft>;
     /** Pastes it into Claude Code; `false` if it was not ready to take it. */
     oncomment: (text: string) => boolean;
   };
-  let { file, reason, offMap, footer, kept, blocks, onblock, blocked, oncomment }: Props = $props();
+  let { file, reason, offMap, footer, kept, blocks, onblock, blocked, drafts, oncomment }: Props = $props();
 
   const diff = $derived(file.diff && readDiff(file.diff.old, file.diff.patch));
   const added = $derived(diff?.changes.reduce((sum, c) => sum + c.toB - c.fromB, 0));
@@ -63,10 +65,11 @@
   let box = $state<HTMLInputElement>();
 
   let picked = $state.raw<Picked>();
+  // Another file or a refresh makes a new view. If the lines changed, the text waits for the next box.
+  const saved = untrack(() => drafts.get(file.path));
   /** The lines the open box is about: the caret may move on while it is written. */
-  // shortcut: the draft goes with the view (another file, or a refresh); keep it by path if that bites.
-  let about = $state.raw<Picked>();
-  let draft = $state("");
+  let about = $state.raw(untrack(() => saved && diff ? reopened(saved.about, diff) : undefined));
+  let draft = $state(saved?.text ?? "");
   let refused = $state(false);
   let note = $state<HTMLTextAreaElement>();
 
@@ -84,9 +87,16 @@
     if (!about) return false;
     about = undefined;
     draft = "";
+    drafts.delete(file.path);
     focus();
     return true;
   }
+
+  $effect(() => {
+    if (!about) return;
+    if (draft) drafts.set(file.path, { about, text: draft });
+    else drafts.delete(file.path);
+  });
 
   function send() {
     if (!draft.trim() || blocked) return;

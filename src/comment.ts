@@ -11,6 +11,9 @@ export type Picked = {
   removed?: ReturnType<typeof removedLines>;
 };
 
+/** What was being written about a file, while its view is not on screen. */
+export type Draft = { about: Picked; text: string };
+
 /** Only text, new lines and tabs: an escape from the file would end the paste, and the rest be typed. */
 const plain = (text: string) => text.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "");
 
@@ -35,6 +38,13 @@ export function selectedLines(doc: Text, from: number, to: number): Picked | und
   const end = doc.lineAt(to);
   const last = end.from === to ? doc.line(end.number - 1) : end;
   return { first: first.number, last: last.number, snippet: doc.sliceString(first.from, last.to) };
+}
+
+/** The box on `about` again, if its lines still read the same. */
+export function reopened(about: Picked, diff: Pick<Diff, "oldLines" | "newLines" | "changes">): Picked | undefined {
+  const { first, last, snippet } = about;
+  if (diff.newLines.slice(first - 1, last).join("\n") !== snippet) return;
+  return { ...about, removed: removedLines(diff, first, last) };
 }
 
 /** What was removed from the blocks that lines `first`–`last` touch, as `readDiff` numbers them. */

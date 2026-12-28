@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Text } from "@codemirror/state";
-import { commentText, removedLines, selectedLines } from "../src/comment.ts";
+import { commentText, removedLines, reopened, selectedLines } from "../src/comment.ts";
 
 const picked = { first: 3, last: 4, snippet: "const a = 1;\nconst b = 2;" };
 
@@ -74,4 +74,22 @@ test("removed lines go apart from the ones that exist, and as plain as them", ()
     commentText("a.ts", { first: 3, last: 3, snippet: "new", removed }, "why?"),
     "In `a.ts`, line 3:\n```\nnew\n```\nRemoved before line 3:\n````\nold[201~\n```\n````\nRemoved before line 9:\n```\ngone\n```\nwhy?\nChange only this part.\n\n",
   );
+});
+
+test("a box reopens on the same lines, with what is removed there now", () => {
+  const now = { ...diff, newLines: ["one", "new", "four", "six"] };
+  assert.deepEqual(reopened({ first: 2, last: 3, snippet: "new\nfour" }, now), {
+    first: 2,
+    last: 3,
+    snippet: "new\nfour",
+    removed: [
+      { before: 2, lines: ["two", "three"] },
+      { before: 4, lines: ["five"] },
+    ],
+  });
+});
+
+test("a box stays shut when its lines changed or are gone", () => {
+  assert.equal(reopened({ first: 2, last: 2, snippet: "other" }, diff), undefined);
+  assert.equal(reopened({ first: 9, last: 9, snippet: "six" }, diff), undefined);
 });
