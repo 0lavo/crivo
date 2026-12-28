@@ -5,10 +5,13 @@
 
   let {
     paths,
+    changed,
     selected,
     onopen,
   }: {
     paths: string[];
+    /** The status of each changed file, by path. */
+    changed: Map<string, string>;
     /** The path of the open file. */
     selected?: string;
     onopen: (path: string) => void;
@@ -18,7 +21,7 @@
   let open = $state.raw(new Set<string>());
   let at = $state("");
   let box: HTMLElement;
-  const list = $derived(rows(paths, open));
+  const list = $derived(rows(paths, open, changed));
   const reached = $derived(
     list.some((row) => row.path === at) ? at : (list.find((row) => row.path === selected) ?? list[0])?.path,
   );
@@ -54,7 +57,11 @@
       onclick={() => (row.folder ? toggle(row.path) : onopen(row.path))}
       onkeydown={(event) => keys(event, row.path)}
     >
-      <span aria-hidden="true">{row.folder ? (row.open ? "▾" : "▸") : ""}</span>{row.name}
+      <span class="turn" aria-hidden="true">{row.folder ? (row.open ? "▾" : "▸") : ""}</span>{row.name}
+      {#if row.change}
+        <!-- The dot says it to the eye; the word, to a screen reader, and to both unless it only changed. -->
+        <span class="dot" aria-hidden="true"></span><span class={["status", row.change === "changed" && "unseen"]}>{row.change}</span>
+      {/if}
     </button>
   {/each}
 </div>
@@ -78,9 +85,33 @@
     background: var(--open-file);
   }
 
-  span {
+  .turn {
     flex: none;
     width: 16px;
     color: var(--secondary);
+  }
+
+  .dot {
+    flex: none;
+    align-self: center;
+    width: 6px;
+    height: 6px;
+    margin-left: 8px;
+    border-radius: 50%;
+    background: var(--text);
+  }
+
+  .status {
+    margin-left: 8px;
+    color: var(--secondary);
+    font: 13px/24px "IBM Plex Sans", sans-serif;
+  }
+
+  .unseen {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
   }
 </style>

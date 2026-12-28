@@ -29,3 +29,18 @@ test("the arrows move in the tree, open and close folders and go back to the fol
   assert.deepEqual(press("README.md", "ArrowLeft"), { focus: "README.md" });
   assert.equal(press("docs/", "j"), undefined);
 });
+
+test("a changed file is marked, and so is each folder that holds one", () => {
+  const changed = new Map([["src/a/deep.ts", "changed"], ["README.md", "new"], ["gone/away.ts", "deleted"]]);
+  const marked = rows(paths, new Set(["src/"]), changed).map((row) => `${row.path} ${row.change ?? "-"}`);
+
+  assert.deepEqual(marked, [
+    "docs/ -",
+    "src/ changed",
+    "src/a/ changed",
+    "src/a.ts -",
+    "src/b.ts -",
+    "Zoo/ -",
+    "README.md new",
+  ]);
+});
