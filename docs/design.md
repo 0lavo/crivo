@@ -92,6 +92,10 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - Lockfiles, binários e ficheiros com mais de 1000 linhas alteradas começam fechados. Os de texto abrem com "show"; um binário diz "binary".
 - Ctrl+A seleciona só o ficheiro aberto e destaca só o que vai ser copiado: as linhas removidas não ficam destacadas. Ao copiar vem só o texto do ficheiro novo, sem linhas removidas, números nem sinais; num ficheiro apagado não há nada para copiar ([#6](https://github.com/0lavo/crivo/issues/6)).
 
+### Índice do Preview
+- Num Markdown formatado com 2 ou mais títulos (até ao 3.º nível), há um tracinho por título na margem esquerda, mais curto quanto menor o título; o da secção que se está a ler é maior e no realce.
+- Ao apontar, ou com o teclado, abre a lista dos títulos por cima do texto; escolher um leva lá.
+
 ### Comentários
 - Com linhas selecionadas num ficheiro aberto, alterado ou não, aparece "Comment" no canto de cima do código; a tecla C faz o mesmo ([#76](https://github.com/0lavo/crivo/issues/76)).
 - A caixa abre por baixo da última linha escolhida e empurra o código, sem o tapar: um só cartão, com as linhas, o campo sem moldura própria e, em baixo, "Cancel" e "Paste". Se estiver fora do ecrã, o primeiro Esc traz-na em vez de apagar o que se escreveu. Selecionar outras linhas fecha-a, ao largar o rato, e volta o "Comment"; o que se escreveu espera pela caixa seguinte. Um ficheiro que abriria fechado, com um comentário a meio, abre já aberto.

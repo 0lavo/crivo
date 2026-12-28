@@ -14,6 +14,7 @@
   import { startsClosed, type ChangedFile } from "./files";
   import { findInDiff, nearestLine, type Match } from "./find";
   import Markdown from "./Markdown.svelte";
+  import Outline from "./Outline.svelte";
   import { isMarkdown, startsInPreview } from "./markdown";
   import { nameParts } from "./paths";
   import { sameLine } from "./position";
@@ -376,16 +377,19 @@
       >
     </p>
   {:else if previewing}
-    <div
-      class="page"
-      tabindex="-1"
-      bind:this={page}
-      {@attach (node) => {
-        const at = untrack(() => (kept?.preview ? kept.at : undefined));
-        node.scrollTop = left.page ?? (at && "scroll" in at ? at.scroll : 0);
-      }}
-    >
-      <Markdown text={diff!.newText} />
+    <div class="preview">
+      {#if page}<Outline {page} text={diff!.newText} />{/if}
+      <div
+        class="page"
+        tabindex="-1"
+        bind:this={page}
+        {@attach (node) => {
+          const at = untrack(() => (kept?.preview ? kept.at : undefined));
+          node.scrollTop = left.page ?? (at && "scroll" in at ? at.scroll : 0);
+        }}
+      >
+        <Markdown text={diff!.newText} />
+      </div>
     </div>
   {:else if diff}
     <div
@@ -550,14 +554,21 @@
   }
 
   .editor,
-  .page {
+  .preview {
     flex: 1;
     min-height: 0;
   }
 
+  .preview {
+    position: relative;
+  }
+
+  /* The left margin holds the dashes of the outline. */
   .page {
+    box-sizing: border-box;
+    height: 100%;
     overflow: auto;
-    padding: 24px 30px 40px;
+    padding: 24px 30px 40px 56px;
   }
 
   /* The old numbers would repeat the new ones, and there are no signs. */
