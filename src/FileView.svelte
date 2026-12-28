@@ -52,15 +52,13 @@
   const added = $derived(diff?.changes.reduce((sum, c) => sum + c.toB - c.fromB, 0));
   const removed = $derived(diff?.changes.reduce((sum, c) => sum + c.toA - c.fromA, 0));
   let opened = $state(untrack(() => kept?.opened ?? false));
-  // Asked once: pasted or dropped, the Comment must not close the file again.
-  const drafted = untrack(() => drafts.has(file.path));
-  const closed = $derived(diff && !opened && startsClosed(file.path, added! + removed!, drafted));
+  const closed = $derived(diff && !opened && startsClosed(file.path, added! + removed!));
   /** Not part of the diff: a search result, only to read. */
   const unchanged = $derived(file.status === "unchanged");
   const name = $derived(nameParts(file.path));
   const done = $derived(blocks?.filter(Boolean).length ?? 0);
   let whole = $state(untrack(() => kept?.whole ?? false));
-  let shown = $state.raw<ReturnType<typeof showDiff>>();
+  let shown: ReturnType<typeof showDiff> | undefined;
   let show = $state<HTMLButtonElement>();
   let panel: HTMLElement;
 
@@ -78,8 +76,6 @@
   let draft = $state(saved?.text ?? "");
   let refused = $state(false);
   let note = $state<HTMLTextAreaElement>();
-  /** Holds the box, and is moved into the code, under the lines it is about. */
-  let holder = $state<HTMLElement>();
 
   let preview = $state(untrack(() => kept?.preview ?? startsInPreview(file.path, file.status, drafts.has(file.path))));
   /** A deleted file has no page to show. */
@@ -100,37 +96,19 @@
     about = picked;
     refused = false;
     await tick();
-    shown?.showBox(() => note?.focus({ preventScroll: true }));
+    note?.focus();
   }
 
   /** Whether there was a box to close; what was written is dropped. */
   export function closeComment() {
     // Out of sight in the preview: it is kept for the source.
     if (!about || previewing) return false;
-    // Scrolled away, what was written is not dropped unseen: the box is shown first.
-    if (draft && shown && !shown.boxInSight()) shown.showBox(() => note?.focus({ preventScroll: true }));
-    else drop();
-    return true;
-  }
-
-  function drop() {
     about = undefined;
     draft = "";
     drafts.delete(file.path);
     focus();
+    return true;
   }
-
-  /** Coming back to a half-written Comment, the file opens on it; a Refresh keeps the place. */
-  let arriving = untrack(() => Boolean(saved) && !kept);
-  $effect(() => {
-    if (!shown) return;
-    shown.setBox(about && holder, about?.last ?? 0);
-    if (arriving && about && holder) {
-      arriving = false;
-      // The keyboard stays where it is.
-      shown.showBox(() => {});
-    }
-  });
 
   $effect(() => {
     if (!about) return;
@@ -141,7 +119,7 @@
   function send() {
     if (!draft.trim() || blocked) return;
     refused = !oncomment(commentText(file.path, about!, draft));
-    if (!refused) drop();
+    if (!refused) closeComment();
   }
 
   export function selectAll() {
@@ -310,7 +288,45 @@
       </form>
     </div>
   {/if}
-  {#if picked && !about}
+  {#if about && !previewing}
+    <div class="anchor">
+      <form
+        class="comment"
+        aria-label="Comment for Claude Code"
+        onsubmit={(event) => {
+          event.preventDefault();
+          send();
+        }}
+      >
+        <label for="comment">
+          {about.first === about.last ? `Line ${about.first}` : `Lines ${about.first}-${about.last}`}
+        </label>
+        <textarea
+          id="comment"
+          bind:this={note}
+          bind:value={draft}
+          placeholder="What should Claude Code change?"
+          onkeydown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              event.stopPropagation();
+              closeComment();
+            } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+              event.preventDefault();
+              send();
+            }
+          }}
+        ></textarea>
+        <div class="actions">
+          <span role="status">
+            {blocked ?? (refused ? "Claude Code is not ready for it yet." : "Enter pastes it; you send it.")}
+          </span>
+          <button type="button" onclick={closeComment}>Cancel</button>
+          <button class="primary" disabled={Boolean(blocked) || !draft.trim()}>Paste</button>
+        </div>
+      </form>
+    </div>
+  {:else if picked}
     <div class="anchor">
       <!-- Pressed with the mouse, it must not take the selection away first. -->
       <button
@@ -323,47 +339,6 @@
       >
     </div>
   {/if}
-  <div class="parked">
-    <div class="slot" bind:this={holder}>
-      {#if about && !previewing}
-        <form
-          class="comment"
-          aria-label="Comment for Claude Code"
-          onsubmit={(event) => {
-            event.preventDefault();
-            send();
-          }}
-        >
-          <label for="comment">
-            {about.first === about.last ? `Line ${about.first}` : `Lines ${about.first}-${about.last}`}
-          </label>
-          <textarea
-            id="comment"
-            bind:this={note}
-            bind:value={draft}
-            placeholder="What should Claude Code change?"
-            onkeydown={(event) => {
-              if (event.key === "Escape") {
-                event.preventDefault();
-                event.stopPropagation();
-                closeComment();
-              } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
-                event.preventDefault();
-                send();
-              }
-            }}
-          ></textarea>
-          <div class="actions">
-            <span role="status">
-              {blocked ?? (refused ? "Claude Code is not ready for it yet." : "Enter pastes it; you send it.")}
-            </span>
-            <button type="button" onclick={closeComment}>Cancel</button>
-            <button class="primary" disabled={Boolean(blocked) || !draft.trim()}>Paste</button>
-          </div>
-        </form>
-      {/if}
-    </div>
-  </div>
   {#if closed}
     <p>
       <button
@@ -574,7 +549,8 @@
     height: 0;
   }
 
-  .ask {
+  .ask,
+  .comment {
     position: absolute;
     top: 4px;
     right: 20px;
@@ -591,24 +567,11 @@
     background: var(--open-file);
   }
 
-  .parked {
-    display: none;
-  }
-
-  /* Padding, not margin: the editor measures the box without its margins, and the line numbers under
-     it would be off. */
-  .slot {
-    padding: 6px 20px 10px 0;
-  }
-
-  /* Inside the code, which is in the code's font and keeps every space. */
   .comment {
-    max-width: 640px;
+    width: min(460px, calc(100% - 40px));
     border: 1px solid var(--separator);
     border-radius: 10px;
     background: var(--open-file);
-    font: 13px/1.5 "IBM Plex Sans", sans-serif;
-    white-space: normal;
   }
 
   .comment:has(textarea:focus) {
@@ -625,8 +588,8 @@
   .comment textarea {
     display: block;
     field-sizing: content;
-    width: 100%;
     box-sizing: border-box;
+    width: 100%;
     min-height: 3lh;
     max-height: 12lh;
     padding: 6px 12px;
@@ -636,12 +599,6 @@
     background: transparent;
     color: var(--text);
     font: 14px/1.5 "IBM Plex Sans", sans-serif;
-  }
-
-  /* With the whole file selected, the editor hides the selection of everything in it. */
-  .comment textarea::selection {
-    background: Highlight;
-    color: HighlightText;
   }
 
   .actions {
