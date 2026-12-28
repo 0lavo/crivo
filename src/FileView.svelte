@@ -13,6 +13,7 @@
   import { readDiff } from "./diff";
   import { startsClosed, type ChangedFile } from "./files";
   import { findInDiff, nearestLine, type Match } from "./find";
+  import Look from "./Look.svelte";
   import Markdown from "./Markdown.svelte";
   import Outline from "./Outline.svelte";
   import { isMarkdown, startsInPreview } from "./markdown";
@@ -222,6 +223,7 @@
         <span class="added">+{added}</span>
         <span class="removed">−{removed}</span>
       {/if}
+      {#if previewing && !closed}<Look />{/if}
       {#if markdown && !closed}
         <button
           class="toggle"
@@ -355,7 +357,7 @@
     <div class="preview">
       {#if page}<Outline {page} text={diff!.newText} />{/if}
       <div
-        class="page"
+        class="page reading"
         tabindex="-1"
         bind:this={page}
         {@attach (node) => {

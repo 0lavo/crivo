@@ -54,7 +54,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - Em baixo, separada por uma linha, a área "Reports": os subagentes que terminaram e cujo relatório está por ler, com o anel cheio de luz. O número conta só esses.
 - Quando leio um relatório e passo para outro agente, ele cai para um furo na área "Reports". Apontar ou focar mostra quem era; clicar abre. Há pelo menos 30 furos, 6 por linha, com scroll.
 - Um turno que acaba por um erro da API deixa o Claude Code como na minha vez, e não "a trabalhar".
-- Um subagente mostra-se só para ler: a tarefa, os passos e, no fim, o relatório tal como veio, sob "Report".
+- Um subagente mostra-se só para ler: a tarefa, o relatório formatado, sob "Report", e os passos. Nada do que ele escreveu corre nem é carregado.
 - Abaixo de 1440 px de janela, ou em "Code", tem 64 px e só os símbolos (2 furos por linha).
 - Com "reduzir movimento" do Windows nada se anima.
 
@@ -83,7 +83,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - Vê-se um de cada vez.
 - O cabeçalho tem o caminho, o estado, `+` e `−` e "Whole file"; por baixo, o motivo do mapa, que é o texto maior do cabeçalho.
 - O rodapé tem os blocos revistos, o próximo ficheiro e "Mark reviewed" (o mesmo que R). Com o ficheiro revisto, o botão diz "Next file" e há "Unmark" para desmarcar o ficheiro inteiro; com tudo revisto diz "All reviewed".
-- Um `.md` tem "Preview", que o mostra formatado. Sem alterações abre assim; alterado abre no diff. Em "Preview" não há rodapé, marcas nem comentários, porque o que foi apagado não aparece. Pesquisar volta ao texto. O plano é sempre formatado; os relatórios ficam como vieram.
+- Um `.md` tem "Preview", que o mostra formatado. Sem alterações abre assim; alterado abre no diff. Em "Preview" não há rodapé, marcas nem comentários, porque o que foi apagado não aparece. Pesquisar volta ao texto. O plano e os relatórios dos agentes são sempre formatados.
 - No formatado, o HTML do ficheiro aparece como texto (os comentários não aparecem), os links não se clicam (o endereço vê-se ao apontar) e as imagens dão o texto alternativo.
 - O código adapta-se à largura: as linhas compridas partem e não há scroll horizontal. A continuação não tem número, e copiar dá o texto original.
 - Números de linha antigos e novos, com uma barra verde ou vermelha ao lado e `+` e `−`, para não depender só da cor.
@@ -91,6 +91,10 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - Cores de sintaxe, contexto expansível e ficheiro inteiro.
 - Lockfiles, binários e ficheiros com mais de 1000 linhas alteradas começam fechados. Os de texto abrem com "show"; um binário diz "binary".
 - Ctrl+A seleciona só o ficheiro aberto e destaca só o que vai ser copiado: as linhas removidas não ficam destacadas. Ao copiar vem só o texto do ficheiro novo, sem linhas removidas, números nem sinais; num ficheiro apagado não há nada para copiar ([#6](https://github.com/0lavo/crivo/issues/6)).
+
+### Markdown formatado
+- O "Preview", o plano e os relatórios têm o aspeto de um README no GitHub: letra de 16 px sem serifa, títulos a negrito com uma linha nos dois primeiros níveis, código e tabelas em caixas, e "[ ]" e "[x]" como caixas que só se veem. O texto fica ao centro.
+- "Aa" escolhe o tamanho (70% a 200%, também com Ctrl + scroll sobre o texto), a largura ("narrow", "medium" ou "full") e a letra ("sans" ou "serif"). Vale para os três sítios e fica guardado.
 
 ### Índice do Preview
 - Num Markdown formatado com 2 ou mais títulos (até ao 3.º nível), há um tracinho por título na margem esquerda, mais curto quanto menor o título; o da secção que se está a ler é maior e no realce.

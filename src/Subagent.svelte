@@ -1,5 +1,7 @@
 <script lang="ts">
   import { clock, type Agent } from "./agents";
+  import Look from "./Look.svelte";
+  import Markdown from "./Markdown.svelte";
 
   type Props = {
     agent: Agent;
@@ -23,13 +25,15 @@
   <header>
     <h2>{agent.name}</h2>
     <span>{working ? `Working, ${took}` : `Finished in ${took}`}</span>
+    {#if agent.report}<Look />{/if}
   </header>
-  <div class="body">
+  <div class="body reading" tabindex="-1">
+    <div class="column">
     <p class="task">{agent.task}</p>
     {#if agent.report}
       <h3>Report</h3>
-      <!-- Text of an agent is only ever text. -->
-      <div class="report">{agent.report}</div>
+      <!-- Nothing an agent writes runs or loads: see markdown.ts. -->
+      <div class="report"><Markdown text={agent.report} /></div>
     {:else if !working}
       <p class="none">It handed over no report.</p>
     {/if}
@@ -46,6 +50,7 @@
         </li>
       {/each}
     </ol>
+    </div>
   </div>
   <p class="only">Read only. To change what it does, ask Claude Code.</p>
 </section>
@@ -87,6 +92,7 @@
   }
 
   header span {
+    margin-left: auto;
     font-size: 13px;
   }
 
@@ -96,6 +102,11 @@
     padding: 14px 24px;
     overflow: auto;
     overflow-wrap: anywhere;
+  }
+
+  .column {
+    max-width: var(--text-width, 1000px);
+    margin-inline: auto;
   }
 
   .task {
@@ -109,9 +120,14 @@
 
   .report {
     margin-bottom: 28px;
-    padding: 12px 0;
-    border-top: 1px solid var(--separator);
-    white-space: pre-wrap;
+  }
+
+  /* In a box, as a README on GitHub. */
+  .report :global(.markdown) {
+    box-sizing: border-box;
+    padding: 32px;
+    border: 1px solid var(--separator);
+    border-radius: 6px;
   }
 
   ol {

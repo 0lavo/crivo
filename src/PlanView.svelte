@@ -1,5 +1,6 @@
 <script lang="ts">
   import Markdown from "./Markdown.svelte";
+  import Look from "./Look.svelte";
 
   let { sections }: { sections: { title: string; body: string }[] } = $props();
   let content: HTMLElement;
@@ -14,12 +15,14 @@
 </script>
 
 <section aria-label="Plan">
-  <header><h2>Plan</h2></header>
-  <div bind:this={content} tabindex="-1">
-    {#each sections as { title, body }}
-      <h3>{title}</h3>
-      <Markdown text={body} />
-    {/each}
+  <header><h2>Plan</h2><Look /></header>
+  <div class="body reading" bind:this={content} tabindex="-1">
+    <div class="column">
+      {#each sections as { title, body }}
+        <h3>{title}</h3>
+        <Markdown text={body} />
+      {/each}
+    </div>
   </div>
 </section>
 
@@ -32,6 +35,8 @@
   }
 
   header {
+    display: flex;
+    justify-content: space-between;
     padding: 8px 12px;
     border-bottom: 1px solid var(--separator);
   }
@@ -43,11 +48,16 @@
     line-height: 24px;
   }
 
-  div {
+  .body {
     overflow-y: auto;
     padding: 0 24px 24px;
-    font: 17px/1.6 "Source Serif 4", serif;
     overflow-wrap: anywhere;
+  }
+
+  /* The titles keep to the left edge of the text. */
+  .column {
+    max-width: var(--text-width, 1000px);
+    margin-inline: auto;
   }
 
   h3 {

@@ -52,6 +52,13 @@ test("the block at the top of an agent's file shows as it is written", () => {
   assert.equal(renderMarkdown("---\ntext\n"), "<hr>\n<p>text</p>\n");
 });
 
+test("a task in a list shows as a box", () => {
+  const html = renderMarkdown("- [ ] open\n- [x] done\n\n[ ] not a task, `- [x]` neither\n");
+  assert.match(html, /<li class="task">☐ open<\/li>/);
+  assert.match(html, /<li class="task">☑ done<\/li>/);
+  assert.match(html, /<p>\[ \] not a task, <code>- \[x\]<\/code> neither<\/p>/);
+});
+
 test("Markdown files are told by their name", () => {
   assert.deepEqual(["README.md", "docs/A.MD", "notes.markdown", "md", "a.md.ts", "a.mdx"].map(isMarkdown), [
     true, true, true, false, false, false,

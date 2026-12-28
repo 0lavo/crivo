@@ -18,6 +18,19 @@ markdown.renderer.rules.link_close = () => "</span>";
 markdown.renderer.rules.image = (tokens, i) =>
   markdown.utils.escapeHtml(tokens[i].content ? `[image: ${tokens[i].content}]` : "[image]");
 
+// "[ ]" and "[x]" at the start of a list item are a task: a box to look at, not to click.
+markdown.core.ruler.after("inline", "tasks", ({ tokens }) => {
+  tokens.forEach((token, i) => {
+    const first = token.children?.[0];
+    if (first?.type !== "text" || tokens[i - 2]?.type !== "list_item_open") return;
+    const task = /^\[([ xX])\] /.exec(first.content);
+    if (!task) return;
+    first.content = (task[1] === " " ? "☐ " : "☑ ") + first.content.slice(task[0].length);
+    // Its box takes the place of the bullet.
+    tokens[i - 2].attrJoin("class", "task");
+  });
+});
+
 /** Markdown's own reading of the block between "---" at the top would be a rule and a heading. */
 const top = /^---\r?\n([\s\S]*?\r?\n)---(\r?\n|$)/;
 
