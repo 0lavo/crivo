@@ -7,7 +7,7 @@ markdown.renderer.rules.html_block = markdown.renderer.rules.html_inline = (toke
   onlyComments.test(tokens[i].content) ? "" : markdown.utils.escapeHtml(tokens[i].content);
 // Not a link: one click would take the app to that page.
 markdown.renderer.rules.link_open = (tokens, i) =>
-  `<span class="link" title="${markdown.utils.escapeHtml(tokens[i].attrGet("href") ?? "")}">`;
+  `<span class="link" title="${markdown.utils.escapeHtml(String(tokens[i].attrGet("href") ?? ""))}">`;
 markdown.renderer.rules.link_close = () => "</span>";
 markdown.renderer.rules.image = (tokens, i) =>
   markdown.utils.escapeHtml(tokens[i].content ? `[image: ${tokens[i].content}]` : "[image]");
