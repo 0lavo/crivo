@@ -81,6 +81,8 @@
   const markdown = $derived(isMarkdown(file.path) && Boolean(diff?.newText));
   const previewing = $derived(preview && markdown);
   let page = $state<HTMLElement | null>();
+  /** Where the reading was in each, before going to the other. */
+  let left: { source?: Position; page?: number } = {};
 
   /** Whether the formatted page is on screen: it has no removed lines, so nothing is marked on it. */
   export function isPreviewing() {
@@ -193,11 +195,13 @@
 
   /** How to draw the editor: where the reading was, in the text as it is now. */
   function start(text: string) {
-    const at = kept?.preview ? undefined : kept?.at;
+    const held = kept?.preview ? undefined : kept?.at;
+    // Left for the preview a moment ago: the same text, so the same line.
+    const at = left.source ?? (held && "line" in held ? { line: sameLine(kept!.text, text, held.line), offset: held.offset } : held);
     return {
       blocks: blocks?.length ? { reviewed: blocks, onmark: onblock! } : undefined,
       whole: unchanged || whole,
-      at: at && "line" in at ? { line: sameLine(kept!.text, text, at.line), offset: at.offset } : at,
+      at,
       onselect: (lines: Picked | undefined) => (picked = lines),
     };
   }
@@ -217,6 +221,8 @@
           class="toggle"
           aria-pressed={previewing}
           onclick={() => {
+            if (previewing) left.page = page!.scrollTop;
+            else left.source = shown?.position();
             preview = !previewing;
             // Both are about lines of the source.
             finding = false;
@@ -345,7 +351,7 @@
       bind:this={page}
       {@attach (node) => {
         const at = untrack(() => (kept?.preview ? kept.at : undefined));
-        if (at && "scroll" in at) node.scrollTop = at.scroll;
+        node.scrollTop = left.page ?? (at && "scroll" in at ? at.scroll : 0);
       }}
     >
       <Markdown text={diff!.newText} />
