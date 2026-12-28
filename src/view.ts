@@ -667,8 +667,6 @@ export function showDiff(
 
   return {
     position,
-    /** The whole lines the selection touches, for a Comment. */
-    selected: () => selectedLines(view.state.doc, view.state.selection.main.from, view.state.selection.main.to),
     step,
     markBlock,
     setReviewed,
