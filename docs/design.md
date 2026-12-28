@@ -37,7 +37,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - Não há hooks `SessionEnd` a esperar (verificado no meu PC): o Claude Code termina de imediato.
 
 ### Ícone
-- Uma grelha de 3 × 3 furos que desenha um C: em cima e em baixo os três acesos, no meio só o da esquerda. Fundo `#0a0b0d`, acesos `#dcdee1`, apagados só com contorno `#34383e`. Os cantos do fundo têm um raio de 22% do lado e fora deles é transparente.
+- Uma grelha de 3 × 3 furos que desenha um C: em cima e em baixo os três acesos, no meio só o da esquerda. Fundo `#0a0b0d`, acesos `#ffffff`, apagados só com contorno `#34383e`. Os cantos do fundo têm um raio de 22% do lado e fora deles é transparente.
 - A 16, 24 e 32 px os dois apagados saem e os acesos são maiores, para o C se ler. A grelha ocupa o centro do fundo, com margem à volta.
 - As fontes são `src-tauri/icons/icon.svg` e `icon-small.svg`; `node src-tauri/icons/make.mjs` gera os tamanhos.
 
@@ -140,7 +140,7 @@ A direção continua a ser a "Route": o Mapa da diff é um percurso, uma linha v
 - Cada ficheiro numa entrada: pasta mais discreta e nome, na mesma linha. Nomes compridos partem a linha nas barras, nunca dentro da extensão, e nunca são cortados.
 - Os ficheiros por rever mostram o motivo do mapa por baixo. Os revistos ficam esbatidos, na mesma posição, sem o motivo.
 - O estado (new, deleted, renamed) aparece em texto neutro; "changed" não se escreve na lista.
-- Linha vertical com um ponto por ficheiro: cheio = revisto, anel = aberto, vazio = por rever. O contador "4 of 12" fica ao lado do título "Diff map".
+- Linha vertical com um ponto por ficheiro: cheio = revisto, anel = aberto, vazio = por rever. O ponto revisto e a linha já preenchida são no [realce](#realce), e o ponto revisto é um pouco maior. O contador "4 of 12" fica ao lado do título "Diff map".
 - Um ficheiro revisto que está aberto tem o anel com o centro cheio. Um que mudou depois de marcado volta a ter o ponto vazio e o motivo, com "changed since you reviewed it".
 - O "Plan" fica por cima do "Diff map", fora da linha e sem ponto.
 - O ficheiro aberto tem fundo cinzento e diz "1 of 3 blocks reviewed".
@@ -182,10 +182,8 @@ A direção continua a ser a "Route": o Mapa da diff é um percurso, uma linha v
 | Furos vazios | `#34383e` | `#c9cdd2` |
 | Ficheiro aberto | `#22252a` | `#e9ebee` |
 | Agente escolhido | `#22252a` | `#dfe2e6` |
-| Realce: precisa de mim | `#ffffff` | `#000000` |
-| Botão principal: fundo | `#f1f2f4` | `#1b1d20` |
+| Realce | `#ffffff` | `#1b1d20` |
 | Botão principal: texto | `#0f1012` | `#ffffff` |
-| Botão principal: ao apontar | `#ffffff` | `#000000` |
 | Selecionado com Ctrl+A | `#1f3d61` | `#cfe1fb` |
 | Adicionado: fundo | `#13291d` | `#e1f3e6` |
 | Adicionado: barra | `#45b36b` | `#2a8f4c` |
@@ -198,6 +196,13 @@ A direção continua a ser a "Route": o Mapa da diff é um percurso, uma linha v
 | Sintaxe: comentários | `#a9aeb5` | `#5d636b` |
 | Sintaxe: tipos | `#b5cde8` | `#2c4f78` |
 | Sintaxe: funções | `#ffffff` | `#1b1d20` |
+
+#### Realce
+
+No tema escuro é um branco de luz, plano: sem brilho, sombra, gradiente nem raios à volta. No claro é o escuro do texto, porque branco sobre branco não se vê.
+
+- Aparece no símbolo e no nome "crivo", nos revistos (o ponto e a linha do Diff map e as caixas de bloco), no anel "precisa de mim" e no arco "a trabalhar" dos agentes e no botão principal, que ao apontar leva 10% da cor do seu texto.
+- Como não há branco mais claro do que `#ffffff`, as bolinhas do símbolo e do nome, os pontos revistos, o anel e o arco são um pouco maiores, para o branco se notar.
 
 ## Aceite por agora
 
@@ -219,3 +224,5 @@ Como o resto do que fica fora, pode voltar se aparecer uma user story que o just
 - **Atualização automática do ecrã:** o texto saltava durante a leitura.
 - **Lista compacta toda em letra de código:** mostrava mais linhas, mas sem os motivos e com o nome comprido cortado.
 - **Página espaçosa com letra grande:** calma, mas com poucas linhas de código à vista.
+- **Uma cor própria para o Crivo** (o amarelo do grão, `#FFD65C`, ou cores à escolha nas Settings): vi na app e não gostei.
+- **Efeito de luz no realce** (brilho, sombra ou raios à volta): não gostei.
