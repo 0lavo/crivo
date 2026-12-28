@@ -7,3 +7,7 @@ export function currentSection(tops: number[], atEnd: boolean) {
   if (atEnd) return tops.length - 1;
   return Math.max(0, tops.findLastIndex((top) => top <= REACHED));
 }
+
+/** How far to scroll a list `height` high so that the item at `top` shows: as little as it takes. */
+export const inSight = (scroll: number, height: number, top: number, size: number) =>
+  Math.min(top, Math.max(scroll, top + size - height));

@@ -1,11 +1,18 @@
 <script lang="ts">
-  import { currentSection } from "./outline";
+  import { currentSection, inSight } from "./outline";
 
   /** `page` scrolls and holds the formatted `text`. */
   let { page, text }: { page: HTMLElement; text: string } = $props();
 
   let headings = $state.raw<HTMLElement[]>([]);
   let current = $state(0);
+  let list = $state<HTMLElement>();
+
+  // With more headings than fit, the lit one must not be left out of sight.
+  $effect(() => {
+    const item = list?.querySelectorAll("li")[current];
+    if (list && item) list.scrollTop = inSight(list.scrollTop, list.clientHeight, item.offsetTop, item.offsetHeight);
+  });
 
   /** How far a heading is under the top of what is seen. */
   const below = (heading: HTMLElement) => heading.getBoundingClientRect().top - page.getBoundingClientRect().top;
@@ -25,7 +32,7 @@
 </script>
 
 {#if headings.length > 1}
-  <nav aria-label="Sections">
+  <nav aria-label="Sections" bind:this={list}>
     <ul>
       {#each headings as heading, i (i)}
         <li>
