@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addExtra, chosenAfterStart, conversationName, renameExtra, termId, type Extra, type Program } from "../src/terminals.ts";
+import { addExtra, chosenAfterStart, conversationName, renameExtra, talkingTo, termId, type Extra, type Program } from "../src/terminals.ts";
 
 const added = (...programs: Program[]) => programs.reduce<Extra[]>(addExtra, []);
 const names = (list: Extra[]) => list.map((extra) => extra.name);
@@ -53,4 +53,14 @@ test("the conversation's name is read from the title Claude Code gives its termi
   for (const other of ["C:\\Users\\x\\.local\\bin\\claude.exe", "claude", "Claude Code"]) {
     assert.equal(conversationName(other), undefined);
   }
+});
+
+test("a Comment goes to the agent last on screen", () => {
+  const [codex, shell] = added("codex", "shell");
+  assert.equal(talkingTo([codex, shell], termId(codex), undefined), codex.key);
+  // A shell takes none, and a report is read for the agent already in use.
+  assert.equal(talkingTo([codex, shell], termId(shell), codex.key), codex.key);
+  assert.equal(talkingTo([codex, shell], "a1b2", codex.key), codex.key);
+  // Back on screen by whatever way: F6, or closing a shell.
+  assert.equal(talkingTo([codex, shell], "main", codex.key), undefined);
 });

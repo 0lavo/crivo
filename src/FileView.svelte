@@ -98,13 +98,14 @@
     return previewing;
   }
 
-  /** Opens the box on the selected lines. */
+  /** Opens the box on the selected lines; `false` if there are none. */
   export function comment() {
-    if (previewing) return void quote?.comment();
-    if (!picked || blocked) return;
+    if (previewing) return quote?.comment() ?? false;
+    if (!picked || blocked) return false;
     about = picked;
     onwrite();
     card!.focus();
+    return true;
   }
 
   /** Whether there was a box to close; what was written is dropped. */

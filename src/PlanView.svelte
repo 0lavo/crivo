@@ -17,7 +17,7 @@
   let quote = $state<Quote>();
 
   export function comment() {
-    quote?.comment();
+    return quote?.comment() ?? false;
   }
 
   export function closeComment() {

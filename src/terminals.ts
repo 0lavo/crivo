@@ -32,5 +32,15 @@ export function conversationName(title: string) {
   return name === "Claude Code" ? "" : name;
 }
 
+/**
+ * The key of the agent of "New" a Comment goes to, once `chosen` is on screen; nothing for Claude
+ * Code itself. A shell or a report leaves it as `before`.
+ */
+export function talkingTo(list: Extra[], chosen: string, before: number | undefined) {
+  if (chosen === "main") return;
+  const extra = list.find((extra) => termId(extra) === chosen);
+  return extra && extra.program !== "shell" ? extra.key : before;
+}
+
 export const renameExtra = (list: Extra[], key: number, name: string) =>
   list.map((extra) => (extra.key === key && name.trim() ? { ...extra, name: name.trim() } : extra));

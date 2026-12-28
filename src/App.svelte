@@ -17,7 +17,7 @@
   import Settings from "./Settings.svelte";
   import { loadIgnored, type State } from "./ignore";
   import Ignored from "./Ignored.svelte";
-  import { afterReview, forCrivo, neighbour, nextPending, shortcut, underList, type Action } from "./keys";
+  import { afterReview, forCrivo, neighbour, nextPending, shortcut, underList, type Action, boxOrder } from "./keys";
   import { clampDivide, defaultDivide, loadDivide, loadView, saveDivide, saveView, startedIn, type View } from "./layout";
   import Menu from "./Menu.svelte";
   import { reviewedBlocks, reviewState } from "./marks";
@@ -28,7 +28,7 @@
   import Start from "./Start.svelte";
   import Subagent from "./Subagent.svelte";
   import TerminalPane from "./TerminalPane.svelte";
-  import { addExtra, chosenAfterStart, conversationName, renameExtra, termId, type Extra, type Program } from "./terminals";
+  import { addExtra, chosenAfterStart, conversationName, renameExtra, talkingTo, termId, type Extra, type Program } from "./terminals";
   import TitleBar from "./TitleBar.svelte";
   import Icon from "./Icon.svelte";
   import Tree from "./Tree.svelte";
@@ -198,6 +198,16 @@
     target ? (target.open ? undefined : `${target.name} is not running.`) : pasteBlocked(main, Boolean(started)),
   );
   let report = $state<Subagent>();
+  // Whatever put it on screen: a pick, F6 or a terminal closed.
+  $effect(() => {
+    const next = chosen;
+    talking = talkingTo(extras, next, untrack(() => talking));
+  });
+  /** The boxes a key pressed on `target` may act on, those on screen. */
+  const boxes = (target: EventTarget | null) =>
+    boxOrder(shown, target instanceof Element && Boolean(target.closest(".agent"))).map((side) =>
+      side === "report" ? report : view,
+    );
 
   /** Into that agent's input, on screen to be read and sent; the focus stays where it was. */
   function comment(text: string) {
@@ -311,10 +321,6 @@
   function pick(id: string) {
     if (id !== chosen) claude.leave(chosen);
     chosen = id;
-    const picked = extras.find((extra) => termId(extra) === id);
-    // A shell takes no Comment, and a report is read for the agent already in use.
-    if (id === "main") talking = undefined;
-    else if (picked && picked.program !== "shell") talking = picked.key;
     if (shown === "changes") show("both");
     // A subagent's page is only read.
     if (id === "main" || id.startsWith("term:")) tick().then(focusTerminal);
@@ -439,7 +445,7 @@
       return;
     }
     if (event.key === "Escape") {
-      if (report?.closeComment() || view?.closeComment()) event.preventDefault();
+      if (boxes(event.target).some((box) => box?.closeComment())) event.preventDefault();
       else if (view && "closeFind" in view && view.closeFind()) event.preventDefault();
       else if (searching) closeSearch();
     } else if (!typing(event.target) && event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "a") {
@@ -459,10 +465,7 @@
     else if (action === "bothViews") show("both");
     else if (action === "changesView") show("changes");
     else if (action === "switch") leave(inTerminal);
-    // A report is beside the agent, the files and the plan beside the changes.
-    else if (action === "comment") {
-      if (!(shown !== "changes" && report?.comment()) && shown !== "agent") view?.comment();
-    }
+    else if (action === "comment") boxes(event.target).some((box) => box?.comment());
     else if (action === "search") searchRepository();
     // With only the agent on screen, a key must not mark what is not seen.
     else if (shown !== "agent") act(action);
