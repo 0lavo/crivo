@@ -100,7 +100,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - Vai para a caixa do Claude Code principal **sem ser enviado**, e vários juntam-se. Depois de colados, o Crivo não os guarda. O Claude Code mostra o que foi colado recolhido, como "[Pasted text #1 +7 lines]".
 - Um comentário a meio fica enquanto o projeto estiver aberto. Ao voltar ao ficheiro, ou depois de um "Refresh", a caixa reabre se as linhas forem as mesmas; se mudaram, o texto aparece na próxima caixa aberta nesse ficheiro. "Cancel" e Esc apagam-no.
 - Do ficheiro só passam texto, linhas novas e tabs: um carácter de controlo podia terminar a colagem e carregar em teclas.
-- Bloqueado com "Needs you" (uma colagem numa pergunta respondia-lhe) e sem o Claude Code a correr. Com só o código à vista, passa para "Both"; o foco fica no código.
+- Bloqueado com "Needs you" (uma colagem numa pergunta respondia-lhe) e com o Claude Code parado. Se ele ainda não arrancou (em "Code"), abrir a caixa passa para "Both", que o arranca. Ao colar com só o código à vista, passa para "Both"; o foco fica no código.
 
 ### Marcas de revisto
 - Uma por bloco, para uma correção não obrigar a reler o ficheiro inteiro ([#13](https://github.com/0lavo/crivo/issues/13)). Um ficheiro com blocos está revisto quando todos estão. Um sem blocos (binário, só mudança de nome) marca-se inteiro, pelo conteúdo.
