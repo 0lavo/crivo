@@ -1053,7 +1053,7 @@
   }
 
   .route li.reviewed::before {
-    background: var(--text);
+    background: var(--accent);
   }
 
   /* One dot per file, centred on its first line: empty to review, a ring when open, full when
@@ -1077,7 +1077,12 @@
     background: var(--open-file);
   }
 
+  /* A little larger than the others, on the same centre: more of the white shows. */
   li.reviewed::after {
+    top: 10px;
+    left: 12px;
+    width: 12px;
+    height: 12px;
     border-color: var(--accent);
     background: var(--accent);
   }

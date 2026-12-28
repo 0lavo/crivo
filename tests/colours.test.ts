@@ -7,12 +7,10 @@ const css = readFileSync(new URL("../src/app.css", import.meta.url), "utf8");
 /** The declarations of the rule that starts with `selector`. */
 const rule = (selector: string) => css.split(`${selector} {`)[1]?.split("}")[0] ?? "";
 
-/** A colour as the accent's rule leaves it in one theme: its own, or else the one of `:root`. */
-function colour(name: string, theme: "dark" | "light", accent = "light") {
-  const of = (block: string) => new RegExp(`--${name}: ([^;]+);`).exec(block)?.[1];
-  const value = (accent !== "light" && of(rule(`:root[data-accent="${accent}"]`))) || of(rule(":root")) || "";
-  const both = /^light-dark\((.+), (.+)\)$/.exec(value);
-  return both ? both[theme === "light" ? 1 : 2] : value;
+/** A colour of `:root` in one theme. */
+function colour(name: string, theme: "dark" | "light") {
+  const value = new RegExp(`--${name}: light-dark\\((.+), (.+)\\);`).exec(rule(":root"));
+  return value?.[theme === "light" ? 1 : 2] ?? "";
 }
 
 function contrast(a: string, b: string) {
@@ -25,17 +23,11 @@ function contrast(a: string, b: string) {
   return (high + 0.05) / (low + 0.05);
 }
 
-test("the two whites of light in the dark theme, and the light theme as before", () => {
-  const expected = [
-    ["light", "dark", "#ffffff", "#0f1012"],
-    ["light", "light", "#1b1d20", "#ffffff"],
-    ["warm", "dark", "#fff3d6", "#0f1012"],
-    ["warm", "light", "#1b1d20", "#ffffff"],
-  ] as const;
-  for (const [accent, theme, main, text] of expected) {
-    assert.equal(colour("accent", theme, accent), main, `${accent} ${theme}`);
-    assert.equal(colour("accent-text", theme, accent), text, `${accent} ${theme}`);
-    assert.ok(contrast(main, text) >= 4.5, `${accent} ${theme}`);
+test("the accent is the white of light in the dark theme, and the dark of before in the light one", () => {
+  for (const [theme, main, text] of [["dark", "#ffffff", "#0f1012"], ["light", "#1b1d20", "#ffffff"]] as const) {
+    assert.equal(colour("accent", theme), main, theme);
+    assert.equal(colour("accent-text", theme), text, theme);
+    assert.ok(contrast(main, text) >= 4.5, theme);
   }
 });
 

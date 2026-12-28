@@ -47,10 +47,6 @@
   --function: light-dark(#1b1d20, #ffffff);
 }
 
-:root[data-accent="warm"] {
-  --accent: light-dark(#1b1d20, #fff3d6);
-}
-
 :root[data-theme="dark"] {
   color-scheme: dark;
 }

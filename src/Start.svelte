@@ -45,7 +45,7 @@
       </defs>
       <rect width="3000" height="364" fill="url(#holes)" />
       {#each dots as { x, y, delay } (`${x}:${y}`)}
-        <circle class="dot" cx={x} cy={y} r="9.5" style="animation-delay: {delay}ms" />
+        <circle class="dot" cx={x} cy={y} r="10.5" style="animation-delay: {delay}ms" />
       {/each}
     </svg>
   </div>

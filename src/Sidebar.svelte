@@ -356,12 +356,12 @@
 
   circle.needs {
     stroke: var(--accent);
-    stroke-width: 3;
+    stroke-width: 3.5;
   }
 
   .arc {
     stroke: var(--accent);
-    stroke-width: 2;
+    stroke-width: 2.5;
     stroke-linecap: round;
     transform-origin: center;
   }
