@@ -10,6 +10,7 @@
   import { closingQuestion, type Leaving } from "./closing";
   import { confirm } from "./confirm";
   import type { ChangedFile } from "./files";
+  import { nameParts } from "./paths";
   import FileView from "./FileView.svelte";
   import type { Draft } from "./comment";
   import { beep, loadSettings, saveSettings } from "./settings";
@@ -508,7 +509,7 @@
 <svelte:window onkeydown={keys} />
 
 {#snippet item(file: ChangedFile, why: string | null)}
-  {const slash = $derived(file.path.lastIndexOf("/") + 1)}
+  {const name = $derived(nameParts(file.path))}
   {const review = $derived(reviewState(marks, file))}
   <li class={[review, file === selected && "open"]}>
     <button
@@ -521,7 +522,7 @@
       oncontextmenu={(event) => fileMenu(event, file)}
       onkeydown={(event) => menuKey(event) && fileMenu(event, file)}
     >
-      <span class="folder">{file.path.slice(0, slash)}</span>{file.path.slice(slash)}
+      <span class="folder">{#each name.folders as folder, i (i)}{folder}<wbr />{/each}</span><span class="file-name">{name.stem}<span class="extension">{name.extension}</span></span>
       {#if file.status !== "changed"}<span class="status">{file.status}</span>{/if}
       {#if file === selected && file.blocks?.length}
         {const total = $derived(file.blocks.length)}
@@ -1148,7 +1149,10 @@
     color: var(--secondary);
   }
 
-  nav,
+  nav {
+    width: 280px;
+  }
+
   .sheet > :global(aside) {
     width: 345px;
   }
@@ -1238,7 +1242,7 @@
 
     /* Names have no dots to shrink to: the project keeps room for them. */
     nav.of-project {
-      width: min(345px, 45cqi);
+      width: min(280px, 45cqi);
     }
 
     nav.of-map .sides {

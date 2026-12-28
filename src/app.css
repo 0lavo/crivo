@@ -140,6 +140,16 @@ button kbd {
   color: light-dark(#000000, #ffffff);
 }
 
+/* A path breaks after a folder; the name moves down whole, and its extension is never cut. */
+.file-name {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.extension {
+  white-space: nowrap;
+}
+
 /* Where the keyboard is. The editor draws its own, around the whole of it. */
 :focus-visible:not(.cm-content) {
   outline: 2px solid var(--text);

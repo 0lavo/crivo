@@ -119,7 +119,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - Em "Agent" o aviso não aparece, porque não há nada a ser lido. Ao voltar a ver o código ("Both" ou "Code"), o que mudou entra sozinho, no mesmo ficheiro e na mesma linha ([#73](https://github.com/0lavo/crivo/issues/73)).
 - A app verifica a cada 5 segundos, só a ler, e pára com a janela minimizada. Contam os commits, os ficheiros novos, novas edições a um ficheiro já alterado, a troca de branch, a mudança do merge-base e o `.crivo/revisao.md`.
 - Ao atualizar, mantêm-se o ficheiro aberto, a vista (inteiro ou dobrado) e a linha do ficheiro novo que estava no topo, mesmo que tenham entrado linhas acima; se foi apagada, a mais próxima. Se o ficheiro aberto deixou de ter alterações, a app diz. Se a atualização falhar, fica o ecrã anterior e o aviso mostra o erro.
-- A review faz-se toda pelo teclado. A lista de atalhos vê-se na app ("?" ou o botão "Shortcuts", na barra de título) e o foco é visível: o código em foco tem uma moldura.
+- A review faz-se toda pelo teclado. A lista de atalhos vê-se na app ("?" ou o botão "Shortcuts", na barra de título) e o foco é visível: o código em foco tem uma moldura cinzenta.
 - J e K: ficheiro seguinte e anterior, pela ordem da lista, parando nas pontas. N: próximo por rever, dando a volta ao fim da lista; se não houver nenhum, fica onde está. R: marca como revisto e vai para o próximo por rever. P: Plan.
 - "." e ",": bloco seguinte e anterior, que fica assinalado e perto do topo. B: marca o bloco assinalado e avança. Se ele estiver fora do ecrã, o B só leva ao bloco que vem a seguir ao que está à vista, sem marcar nada.
 - Os atalhos funcionam com o foco no código, que é só de leitura, e não disparam numa caixa de texto nem com Ctrl ou Alt. Com uma lista aberta por cima (atalhos, ignorados, Settings ou um menu), só o "?" passa, e o Esc fecha a lista. Ao mudar de ficheiro pelo teclado, o foco vai para o código (ou para o "show" de um ficheiro fechado).
@@ -137,7 +137,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 A direção continua a ser a "Route": o Mapa da diff é um percurso, uma linha vertical que se preenche à medida que revejo, com o motivo de cada ficheiro por rever. A paleta é neutra para a cor ficar no código; verde e vermelho são só da diff. Os agentes usam o mesmo vocabulário: anéis e furos de um crivo.
 
 #### Percurso
-- Cada ficheiro numa entrada: pasta mais discreta e nome, na mesma linha. Nomes compridos partem a linha e nunca são cortados.
+- Cada ficheiro numa entrada: pasta mais discreta e nome, na mesma linha. Nomes compridos partem a linha nas barras, nunca dentro da extensão, e nunca são cortados.
 - Os ficheiros por rever mostram o motivo do mapa por baixo. Os revistos ficam esbatidos, na mesma posição, sem o motivo.
 - O estado (new, deleted, renamed) aparece em texto neutro; "changed" não se escreve na lista.
 - Linha vertical com um ponto por ficheiro: cheio = revisto, anel = aberto, vazio = por rever. O contador "4 of 12" fica ao lado do título "Diff map".
@@ -150,7 +150,7 @@ A direção continua a ser a "Route": o Mapa da diff é um percurso, uma linha v
 #### Medidas
 - Barra de título: 46 px. A folha das alterações tem cantos de 9 px em cima, à esquerda.
 - Lateral: 224 px; 64 px abaixo de 1440 px de janela ou em "Code". Furos de 16 px.
-- Diff map: 345 px; só pontos (60 px) quando a folha tem menos de 880 px.
+- Diff map: 280 px; só pontos (60 px) quando a folha tem menos de 880 px.
 - Divisão: entre 20% e 78%.
 - Mínimo da janela: 960×600.
 - Marca por bloco: uma caixa na margem, na primeira linha do bloco. Não entra na ordem do Tab: pelo teclado há o B.
@@ -158,9 +158,9 @@ A direção continua a ser a "Route": o Mapa da diff é um percurso, uma linha v
 
 #### Tipografia
 - Código, terminal e caminhos: IBM Plex Mono, sem ligaduras, para `!==` aparecer como está escrito. No código e no terminal, 14 px; no código, com linha de 24 px.
-- Motivos do mapa: Source Serif 4, 15 px na lista e 21 a 26 px no cabeçalho (conforme a largura da janela), para distinguir o texto do Agente do código.
+- Motivos do mapa: Source Serif 4, 15 px na lista e 17 px no cabeçalho, para distinguir o texto do Agente do código.
 - Botões e etiquetas: IBM Plex Sans, 13 a 14 px.
-- A escala é curta e sem meios pixels: 11 (teclas), 13, 14, 15, 17, 26 e 38, mais o motivo do cabeçalho.
+- A escala é curta e sem meios pixels: 11 (teclas), 13, 14, 15, 17, 26 e 38.
 - Ctrl com + e − aumenta e diminui tudo; Ctrl+0 repõe. Não fica guardado.
 - O que termina alguma coisa nunca é o botão destacado: tem borda e texto vermelhos.
 - Área de clique de 20 px ou mais, também nos furos e na divisão, que se desenham mais pequenos.

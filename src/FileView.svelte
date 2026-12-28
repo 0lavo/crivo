@@ -15,6 +15,7 @@
   import { findInDiff, nearestLine, type Match } from "./find";
   import Markdown from "./Markdown.svelte";
   import { isMarkdown, startsInPreview } from "./markdown";
+  import { nameParts } from "./paths";
   import { sameLine } from "./position";
   import { showDiff } from "./view";
 
@@ -54,7 +55,7 @@
   const closed = $derived(diff && !opened && startsClosed(file.path, added! + removed!));
   /** Not part of the diff: a search result, only to read. */
   const unchanged = $derived(file.status === "unchanged");
-  const slash = $derived(file.path.lastIndexOf("/") + 1);
+  const name = $derived(nameParts(file.path));
   const done = $derived(blocks?.filter(Boolean).length ?? 0);
   let whole = $state(untrack(() => kept?.whole ?? false));
   let shown: ReturnType<typeof showDiff> | undefined;
@@ -210,7 +211,7 @@
 <section aria-label={file.path} tabindex="-1" bind:this={panel}>
   <header>
     <div class="line">
-      <h2><span class="folder">{file.path.slice(0, slash)}</span>{file.path.slice(slash)}</h2>
+      <h2><span class="folder">{#each name.folders as folder, i (i)}{folder}<wbr />{/each}</span><span class="file-name">{name.stem}<span class="extension">{name.extension}</span></span></h2>
       <span class="status">{file.status}{file.old_path ? ` from ${file.old_path}` : ""}</span>
       {#if !unchanged && diff}
         <span class="added">+{added}</span>
@@ -411,7 +412,7 @@
   }
 
   header {
-    padding: 16px 30px;
+    padding: 12px 30px;
     border-bottom: 1px solid var(--separator);
   }
 
@@ -424,7 +425,11 @@
     align-content: center;
   }
 
+  /* It gives way before the buttons drop to a line of their own. */
   h2 {
+    flex: 1 1 240px;
+    min-width: 0;
+    max-width: max-content;
     margin: 0;
     font: 14px/24px "IBM Plex Mono", monospace;
     overflow-wrap: anywhere;
@@ -463,11 +468,11 @@
 
   /* The largest text of the header: why the file changed comes before how. */
   .reason {
-    max-width: 46ch;
-    margin: 8px 0 0;
+    max-width: 64ch;
+    margin: 6px 0 0;
     padding: 0;
     color: var(--text);
-    font: clamp(21px, 1.4vw, 26px)/1.3 "Source Serif 4", serif;
+    font: 17px/1.4 "Source Serif 4", serif;
     text-wrap: pretty;
   }
 
