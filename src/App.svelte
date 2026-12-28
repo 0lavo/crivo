@@ -413,8 +413,9 @@
   function keys(event: KeyboardEvent) {
     // A reload of the page would end the session. In the terminal, Claude Code has had the key by now.
     if (event.key === "F5" || (event.ctrlKey && event.key.toLowerCase() === "r")) event.preventDefault();
-    // In a menu or a list on top, the keys are its own.
-    if (event.target instanceof Element && event.target.closest("[popover]")) return;
+    // In a menu or a list on top, the keys are its own. Not in the shortcuts: "?" still closes them.
+    const list = event.target instanceof Element && event.target.closest("[popover]");
+    if (list && list !== help) return;
     const inTerminal = event.target instanceof Element && Boolean(event.target.closest(".xterm"));
     // Claude Code's keys are its own.
     if (inTerminal && !forCrivo(event)) return;
@@ -596,7 +597,8 @@
       <button class="danger" value="yes">{question?.yes}</button>
     </form>
   </dialog>
-  <div id="shortcuts" class="shortcuts" popover bind:this={help}>
+  <!-- svelte-ignore a11y_autofocus (left in the code, the editor would have the keys before this page) -->
+  <div id="shortcuts" class="shortcuts" popover tabindex="-1" autofocus bind:this={help}>
     <h2>Shortcuts</h2>
     <dl>
       <dt><kbd>Ctrl+O</kbd></dt>
