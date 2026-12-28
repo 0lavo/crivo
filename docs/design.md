@@ -93,8 +93,9 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 ### Comentários
 - Com linhas selecionadas num ficheiro aberto, alterado ou não, aparece "Comment" no canto de cima do código; a tecla C faz o mesmo ([#76](https://github.com/0lavo/crivo/issues/76)).
 - Na caixa, Enter cola, Shift+Enter faz uma linha nova e Esc cancela. O que se cola diz o caminho, as linhas, o trecho (linhas inteiras), o texto e "Change only this part.".
-- Se a seleção toca num bloco com linhas removidas, vão também, à parte, como "Removed before line N:". Para o que só foi apagado basta selecionar a linha ao lado ([#77](https://github.com/0lavo/crivo/issues/77)).
-- Vai para a caixa do Claude Code principal **sem ser enviado**, e vários juntam-se. O Crivo não os guarda. O Claude Code mostra o que foi colado recolhido, como "[Pasted text #1 +7 lines]".
+- Se a seleção toca num bloco com linhas removidas, vão também, à parte, como "Removed before line N:", ou "Removed at the end of the file:" se não houver linha a seguir. Para o que só foi apagado basta selecionar a linha ao lado ([#77](https://github.com/0lavo/crivo/issues/77)).
+- Vai para a caixa do Claude Code principal **sem ser enviado**, e vários juntam-se. Depois de colados, o Crivo não os guarda. O Claude Code mostra o que foi colado recolhido, como "[Pasted text #1 +7 lines]".
+- Um comentário a meio fica enquanto o projeto estiver aberto. Ao voltar ao ficheiro, ou depois de um "Refresh", a caixa reabre se as linhas forem as mesmas; se mudaram, o texto aparece na próxima caixa aberta nesse ficheiro. "Cancel" e Esc apagam-no.
 - Do ficheiro só passam texto, linhas novas e tabs: um carácter de controlo podia terminar a colagem e carregar em teclas.
 - Bloqueado com "Needs you" (uma colagem numa pergunta respondia-lhe) e sem o Claude Code a correr. Com só o código à vista, passa para "Both"; o foco fica no código.
 
@@ -119,7 +120,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - A review faz-se toda pelo teclado. A lista de atalhos vê-se na app ("?" ou o botão "Shortcuts", na barra de título) e o foco é visível: o código em foco tem uma moldura.
 - J e K: ficheiro seguinte e anterior, pela ordem da lista, parando nas pontas. N: próximo por rever, dando a volta ao fim da lista; se não houver nenhum, fica onde está. R: marca como revisto e vai para o próximo por rever. P: Plan.
 - "." e ",": bloco seguinte e anterior, que fica assinalado e perto do topo. B: marca o bloco assinalado e avança. Se ele estiver fora do ecrã, o B só leva ao bloco que vem a seguir ao que está à vista, sem marcar nada.
-- Os atalhos funcionam com o foco no código, que é só de leitura, e não disparam numa caixa de texto nem com Ctrl ou Alt. Ao mudar de ficheiro pelo teclado, o foco vai para o código (ou para o "show" de um ficheiro fechado).
+- Os atalhos funcionam com o foco no código, que é só de leitura, e não disparam numa caixa de texto nem com Ctrl ou Alt. Com uma lista aberta por cima (atalhos, ignorados, Settings ou um menu), só o "?" passa, e o Esc fecha a lista. Ao mudar de ficheiro pelo teclado, o foco vai para o código (ou para o "show" de um ficheiro fechado).
 - Ctrl+F procura no ficheiro e Ctrl+Shift+F no repositório. Nos dois o texto é literal e não distingue maiúsculas. Escape fecha.
 - No ficheiro, a barra fica por cima do código, sem o empurrar. Enter e Shift+Enter passam ao resultado seguinte e anterior. Conta também as linhas removidas e abre a barra que esconda um resultado. Num ficheiro fechado, só depois do "show".
 - No repositório, o painel fica no lugar do Diff map, agrupado por ficheiro. Só procura ao carregar em Enter, uma procura de cada vez, e mostra no máximo 1000 resultados, dizendo quando há mais. Entram os ficheiros novos e ficam de fora os ignorados e os binários. Um ficheiro que está no Git mas corresponde ao `.gitignore` (`git add -f`) também não aparece, por causa do `git grep --untracked`.

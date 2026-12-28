@@ -32,7 +32,7 @@ export function claudeSession<Snapshot>(outside: Outside<Snapshot>) {
   let claude: Claude = { session: newSession(), running: false };
   const follower = () => autoPlan(outside.snapshot, outside.changes, outside.ignored);
   let follow = follower();
-  /** Counts each start and exit: what is owed to an earlier one changes nothing after it. */
+  /** Counts each start, exit and turn cut short: what is owed to an earlier one changes nothing after it. */
   let life = 0;
 
   function set(patch: Partial<Claude>) {
@@ -56,6 +56,8 @@ export function claudeSession<Snapshot>(outside: Outside<Snapshot>) {
       set({ running: yes, session: yes ? claude.session : apply(claude.session, { event: "Stop", running: [] }, outside.now()) });
     },
     async hook(hook: Hook) {
+      // A subagent's own error or interruption leaves Claude Code at work.
+      if (!hook.agent && (hook.event === "Interrupt" || hook.event === "StopFailure")) life++;
       const mine = life;
       const before = claude.session.state;
       set({ session: apply(claude.session, hook, outside.now()) });

@@ -50,6 +50,16 @@ export function shortcut(
   return press.repeat && (action === "review" || action === "block") ? undefined : action;
 }
 
+/**
+ * What becomes of a key pressed outside a list open on top. "block": it must not reach what is under
+ * the list. Nothing: left as it is, so that Escape closes the list.
+ */
+export function underList(press: Parameters<typeof shortcut>[0]): "help" | "block" | undefined {
+  const action = shortcut(press, false);
+  if (action === "help") return action;
+  if (action || (press.ctrlKey && press.key.toLowerCase() === "a")) return "block";
+}
+
 /** With the focus in the terminal, only the way out of it and the views are not Claude Code's. */
 export function forCrivo(press: Parameters<typeof shortcut>[0]): boolean {
   const action = shortcut(press, true);

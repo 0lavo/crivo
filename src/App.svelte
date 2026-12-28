@@ -11,11 +11,12 @@
   import { confirm } from "./confirm";
   import type { ChangedFile } from "./files";
   import FileView from "./FileView.svelte";
+  import type { Draft } from "./comment";
   import { beep, loadSettings, saveSettings } from "./settings";
   import Settings from "./Settings.svelte";
   import { loadIgnored, type State } from "./ignore";
   import Ignored from "./Ignored.svelte";
-  import { afterReview, forCrivo, neighbour, nextPending, shortcut, type Action } from "./keys";
+  import { afterReview, forCrivo, neighbour, nextPending, shortcut, underList, type Action } from "./keys";
   import { clampDivide, defaultDivide, loadDivide, loadView, saveDivide, saveView, startedIn, type View } from "./layout";
   import Menu from "./Menu.svelte";
   import { reviewedBlocks, reviewState } from "./marks";
@@ -308,6 +309,11 @@
   }
 
   const root = $derived(repository?.root);
+  /** Half-written Comments: they last as long as the project is open. */
+  const drafts = $derived.by(() => {
+    void root;
+    return new Map<string, Draft>();
+  });
   // Another folder: in "Changes" no new `claude` starts to clear the last one's agents. An effect,
   // to run after the old terminal is gone: what it reads while torn down is still the old session.
   $effect(() => {
@@ -407,14 +413,20 @@
   function keys(event: KeyboardEvent) {
     // A reload of the page would end the session. In the terminal, Claude Code has had the key by now.
     if (event.key === "F5" || (event.ctrlKey && event.key.toLowerCase() === "r")) event.preventDefault();
-    // In a menu or a list on top, the keys are its own.
-    if (event.target instanceof Element && event.target.closest("[popover]")) return;
+    // In a menu or a list on top, the keys are its own. Not in the shortcuts: "?" still closes them.
+    const list = event.target instanceof Element && event.target.closest("[popover]");
+    if (list && list !== help) return;
     const inTerminal = event.target instanceof Element && Boolean(event.target.closest(".xterm"));
     // Claude Code's keys are its own.
     if (inTerminal && !forCrivo(event)) return;
-    // The list of shortcuts closes itself.
+    // A click on an empty part of a list leaves the focus outside it, over what it covers.
+    if (document.querySelector("[popover]:popover-open")) {
+      const does = underList(event);
+      if (does) event.preventDefault();
+      if (does === "help") help.togglePopover();
+      return;
+    }
     if (event.key === "Escape") {
-      if (help.matches(":popover-open")) return;
       if (view && "closeComment" in view && view.closeComment()) event.preventDefault();
       else if (view && "closeFind" in view && view.closeFind()) event.preventDefault();
       else if (searching) closeSearch();
@@ -585,7 +597,8 @@
       <button class="danger" value="yes">{question?.yes}</button>
     </form>
   </dialog>
-  <div id="shortcuts" class="shortcuts" popover bind:this={help}>
+  <!-- svelte-ignore a11y_autofocus (left in the code, the editor would have the keys before this page) -->
+  <div id="shortcuts" class="shortcuts" popover tabindex="-1" autofocus bind:this={help}>
     <h2>Shortcuts</h2>
     <dl>
       <dt><kbd>Ctrl+O</kbd></dt>
@@ -816,6 +829,7 @@
             blocks={reviewedBlocks(marks, file)}
             onblock={(index, reviewed) => markBlock(file, index, reviewed)}
             {blocked}
+            {drafts}
             oncomment={comment}
           />
         {/key}

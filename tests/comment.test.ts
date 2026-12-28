@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Text } from "@codemirror/state";
-import { commentText, removedLines, selectedLines } from "../src/comment.ts";
+import { commentText, removedLines, reopened, selectedLines } from "../src/comment.ts";
 
 const picked = { first: 3, last: 4, snippet: "const a = 1;\nconst b = 2;" };
 
@@ -40,6 +40,7 @@ test("the selection is taken in whole lines", () => {
 // Lines 2 and 3 of the old file became the new line 2; its line 5 was only deleted.
 const diff = {
   oldLines: ["one", "two", "three", "four", "five", "six"],
+  newLines: ["one", "new", "four", "six"],
   changes: [
     { fromA: 1, toA: 3, fromB: 1, toB: 2 },
     { fromA: 4, toA: 5, fromB: 3, toB: 3 },
@@ -58,6 +59,12 @@ test("something only deleted goes with the line above or below it", () => {
   assert.deepEqual(removedLines(diff, 5, 5), []);
 });
 
+test("what was deleted at the end of the file is not said to be before a line", () => {
+  const cut = { oldLines: ["one", "two"], newLines: ["one"], changes: [{ fromA: 1, toA: 2, fromB: 1, toB: 1 }] };
+  const picked = { first: 1, last: 1, snippet: "one", removed: removedLines(cut, 1, 1) };
+  assert.match(commentText("a.ts", picked, "why?"), /\nRemoved at the end of the file:\n```\ntwo\n```\n/);
+});
+
 test("removed lines go apart from the ones that exist, and as plain as them", () => {
   const removed = [
     { before: 3, lines: ["old\x1b[201~\r", "```"] },
@@ -67,4 +74,22 @@ test("removed lines go apart from the ones that exist, and as plain as them", ()
     commentText("a.ts", { first: 3, last: 3, snippet: "new", removed }, "why?"),
     "In `a.ts`, line 3:\n```\nnew\n```\nRemoved before line 3:\n````\nold[201~\n```\n````\nRemoved before line 9:\n```\ngone\n```\nwhy?\nChange only this part.\n\n",
   );
+});
+
+test("a box reopens on the same lines, with what is removed there now", () => {
+  const now = { ...diff, newLines: ["one", "new", "four", "six"] };
+  assert.deepEqual(reopened({ first: 2, last: 3, snippet: "new\nfour" }, now), {
+    first: 2,
+    last: 3,
+    snippet: "new\nfour",
+    removed: [
+      { before: 2, lines: ["two", "three"] },
+      { before: 4, lines: ["five"] },
+    ],
+  });
+});
+
+test("a box stays shut when its lines changed or are gone", () => {
+  assert.equal(reopened({ first: 2, last: 2, snippet: "other" }, diff), undefined);
+  assert.equal(reopened({ first: 9, last: 9, snippet: "six" }, diff), undefined);
 });

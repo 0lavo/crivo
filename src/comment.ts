@@ -11,6 +11,9 @@ export type Picked = {
   removed?: ReturnType<typeof removedLines>;
 };
 
+/** What was being written about a file, while its view is not on screen. */
+export type Draft = { about: Picked; text: string };
+
 /** Only text, new lines and tabs: an escape from the file would end the paste, and the rest be typed. */
 const plain = (text: string) => text.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "");
 
@@ -24,7 +27,7 @@ function fenced(text: string) {
 
 export function commentText(path: string, { first, last, snippet, removed = [] }: Picked, comment: string) {
   const lines = first === last ? `line ${first}` : `lines ${first}-${last}`;
-  const gone = removed.map((block) => `Removed before line ${block.before}:\n${fenced(block.lines.join("\n"))}`);
+  const gone = removed.map((block) => `Removed ${block.before ? `before line ${block.before}` : "at the end of the file"}:\n${fenced(block.lines.join("\n"))}`);
   return `In \`${plain(path)}\`, ${lines}:\n${fenced(snippet)}${gone.join("")}${plain(comment).trim()}\nChange only this part.\n\n`;
 }
 
@@ -37,8 +40,19 @@ export function selectedLines(doc: Text, from: number, to: number): Picked | und
   return { first: first.number, last: last.number, snippet: doc.sliceString(first.from, last.to) };
 }
 
+/** The box on `about` again, if its lines still read the same. */
+export function reopened(about: Picked, diff: Pick<Diff, "oldLines" | "newLines" | "changes">): Picked | undefined {
+  const { first, last, snippet } = about;
+  if (diff.newLines.slice(first - 1, last).join("\n") !== snippet) return;
+  return { ...about, removed: removedLines(diff, first, last) };
+}
+
 /** What was removed from the blocks that lines `first`–`last` touch, as `readDiff` numbers them. */
-export function removedLines({ oldLines, changes }: Pick<Diff, "oldLines" | "changes">, first: number, last: number) {
+export function removedLines(
+  { oldLines, newLines, changes }: Pick<Diff, "oldLines" | "newLines" | "changes">,
+  first: number,
+  last: number,
+) {
   return changes
     .filter((c) => {
       if (c.toA === c.fromA) return false;
@@ -46,5 +60,6 @@ export function removedLines({ oldLines, changes }: Pick<Diff, "oldLines" | "cha
       if (c.toB === c.fromB) return c.fromB >= first - 1 && c.fromB <= last;
       return c.fromB < last && c.toB > first - 1;
     })
-    .map((c) => ({ before: c.fromB + 1, lines: oldLines.slice(c.fromA, c.toA) }));
+    // Past the last line there is none to name.
+    .map((c) => ({ before: c.fromB < newLines.length ? c.fromB + 1 : undefined, lines: oldLines.slice(c.fromA, c.toA) }));
 }
