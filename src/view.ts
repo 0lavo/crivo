@@ -578,6 +578,20 @@ export function showDiff(
     });
   }
 
+  function tell(state: EditorState) {
+    const { from, to } = state.selection.main;
+    const picked = selectedLines(state.doc, from, to);
+    start.onselect?.(picked && { ...picked, removed: removedLines(diff, picked.first, picked.last) });
+  }
+  // A selection is told once the button is let go: closing the box under a drag would move the code.
+  let pressed = false;
+  let dragged = false;
+  function release() {
+    pressed = false;
+    if (dragged) tell(view.state);
+    dragged = false;
+  }
+
   const view = new EditorView({
     parent,
     doc: current,
@@ -590,9 +604,8 @@ export function showDiff(
       selecting,
       EditorView.updateListener.of((update) => {
         if (update.selectionSet) {
-          const { from, to } = update.state.selection.main;
-          const picked = selectedLines(update.state.doc, from, to);
-          start.onselect?.(picked && { ...picked, removed: removedLines(diff, picked.first, picked.last) });
+          if (pressed) dragged = true;
+          else tell(update.state);
         }
         follow();
         if (sought) repaint();
@@ -660,6 +673,11 @@ export function showDiff(
     });
   }
   if (at) goTo(at);
+
+  // Ahead of the editor, which selects on the press itself.
+  view.contentDOM.addEventListener("pointerdown", (event) => (pressed = event.button === 0), true);
+  document.addEventListener("pointerup", release);
+  document.addEventListener("pointercancel", release);
 
   view.scrollDOM.addEventListener("scroll", () => {
     follow();
@@ -747,6 +765,8 @@ export function showDiff(
       document.removeEventListener("copy", copy, true);
       document.removeEventListener("cut", copy, true);
       document.removeEventListener("selectionchange", elsewhere);
+      document.removeEventListener("pointerup", release);
+      document.removeEventListener("pointercancel", release);
       cancelAnimationFrame(painting);
       cancelAnimationFrame(aligning);
       resized.disconnect();

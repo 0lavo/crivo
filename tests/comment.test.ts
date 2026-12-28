@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Text } from "@codemirror/state";
-import { commentText, removedLines, reopened, selectedLines } from "../src/comment.ts";
+import { commentText, elsewhere, removedLines, reopened, selectedLines } from "../src/comment.ts";
 
 const picked = { first: 3, last: 4, snippet: "const a = 1;\nconst b = 2;" };
 
@@ -92,4 +92,12 @@ test("a box reopens on the same lines, with what is removed there now", () => {
 test("a box stays shut when its lines changed or are gone", () => {
   assert.equal(reopened({ first: 2, last: 2, snippet: "other" }, diff), undefined);
   assert.equal(reopened({ first: 9, last: 9, snippet: "six" }, diff), undefined);
+});
+
+test("a box gives way to a selection of other lines, not to none or the same", () => {
+  const about = { first: 3, last: 5, snippet: "" };
+  assert.equal(elsewhere(about, undefined), false);
+  assert.equal(elsewhere(about, { first: 3, last: 5, snippet: "" }), false);
+  assert.equal(elsewhere(about, { first: 10, last: 12, snippet: "" }), true);
+  assert.equal(elsewhere(about, { first: 3, last: 6, snippet: "" }), true);
 });

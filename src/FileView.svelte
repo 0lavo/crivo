@@ -9,7 +9,7 @@
 
 <script lang="ts">
   import { tick, untrack } from "svelte";
-  import { commentText, reopened, type Draft, type Picked } from "./comment";
+  import { commentText, elsewhere, reopened, type Draft, type Picked } from "./comment";
   import { readDiff } from "./diff";
   import { startsClosed, type ChangedFile } from "./files";
   import { findInDiff, nearestLine, type Match } from "./find";
@@ -213,7 +213,11 @@
       blocks: blocks?.length ? { reviewed: blocks, onmark: onblock! } : undefined,
       whole: unchanged || whole,
       at,
-      onselect: (lines: Picked | undefined) => (picked = lines),
+      onselect: (lines: Picked | undefined) => {
+        picked = lines;
+        // The box gives way to the button for the new lines; what was written waits for the next box.
+        if (about && elsewhere(about, lines)) about = undefined;
+      },
     };
   }
 </script>
@@ -308,7 +312,7 @@
     </div>
   {/if}
   <div class="parked">
-    <div bind:this={holder}>
+    <div class="slot" bind:this={holder}>
       {#if about && !previewing}
         <form
           class="comment"
@@ -579,10 +583,15 @@
     display: none;
   }
 
+  /* Padding, not margin: the editor measures the box without its margins, and the line numbers under
+     it would be off. */
+  .slot {
+    padding: 6px 20px 10px 0;
+  }
+
   /* Inside the code, which is in the code's font and keeps every space. */
   .comment {
     max-width: 640px;
-    margin: 6px 20px 10px 0;
     border: 1px solid var(--separator);
     border-radius: 10px;
     background: var(--open-file);
@@ -605,7 +614,8 @@
     display: block;
     field-sizing: content;
     width: 100%;
-    min-height: 4lh;
+    box-sizing: border-box;
+    min-height: 3lh;
     max-height: 12lh;
     padding: 6px 12px;
     border: 0;

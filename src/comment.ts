@@ -40,6 +40,10 @@ export function selectedLines(doc: Text, from: number, to: number): Picked | und
   return { first: first.number, last: last.number, snippet: doc.sliceString(first.from, last.to) };
 }
 
+/** Whether other lines than the box is about were selected. */
+export const elsewhere = (about: Picked, lines: Picked | undefined) =>
+  Boolean(lines) && (lines!.first !== about.first || lines!.last !== about.last);
+
 /** The box on `about` again, if its lines still read the same. */
 export function reopened(about: Picked, diff: Pick<Diff, "oldLines" | "newLines" | "changes">): Picked | undefined {
   const { first, last, snippet } = about;
