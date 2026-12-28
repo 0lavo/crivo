@@ -45,7 +45,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - Um botão "New" logo por baixo do último agente com nome e acima dos furos; com muitos, a lista faz scroll e o botão fica à vista. Na lateral estreita é um "+", com o nome ao apontar. O botão direito na lateral abre o mesmo menu.
 - "Terminal" abre um PowerShell (o `pwsh`, se houver) na pasta do projeto. "Agent ›" mostra os agentes encontrados no PC (Claude Code e Codex) e abre o escolhido num terminal novo, na mesma pasta.
 - Cada um fica na lateral com nome e "Open" ou "Closed". "Working", "Your turn", "Needs you" e os subagentes são só do Claude principal; os outros não recebem os hooks do Crivo.
-- Passa-se de uns para os outros sem perder o que têm escrito. Muda-se o nome com o botão direito, Shift+F10, F2 ou duplo clique; fecha-se com o "×" ou pelo menu.
+- Passa-se de uns para os outros sem perder o que têm escrito. Muda-se o nome com o botão direito, Shift+F10, F2 ou duplo clique; fecha-se com o "×" ou pelo menu. O Claude Code principal também se renomeia, mas não se fecha: sem nome meu, mostra o que ele dá à conversa no título do terminal (o dele ou o do "/rename") e, enquanto não houver, "Claude Code". Apagar o meu nome volta ao dele.
 - "Agents N" conta o Claude Code, os subagentes a trabalhar e os agentes do "New". Os PowerShell não contam, nem os subagentes que já terminaram.
 - Dois agentes na mesma pasta podem misturar alterações, e o Crivo não diz quem fez o quê.
 

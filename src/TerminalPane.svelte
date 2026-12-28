@@ -24,6 +24,8 @@
     paths: string[];
     onopen: (path: string) => void;
     onrunning: (running: boolean) => void;
+    /** The title its program gave the terminal. */
+    ontitle?: (title: string) => void;
     /** A new `claude` is being started: what was known of the last one is gone. */
     onstart?: () => void;
     /** What the running one tells through its hooks. */
@@ -33,7 +35,7 @@
     /** Takes the keyboard as soon as it is there. */
     focused?: boolean;
   };
-  let { program, size, title, folder, paths, onopen, onrunning, onstart, onhook, status, focused }: Props = $props();
+  let { program, size, title, folder, paths, onopen, onrunning, onstart, onhook, ontitle, status, focused }: Props = $props();
 
   let box: HTMLElement;
   let terminal: Terminal | undefined;
@@ -189,6 +191,7 @@
       term.open(box);
       fit.fit();
       term.onData(send);
+      term.onTitleChange((title) => ontitle?.(title));
       term.onResize(({ cols, rows }) => {
         if (session !== undefined) invoke("terminal_resize", { id: session, cols, rows });
       });
@@ -276,6 +279,7 @@
   }
 
   header span {
+    flex-shrink: 0;
     overflow: hidden;
     color: var(--secondary);
     font-size: 13px;
@@ -284,6 +288,8 @@
 
   h2 {
     margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-size: 14px;
     font-weight: normal;
   }

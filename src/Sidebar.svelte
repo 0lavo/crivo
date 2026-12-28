@@ -10,8 +10,8 @@
     /** Open questions: a subagent with one needs the person. */
     asks: Ask[];
     selected: string;
-    /** Claude Code's own line, and its ring. */
-    main: { line: string; ring: "needs" | "working" | "off" };
+    /** Claude Code's own name, line and ring. */
+    main: { name: string; line: string; ring: "needs" | "working" | "off" };
     /** The terminals "New" opened. */
     extras: Extra[];
     now: number;
@@ -23,13 +23,15 @@
     onnew: (program: Program) => void;
     onclose: (key: number) => void;
     onrename: (key: number, name: string) => void;
+    /** "" goes back to the name Claude Code gives itself. */
+    onrenamemain: (name: string) => void;
   };
-  let { agents, asks, selected, main, extras, now, narrow, onpick, installed, onnew, onclose, onrename }: Props =
+  let { agents, asks, selected, main, extras, now, narrow, onpick, installed, onnew, onclose, onrename, onrenamemain }: Props =
     $props();
 
   const subagents = $derived(places(agents));
   const rows = $derived([
-    { id: "main", name: "Claude Code", time: "", line: main.line, ring: main.ring },
+    { id: "main", name: main.name, time: "", line: main.line, ring: main.ring },
     ...subagents.working.map((agent) => ({
       id: agent.id,
       name: agent.name,
@@ -82,38 +84,41 @@
     );
   }
 
-  function rowMenu(event: MouseEvent | KeyboardEvent, extra: Extra) {
+  /** A row that can be renamed: a terminal of "New", or the main Claude Code, which never closes. */
+  function rowMenu(event: MouseEvent | KeyboardEvent, extra?: Extra) {
     event.preventDefault();
     event.stopPropagation();
     pointed = undefined;
     const row = event.currentTarget as HTMLElement;
-    menu.show(
-      [
-        { label: "Rename", onpick: () => rename(row, extra) },
-        { label: "Close", onpick: () => onclose(extra.key) },
-      ],
-      row,
-      pointer(event),
-    );
+    const close = extra ? [{ label: "Close", onpick: () => onclose(extra.key) }] : [];
+    menu.show([{ label: "Rename", onpick: () => rename(row, extra) }, ...close], row, pointer(event));
   }
 
-  /** The terminal being renamed, and where its box goes: over the row, in both widths. */
-  let renaming = $state.raw<{ key: number; name: string; top: number; left: number }>();
+  function rowKey(event: KeyboardEvent, extra?: Extra) {
+    if (event.key === "F2") rename(event.currentTarget as HTMLElement, extra);
+    else if (menuKey(event)) rowMenu(event, extra);
+  }
+
+  /** The row being renamed, and where its box goes: over the row, in both widths. */
+  let renaming = $state.raw<{ key?: number; name: string; top: number; left: number }>();
   let box = $state<HTMLInputElement>();
 
-  async function rename(row: HTMLElement, extra: Extra) {
+  async function rename(row: HTMLElement, extra?: Extra) {
     const { top, left } = row.getBoundingClientRect();
-    renaming = { key: extra.key, name: extra.name, top, left };
+    renaming = { key: extra?.key, name: extra?.name ?? main.name, top, left };
     await tick();
     box?.select();
   }
 
   function renamed(keep: boolean) {
     if (!renaming) return;
-    const { key } = renaming;
+    const { key, name: before } = renaming;
     const name = box!.value;
     renaming = undefined;
-    if (keep) onrename(key, name);
+    // Left as it was, the main one goes on following its conversation.
+    if (!keep || name === before) return;
+    if (key === undefined) onrenamemain(name);
+    else onrename(key, name);
   }
 
   /** The reports already read, in the order they were. */
@@ -155,6 +160,9 @@
       aria-current={selected === row.id}
       aria-label="{row.name}, {row.says ?? states[row.ring]}: {row.line}"
       onclick={() => onpick(row.id)}
+      ondblclick={(event) => row.id === "main" && rename(event.currentTarget)}
+      oncontextmenu={(event) => row.id === "main" && rowMenu(event)}
+      onkeydown={(event) => row.id === "main" && rowKey(event)}
       onpointerenter={(event) => point(event, row.id)}
       onpointerleave={() => (pointed = undefined)}
       onfocus={(event) => point(event, row.id)}
@@ -189,10 +197,7 @@
           onclick={() => onpick(idOf(extra))}
           ondblclick={(event) => rename(event.currentTarget, extra)}
           oncontextmenu={(event) => rowMenu(event, extra)}
-          onkeydown={(event) => {
-            if (event.key === "F2") rename(event.currentTarget, extra);
-            else if (menuKey(event)) rowMenu(event, extra);
-          }}
+          onkeydown={(event) => rowKey(event, extra)}
           onpointerenter={(event) => point(event, idOf(extra))}
           onpointerleave={() => (pointed = undefined)}
           onfocus={(event) => point(event, idOf(extra))}

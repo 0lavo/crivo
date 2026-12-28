@@ -28,7 +28,7 @@
   import Start from "./Start.svelte";
   import Subagent from "./Subagent.svelte";
   import TerminalPane from "./TerminalPane.svelte";
-  import { addExtra, chosenAfterStart, renameExtra, termId, type Extra, type Program } from "./terminals";
+  import { addExtra, chosenAfterStart, conversationName, renameExtra, termId, type Extra, type Program } from "./terminals";
   import TitleBar from "./TitleBar.svelte";
   import Icon from "./Icon.svelte";
   import Tree from "./Tree.svelte";
@@ -98,6 +98,10 @@
   const running = $derived(main.running);
   /** What is on screen: "main" for Claude Code, a subagent, or "term:" and a terminal's key. */
   let chosen = $state("main");
+  /** The main Claude Code's name: the person's, else what it calls the conversation. */
+  let givenName = $state("");
+  let ownName = $state("");
+  const mainName = $derived(givenName || ownName || "Claude Code");
   /** For the time the agents have been at work. */
   let now = $state(Date.now());
   const small = matchMedia("(max-width: 1439px)");
@@ -148,6 +152,7 @@
         if (repository && opened.root !== repository.root) {
           if (!(await mayEnd("folder"))) return false;
           extras = [];
+          givenName = "";
         }
         searching = false;
         return true;
@@ -222,6 +227,7 @@
     if (!(await project.close(() => mayEnd("project")))) return;
     tip = undefined;
     extras = [];
+    givenName = "";
     chosen = "main";
     searching = false;
   }
@@ -284,6 +290,7 @@
 
   function newClaude() {
     claude.start();
+    ownName = "";
     chosen = chosenAfterStart(extras, chosen);
   }
 
@@ -645,7 +652,7 @@
       agents={session.agents}
       asks={session.asks}
       selected={chosen}
-      main={shownMain}
+      main={{ ...shownMain, name: mainName }}
       {extras}
       {now}
       {narrow}
@@ -654,6 +661,7 @@
       onnew={newTerminal}
       onclose={closeTerminal}
       onrename={(key, name) => (extras = renameExtra(extras, key, name))}
+      onrenamemain={(name) => (givenName = name.trim())}
     />
     <div class="body" bind:this={body}>
     {#if started === repository.root}
@@ -665,13 +673,14 @@
               bind:this={agent}
               program="main"
               size={settings.terminalSize}
-              title="Claude Code"
+              title={mainName}
               folder={repository.root}
               paths={repository.files.map((file) => file.path)}
               onopen={openNamed}
               onrunning={claude.running}
               onstart={newClaude}
               onhook={hooked}
+              ontitle={(title) => (ownName = conversationName(title) ?? ownName)}
               status={shownMain.line}
             />
           {/key}
