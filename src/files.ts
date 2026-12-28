@@ -30,8 +30,10 @@ const lockfiles = new Set([
   "packages.lock.json",
 ]);
 
-/** Noise: the file is listed where it is, and its lines wait for "show". */
-export function startsClosed(path: string, changedLines: number): boolean {
+/** Noise: the file is listed where it is, and its lines wait for "show". Not with a half-written
+    Comment, whose box is drawn among the lines. */
+export function startsClosed(path: string, changedLines: number, drafted = false): boolean {
+  if (drafted) return false;
   return changedLines > 1000 || lockfiles.has(path.slice(path.lastIndexOf("/") + 1));
 }
 

@@ -51,3 +51,9 @@ test("a Plan that was rewritten while being read waits for Refresh", () => {
   // Not on screen: nothing of it is being read.
   assert.equal(showsByItself(0, undefined, true), true);
 });
+
+// Closed, there is no editor to draw the box in: it would be out of sight, and Escape would drop it.
+test("a file with a half-written Comment does not start closed", () => {
+  assert.equal(startsClosed("yarn.lock", 1, true), false);
+  assert.equal(startsClosed("src/a.ts", 1001, true), false);
+});

@@ -52,7 +52,9 @@
   const added = $derived(diff?.changes.reduce((sum, c) => sum + c.toB - c.fromB, 0));
   const removed = $derived(diff?.changes.reduce((sum, c) => sum + c.toA - c.fromA, 0));
   let opened = $state(untrack(() => kept?.opened ?? false));
-  const closed = $derived(diff && !opened && startsClosed(file.path, added! + removed!));
+  // Asked once: pasted or dropped, the Comment must not close the file again.
+  const drafted = untrack(() => drafts.has(file.path));
+  const closed = $derived(diff && !opened && startsClosed(file.path, added! + removed!, drafted));
   /** Not part of the diff: a search result, only to read. */
   const unchanged = $derived(file.status === "unchanged");
   const name = $derived(nameParts(file.path));
