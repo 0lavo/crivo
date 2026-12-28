@@ -3,8 +3,12 @@ import MarkdownIt from "markdown-it";
 // HTML is parsed only to tell comments apart: none of it goes through as written.
 const markdown = new MarkdownIt({ html: true });
 const onlyComments = /^\s*(<!--(?:(?!-->)[\s\S])*-->\s*)+$/;
-markdown.renderer.rules.html_block = markdown.renderer.rules.html_inline = (tokens, i) =>
-  onlyComments.test(tokens[i].content) ? "" : markdown.utils.escapeHtml(tokens[i].content);
+const asText = (html: string) => (onlyComments.test(html) ? "" : markdown.utils.escapeHtml(html));
+markdown.renderer.rules.html_inline = (tokens, i) => asText(tokens[i].content);
+markdown.renderer.rules.html_block = (tokens, i) => {
+  const text = asText(tokens[i].content);
+  return text && `<pre><code>${text}</code></pre>\n`;
+};
 // Not a link: one click would take the app to that page.
 markdown.renderer.rules.link_open = (tokens, i) =>
   `<span class="link" title="${markdown.utils.escapeHtml(String(tokens[i].attrGet("href") ?? ""))}">`;

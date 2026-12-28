@@ -83,6 +83,8 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - Vê-se um de cada vez.
 - O cabeçalho tem o caminho, o estado, `+` e `−` e "Whole file"; por baixo, o motivo do mapa, que é o texto maior do cabeçalho.
 - O rodapé tem os blocos revistos, o próximo ficheiro e "Mark reviewed" (o mesmo que R). Com o ficheiro revisto, o botão diz "Next file" e há "Unmark" para desmarcar o ficheiro inteiro; com tudo revisto diz "All reviewed".
+- Um `.md` tem "Preview", que o mostra formatado. Sem alterações abre assim; alterado abre no diff. Em "Preview" não há rodapé, marcas nem comentários, porque o que foi apagado não aparece. Pesquisar volta ao texto. O plano é sempre formatado; os relatórios ficam como vieram.
+- No formatado, o HTML do ficheiro aparece como texto (os comentários não aparecem), os links não se clicam (o endereço vê-se ao apontar) e as imagens dão o texto alternativo.
 - O código adapta-se à largura: as linhas compridas partem e não há scroll horizontal. A continuação não tem número, e copiar dá o texto original.
 - Números de linha antigos e novos, com uma barra verde ou vermelha ao lado e `+` e `−`, para não depender só da cor.
 - As duas colunas de números têm sempre a mesma largura: a do maior número de linha das duas versões, com um mínimo de 4 algarismos.

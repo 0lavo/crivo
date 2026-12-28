@@ -65,5 +65,9 @@ _Avoid_: Files (é o título da lista quando não há Mapa da diff), explorador
 O que o utilizador escreve sobre umas linhas de código para pedir uma mudança ao Claude principal. Fica na caixa do Claude Code até o utilizador o enviar; o Crivo não o guarda.
 _Avoid_: nota, anotação
 
+**Pré-visualização** (*Preview*):
+Um ficheiro Markdown mostrado formatado, em vez do texto escrito. Só se lê: não se marca como revisto nem se comenta.
+_Avoid_: vista renderizada, modo de leitura
+
 **Fechar o projeto** (*Close project*):
 Voltar ao ecrã inicial sem fechar o Crivo, terminando o que o projeto tinha a correr.

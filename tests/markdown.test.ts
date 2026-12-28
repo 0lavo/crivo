@@ -15,6 +15,8 @@ test("HTML in the file shows as text", () => {
   assert.doesNotMatch(html, /<script|<img/);
   assert.match(html, /&lt;script&gt;/);
   assert.match(html, /&lt;img/);
+  // A block of its own stays apart from what follows.
+  assert.equal(renderMarkdown("<div>\nx\n</div>\n"), "<pre><code>&lt;div&gt;\nx\n&lt;/div&gt;\n</code></pre>\n");
 });
 
 test("an HTML comment does not show, and hides nothing after it", () => {
