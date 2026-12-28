@@ -452,3 +452,31 @@ test("what is chosen while a file is being read is not replaced by it", async (t
 
   assert.equal(openPath(project.now), "b.ts");
 });
+
+const planned = "---\nbranch: feat/x\n---\n## Request\nx\n## Plan\n1. x\n";
+
+test("the first changes move the column to the Diff map also with the Plan open", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { project, disk, open } = reading();
+  disk.repository = repository([], { plan: planned });
+  await open();
+  assert.equal(project.now.selected, "plan");
+
+  disk.repository = repository([file("c.ts")], { plan: planned });
+  disk.state = { tracked: "written again", untracked: [] };
+  await pass(t, 6);
+
+  assert.equal(project.now.side, "map");
+});
+
+test("a file still being read does not show in a project closed meanwhile", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { project, open } = reading();
+  await open();
+
+  const late = project.openPath("quiet.ts");
+  await project.close(async () => true);
+  await late;
+
+  assert.equal(project.now.selected, undefined);
+});

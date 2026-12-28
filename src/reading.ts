@@ -146,6 +146,7 @@ export function projectReading(outside: Outside) {
         () => outside.open(folder),
         mayReplace,
         (opened) => {
+          chosen++;
           set({ selected: undefined, kept: undefined, gone: "" });
           take(opened);
           set({ selected: first(), side: list().listed.length ? "map" : "project" });
@@ -202,7 +203,7 @@ export function projectReading(outside: Outside) {
         selected: wasPlan && list().plan ? "plan" : gone ? undefined : (same ?? first()),
       });
       // The first changes: they are what there is to read.
-      if (!had && !selected && list().listed.length) set({ side: "map" });
+      if (!had && (!selected || selected === "plan") && list().listed.length) set({ side: "map" });
       if (outsideDiff && !same) {
         const file = await unchanged(outsideDiff.path);
         set({ selected: file, gone: "", kept: position && { ...position, path: outsideDiff.path } });
@@ -237,6 +238,7 @@ export function projectReading(outside: Outside) {
     try {
       if (!(await mayEnd())) return false;
       stopWatching?.();
+      chosen++;
       set({
         repository: undefined,
         selected: undefined,
