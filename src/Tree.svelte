@@ -68,6 +68,8 @@
 
 <style>
   button {
+    /* The word only a screen reader gets is placed in its row, not in the page. */
+    position: relative;
     display: flex;
     width: 100%;
     min-height: 26px;
