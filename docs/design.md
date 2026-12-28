@@ -11,7 +11,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - **Projeto aberto:** barra de título; lateral dos agentes; o terminal com o Claude Code à esquerda; as alterações à direita, numa folha com o canto de cima à esquerda arredondado. A folha tem o Diff map e o ficheiro aberto.
 
 ### Barra de título
-- É do Crivo, não do Windows, e tem 46 px. À esquerda o símbolo, o nome do repositório (abre outra pasta), a branch, "compared with <branch principal>" e um "×" que é o "Close project". Ao centro "Agent / Both / Changes". À direita "Search" (ícone e texto), "Shortcuts" e "Settings" (só ícone, com o nome ao apontar) e os três botões da janela.
+- É do Crivo, não do Windows, e tem 46 px. À esquerda o símbolo, o nome do repositório (abre outra pasta), a branch, "compared with <branch principal>" e um "×" que é o "Close project". Ao centro "Agent / Both / Code". À direita "Search" (ícone e texto), "Shortcuts" e "Settings" (só ícone, com o nome ao apontar) e os três botões da janela.
 - A janela redimensiona-se pelas bordas e cantos, encosta aos lados do ecrã, maximiza com duplo clique e arrasta-se pela barra.
 - O aviso de "Refresh" fica dentro da barra, antes de "Search": nunca tapa os botões da janela nem move o que se está a ler.
 - "Settings" abre uma janela ao centro, que fecha com Esc ou ao clicar fora. Tudo se guarda e vale logo.
@@ -20,7 +20,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 
 ### Terminal
 - Um terminal verdadeiro, um por cada Claude Code, agente ou PowerShell aberto: cada um desenha o seu próprio ecrã; o Crivo dá-lhe a letra e as cores do tema.
-- "Agent", "Both" e "Changes" com Ctrl+1, Ctrl+2 e Ctrl+3; a escolha fica guardada. Em "Changes" o `claude` só arranca quando se mostra o agente.
+- "Agent", "Both" e "Code" com Ctrl+1, Ctrl+2 e Ctrl+3; a escolha fica guardada. Em "Code" o `claude` só arranca quando se mostra o agente.
 - A divisão tem três pontos: arrasta-se, move-se com as setas, duplo clique repõe, entre 20% e 78%, e fica guardada. Antes de ser movida, o agente tem 60% sem alterações e 33% com elas.
 - Com o foco no terminal, as teclas são do Claude Code; F6 sai dele (e volta). Ctrl+1, Ctrl+2 e Ctrl+3 continuam a ser do Crivo. Shift+Enter faz uma linha nova num agente (no PowerShell é do PowerShell); Ctrl+V cola; Ctrl+C com texto selecionado copia. F5 e Ctrl+R não recarregam a app; se a página recarregar de outra forma, a sessão acaba.
 - Um caminho de um ficheiro alterado, escrito no terminal, abre a sua diff ao clicar. É a única coisa clicável: uma ligação escrita no terminal (OSC 8) é só texto, para o Crivo nunca abrir uma página web.
@@ -55,8 +55,15 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - Quando leio um relatório e passo para outro agente, ele cai para um furo na área "Reports". Apontar ou focar mostra quem era; clicar abre. Há pelo menos 30 furos, 6 por linha, com scroll.
 - Um turno que acaba por um erro da API deixa o Claude Code como na minha vez, e não "a trabalhar".
 - Um subagente mostra-se só para ler: a tarefa, os passos e, no fim, o relatório tal como veio, sob "Report".
-- Abaixo de 1440 px de janela, ou em "Changes", tem 64 px e só os símbolos (2 furos por linha).
+- Abaixo de 1440 px de janela, ou em "Code", tem 64 px e só os símbolos (2 furos por linha).
 - Com "reduzir movimento" do Windows nada se anima.
+
+### Vista do projeto
+- A coluna da esquerda tem duas vistas, "Diff map" (ou "Files", sem mapa) e "Project". Com alterações abre a primeira; sem elas, a segunda ([#74](https://github.com/0lavo/crivo/issues/74)).
+- "Project" é a árvore de pastas do que o Git segue mais os ficheiros novos, sem o que o `.gitignore` exclui nem o que foi apagado. As pastas vêm primeiro e começam fechadas.
+- Um ficheiro abre só para leitura, sem marca de revisto e sem contar no "4 of 12"; um alterado abre a sua diff.
+- Pelo teclado: o Tab chega a uma linha; cima e baixo, Home e End movem; direita abre a pasta ou entra nela; esquerda fecha-a ou volta à pasta; Enter abre.
+- Com a folha abaixo de 880 px, "Diff map" encolhe para os pontos e os dois botões da coluna ficam só com o ícone; "Project" guarda largura para os nomes.
 
 ### Alterações
 - O Diff map é a lista da esquerda da folha, de cima para baixo pela ordem do Mapa da diff. Com a folha abaixo de 880 px encolhe para os pontos (60 px); o nome do ficheiro vê-se ao apontar e pelo teclado, e o "Plan" fica só "P".
@@ -96,7 +103,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 
 ### Alterações, teclado e pesquisa
 - Quando há alterações, aparece um aviso com o botão "Refresh" na barra de título, sem empurrar o texto. Nada muda até carregar, para o texto não saltar durante a leitura.
-- Em "Agent" o aviso não aparece, porque não há nada a ser lido. Ao voltar a ver o código ("Both" ou "Changes"), o que mudou entra sozinho, no mesmo ficheiro e na mesma linha ([#73](https://github.com/0lavo/crivo/issues/73)).
+- Em "Agent" o aviso não aparece, porque não há nada a ser lido. Ao voltar a ver o código ("Both" ou "Code"), o que mudou entra sozinho, no mesmo ficheiro e na mesma linha ([#73](https://github.com/0lavo/crivo/issues/73)).
 - A app verifica a cada 5 segundos, só a ler, e pára com a janela minimizada. Contam os commits, os ficheiros novos, novas edições a um ficheiro já alterado, a troca de branch, a mudança do merge-base e o `.crivo/revisao.md`.
 - Ao atualizar, mantêm-se o ficheiro aberto, a vista (inteiro ou dobrado) e a linha do ficheiro novo que estava no topo, mesmo que tenham entrado linhas acima; se foi apagada, a mais próxima. Se o ficheiro aberto deixou de ter alterações, a app diz. Se a atualização falhar, fica o ecrã anterior e o aviso mostra o erro.
 - A review faz-se toda pelo teclado. A lista de atalhos vê-se na app ("?" ou o botão "Shortcuts", na barra de título) e o foco é visível: o código em foco tem uma moldura.
@@ -129,7 +136,7 @@ A direção continua a ser a "Route": o Mapa da diff é um percurso, uma linha v
 
 #### Medidas
 - Barra de título: 46 px. A folha das alterações tem cantos de 9 px em cima, à esquerda.
-- Lateral: 224 px; 64 px abaixo de 1440 px de janela ou em "Changes". Furos de 16 px.
+- Lateral: 224 px; 64 px abaixo de 1440 px de janela ou em "Code". Furos de 16 px.
 - Diff map: 345 px; só pontos (60 px) quando a folha tem menos de 880 px.
 - Divisão: entre 20% e 78%.
 - Mínimo da janela: 960×600.
@@ -191,7 +198,7 @@ Como o resto do que fica fora, pode voltar se aparecer uma user story que o just
 
 - **Gestos tipo Tinder ou TikTok** para passar de ficheiro: não é o que quero.
 - **Reordenar a lista:** basta poder saltar para qualquer ficheiro.
-- **Árvore de pastas:** estragava a ordem.
+- **Árvore de pastas no Diff map:** estragava a ordem. A árvore é uma vista à parte, "Project".
 - **Painel do plano à direita:** o "Plan" já é o primeiro item, e a largura fica para o código. Perde-se a comparação lado a lado do plano com o código.
 - **Tirar PASS ou FAIL do texto de um relatório:** o texto é livre; adivinhar dava vereditos errados. O protótipo dizia "one FAIL"; a app diz "Report".
 - **Esconder os revistos:** as marcas bastam.

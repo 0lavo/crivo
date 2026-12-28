@@ -18,14 +18,20 @@ export type Repository = {
   branch: string;
   main: string;
   files: ChangedFile[];
+  /** Every file of the project view. */
+  paths: string[];
   plan: string | null;
   plan_unreadable: boolean;
   state: State;
 };
 
+export type Side = "map" | "project";
+
 export type Reading = {
   repository?: Repository;
   selected?: ChangedFile | "plan";
+  /** What the column beside the code lists. */
+  side: Side;
   /** Where the open file was, to go back there once it is read again. */
   kept?: Kept;
   marks: Marks;
@@ -73,6 +79,7 @@ export function listOf(repository: Repository | undefined, ignored: string[]) {
 
 export function projectReading(outside: Outside) {
   let reading: Reading = {
+    side: "map",
     marks: {},
     ignored: [],
     recent: loadRecent(outside.store),
@@ -141,7 +148,7 @@ export function projectReading(outside: Outside) {
         (opened) => {
           set({ selected: undefined, kept: undefined, gone: "" });
           take(opened);
-          set({ selected: first() });
+          set({ selected: first(), side: list().listed.length ? "map" : "project" });
         },
       );
       set({ error });
@@ -178,6 +185,7 @@ export function projectReading(outside: Outside) {
         set({ stale: true });
         return;
       }
+      const had = list().listed.length;
       // Taken now, not when the button was pressed: the reading went on meanwhile.
       const position = outside.position();
       const wasPlan = selected === "plan";
@@ -193,6 +201,8 @@ export function projectReading(outside: Outside) {
         kept: same && position && { ...position, path: same.path },
         selected: wasPlan && list().plan ? "plan" : gone ? undefined : (same ?? first()),
       });
+      // The first changes: they are what there is to read.
+      if (!had && !selected && list().listed.length) set({ side: "map" });
       if (outsideDiff && !same) {
         const file = await unchanged(outsideDiff.path);
         set({ selected: file, gone: "", kept: position && { ...position, path: outsideDiff.path } });
@@ -230,6 +240,7 @@ export function projectReading(outside: Outside) {
       set({
         repository: undefined,
         selected: undefined,
+        side: "map",
         kept: undefined,
         marks: {},
         ignored: [],
@@ -244,8 +255,21 @@ export function projectReading(outside: Outside) {
     }
   }
 
+  /** Counts each choice, so that a file still being read never replaces a later one. */
+  let chosen = 0;
+
   function choose(next: ChangedFile | "plan") {
+    chosen++;
     set({ selected: next, kept: undefined, gone: "", error: "" });
+  }
+
+  /** A file by its path: its diff if it changed, or else only to read. */
+  async function openPath(path: string) {
+    const mine = ++chosen;
+    const { selected, repository } = reading;
+    const open = selected && selected !== "plan" && selected.path === path ? selected : undefined;
+    const file = repository!.files.find((file) => file.path === path) ?? open ?? (await unchanged(path));
+    if (mine === chosen && file !== reading.selected) choose(file);
   }
 
   function mark(file: ChangedFile, reviewed: boolean) {
@@ -269,6 +293,8 @@ export function projectReading(outside: Outside) {
       return reading;
     },
     choose,
+    openPath,
+    showSide: (side: Side) => set({ side }),
     mark,
     markBlock,
     ignore: ignoreRule,

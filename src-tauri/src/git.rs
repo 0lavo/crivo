@@ -1,6 +1,6 @@
 //! Everything Crivo asks Git.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt;
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::os::windows::process::CommandExt;
@@ -23,6 +23,8 @@ pub struct Repository {
     pub main: String,
     /// Everything that changed since the branch left the main branch.
     pub files: Vec<ChangedFile>,
+    /// Every file of the project view: what Git follows and what is new, as they are on disk.
+    pub paths: Vec<String>,
     /// What the Agent wrote in `.crivo/revisao.md`, if the file is there.
     pub plan: Option<String>,
     pub plan_unreadable: bool,
@@ -231,9 +233,36 @@ pub fn open_repository(folder: &Path) -> Result<Repository, OpenError> {
         .trim_start_matches("refs/heads/")
         .to_string();
     set_folders(&repository.root, &mut repository.files)?;
+    repository.paths = project_paths(&repository.root)?;
     (repository.plan, repository.plan_unreadable) = read_plan(&repository.root);
     repository.state = state?;
     Ok(repository)
+}
+
+/// What the project view lists: not what `.gitignore` excludes, nor what was deleted.
+fn project_paths(root: &Path) -> Result<Vec<String>, OpenError> {
+    let split = |list: &str| -> BTreeSet<String> {
+        // A repository inside this one is listed as a folder, with a slash at the end.
+        let paths = list.split_terminator('\0');
+        paths
+            .map(|path| path.trim_end_matches('/').into())
+            .collect()
+    };
+    let listed = read(
+        root,
+        &[
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+        ],
+    )?;
+    let deleted = read(root, &["ls-files", "-z", "--deleted"])?;
+    Ok(split(&listed)
+        .difference(&split(&deleted))
+        .cloned()
+        .collect())
 }
 
 /// Gives each untracked file the folders it can be ignored with.
@@ -945,6 +974,7 @@ fn read_repository(folder: &Path) -> Result<Repository, OpenError> {
         branch,
         main: String::new(),
         files: Vec::new(),
+        paths: Vec::new(),
         plan: None,
         plan_unreadable: false,
         state: State::default(),
@@ -1110,6 +1140,21 @@ mod tests {
 
         run(&dir.0, &["update-ref", "-d", "refs/remotes/origin/trunk"]);
         assert_eq!(main_branch(&dir.0).unwrap(), "refs/heads/main");
+    }
+
+    #[test]
+    fn open_repository_lists_the_files_of_the_project_view() {
+        let dir = branched(&["kept.txt", "gone.txt", "src/deep/old.rs"]);
+        write(&dir.0, ".gitignore", "node_modules/\n.env\n");
+        write(&dir.0, ".env", "secret\n");
+        write(&dir.0, "node_modules/pkg/index.js", "\n");
+        write(&dir.0, "src/new.rs", "\n");
+        fs::remove_file(dir.0.join("gone.txt")).unwrap();
+
+        assert_eq!(
+            open_repository(&dir.0).unwrap().paths,
+            [".gitignore", "kept.txt", "src/deep/old.rs", "src/new.rs"]
+        );
     }
 
     #[test]

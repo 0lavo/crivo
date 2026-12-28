@@ -20,6 +20,7 @@ const repository = (files = [file("a.ts"), file("b.ts")], extra: Partial<Reposit
   branch: "feat/x",
   main: "main",
   files,
+  paths: ["a.ts", "b.ts", "quiet.ts"],
   plan: null,
   plan_unreadable: false,
   state: { tracked: "as read", untracked: [] },
@@ -190,6 +191,7 @@ test("Close project leaves nothing of the project behind", async (t) => {
 
   const { recent, ...left } = project.now;
   assert.deepEqual(JSON.parse(JSON.stringify(left)), {
+    side: "map",
     marks: {},
     ignored: [],
     busy: false,
@@ -403,4 +405,50 @@ test("leaving the code again before the check ends reads nothing", async (t) => 
   await back;
 
   assert.equal(project.now.repository, read);
+});
+
+test("with changes the column opens on the Diff map, and with none on the project", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const changed = reading();
+  await changed.open();
+  assert.equal(changed.project.now.side, "map");
+
+  const { project, disk, open } = reading();
+  disk.repository = repository([]);
+  await open();
+  assert.equal(project.now.side, "project");
+
+  disk.repository = repository([file("c.ts")]);
+  disk.state = { tracked: "written again", untracked: [] };
+  await pass(t, 6);
+  assert.equal(project.now.side, "map");
+});
+
+test("a file of the project view opens its diff if it changed, or else only to read", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { project, open } = reading();
+  await open();
+
+  await project.openPath("b.ts");
+  assert.equal(project.now.selected, project.now.repository!.files[1]);
+
+  await project.openPath("quiet.ts");
+  const read = project.now.selected as { path: string; status: string; diff: unknown };
+  assert.equal(read.status, "unchanged");
+  assert.deepEqual(read.diff, { old: "as it is\n", patch: "" });
+
+  await project.openPath("quiet.ts");
+  assert.equal(project.now.selected, read);
+});
+
+test("what is chosen while a file is being read is not replaced by it", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { project, open } = reading();
+  await open();
+
+  const reading_ = project.openPath("quiet.ts");
+  project.choose(project.now.repository!.files[1]!);
+  await reading_;
+
+  assert.equal(openPath(project.now), "b.ts");
 });

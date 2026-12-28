@@ -28,6 +28,8 @@
   import TerminalPane from "./TerminalPane.svelte";
   import { addExtra, chosenAfterStart, renameExtra, termId, type Extra, type Program } from "./terminals";
   import TitleBar from "./TitleBar.svelte";
+  import Icon from "./Icon.svelte";
+  import Tree from "./Tree.svelte";
 
   const project = projectReading({
     open: (folder) => invoke<Repository>("open_repository", { folder }),
@@ -43,6 +45,7 @@
   let reading = $state.raw(project.now);
   const repository = $derived(reading.repository);
   const selected = $derived(reading.selected);
+  const side = $derived(reading.side);
   const marks = $derived(reading.marks);
   const ignored = $derived(reading.ignored);
   const busy = $derived(reading.busy);
@@ -214,7 +217,7 @@
   function ignoreRule(rule: string) {
     project.ignore(rule);
     // What had the focus left the list.
-    tick().then(() => document.querySelector<HTMLElement>('nav[aria-labelledby] [aria-current="true"]')?.focus());
+    tick().then(() => document.querySelector<HTMLElement>('nav.listing [aria-current="true"]')?.focus());
   }
 
   /** The keys that ask for a menu. Taken here, so as not to depend on the browser's own event. */
@@ -258,7 +261,7 @@
   /** The code, or else the list of files. */
   function focusChanges() {
     if (view) view.focus();
-    else document.querySelector<HTMLElement>("nav button")?.focus();
+    else document.querySelector<HTMLElement>("nav.listing button")?.focus();
   }
 
   const narrow = $derived(smallWindow || shown === "changes");
@@ -373,9 +376,7 @@
   }
 
   async function openHit(hit: Hit, query: string) {
-    const open = selected && selected !== "plan" && selected.path === hit.path ? selected : undefined;
-    const file = repository!.files.find((file) => file.path === hit.path) ?? open ?? (await project.unchanged(hit.path));
-    if (file !== selected) choose(file);
+    await project.openPath(hit.path);
     await tick();
     if (view && "reveal" in view) view.reveal(hit.line, hit.text, query);
   }
@@ -519,7 +520,7 @@
 
 {#snippet views()}
   <div class="views" role="group" aria-label="What to show">
-    {#each [["agent", "Agent"], ["both", "Both"], ["changes", "Changes"]] as const as [value, label], i (value)}
+    {#each [["agent", "Agent"], ["both", "Both"], ["changes", "Code"]] as const as [value, label], i (value)}
       <button aria-pressed={shown === value} aria-keyshortcuts="Control+{i + 1}" onclick={() => show(value)}>{label}</button>
     {/each}
   </div>
@@ -567,7 +568,7 @@
       <dt><kbd>Ctrl+O</kbd></dt>
       <dd>Open folder</dd>
       <dt><kbd>Ctrl+1 2 3</kbd></dt>
-      <dd>Agent, both, changes</dd>
+      <dd>Agent, both, code</dd>
       <dt><kbd>F6</kbd></dt>
       <dd>Leave the terminal, or go back to it</dd>
       <dt><kbd>Shift+Enter</kbd></dt>
@@ -704,7 +705,29 @@
           onclose={closeSearch}
         />
       {/key}
-      <nav aria-labelledby="files-title" hidden={searching || (empty && !split.hidden.length)}>
+      <nav
+        class={["listing", `of-${side}`]}
+        aria-label={side === "project" ? "Project" : route ? "Diff map" : "Files"}
+        hidden={searching}
+      >
+        <div class="sides" role="group" aria-label="What to list">
+          <button title={route ? "Diff map" : "Files"} aria-pressed={side === "map"} onclick={() => project.showSide("map")}>
+            <Icon name="route" /><span>{route ? "Diff map" : "Files"}</span>
+          </button>
+          <button title="Project" aria-pressed={side === "project"} onclick={() => project.showSide("project")}>
+            <Icon name="folder" /><span>Project</span>
+          </button>
+        </div>
+        {#key repository.root}
+          <div hidden={side !== "project"}>
+            <Tree
+              paths={repository.paths}
+              selected={selected && selected !== "plan" ? selected.path : undefined}
+              onopen={project.openPath}
+            />
+          </div>
+        {/key}
+        <div hidden={side !== "map"}>
         {#if plan}
           <button
             class="plan"
@@ -717,10 +740,7 @@
             onblur={() => (tip = undefined)}><span class="title">Plan</span> <kbd>P</kbd></button
           >
         {/if}
-        <h2 id="files-title">
-          <span class="title">{route ? "Diff map" : "Files"}</span>
-          {#if split.shown.length}<span class="count">{done} of {split.shown.length}</span>{/if}
-        </h2>
+        {#if split.shown.length}<p class="count">{done} of {split.shown.length}</p>{/if}
         {#if read && "problem" in read}
           {@render note(`No plan. ${read.problem}`, "!")}
         {:else if !route}
@@ -753,6 +773,7 @@
           hidden={split.hidden}
           onstop={project.stopIgnoring}
         />
+        </div>
       </nav>
       {#if selected === "plan" && plan}
         <PlanView bind:this={view} sections={plan.sections} />
@@ -773,7 +794,7 @@
       {:else if gone}
         <p class="gone">{gone} has no changes any more.</p>
       {:else if empty}
-        <div class={["nothing", !split.hidden.length && "alone"]}>
+        <div class="nothing">
           <span class="route-ahead" aria-hidden="true"></span>
           <div>
             <h2>No changes yet</h2>
@@ -1029,8 +1050,34 @@
   }
 
   .count {
+    margin: 0;
+    padding: 0 12px;
     color: var(--secondary);
+    text-align: right;
     white-space: nowrap;
+  }
+
+  .sides {
+    display: flex;
+    gap: 4px;
+    margin: 0 8px 8px;
+  }
+
+  .sides button {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 30px;
+  }
+
+  .sides button[aria-pressed="false"] {
+    color: var(--secondary);
+  }
+
+  .sides button[aria-pressed="true"] {
+    background: var(--chosen);
   }
 
   .blocks,
@@ -1065,10 +1112,6 @@
 
   .searching > :global(aside) {
     width: min(345px, 60cqi);
-  }
-
-  .nothing.alone {
-    grid-column: 1 / -1;
   }
 
   .nothing {
@@ -1129,6 +1172,7 @@
     }
 
     nav .title,
+    nav .sides span,
     nav li button > * {
       position: absolute;
       overflow: hidden;
@@ -1149,7 +1193,24 @@
       font-size: 13px;
     }
 
-    nav h2,
+    /* Names have no dots to shrink to: the project keeps room for them. */
+    nav.of-project {
+      width: min(345px, 45cqi);
+    }
+
+    nav.of-map .sides {
+      flex-direction: column;
+    }
+
+    nav.of-map .sides button {
+      flex: none;
+    }
+
+    .count {
+      padding: 0;
+      text-align: center;
+    }
+
     .plan {
       justify-content: center;
       padding: 0;

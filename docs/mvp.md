@@ -40,7 +40,7 @@ O MVP é a Fase 1 (ler as alterações). A Fase 3 (o agente dentro do Crivo) pas
 
 ## Entra também, com o agente dentro da app
 
-- Um terminal verdadeiro com o Claude Code na pasta aberta: um projeto de cada vez. "Agent / Both / Changes" e uma divisão que se arrasta.
+- Um terminal verdadeiro com o Claude Code na pasta aberta: um projeto de cada vez. "Agent / Both / Code" e uma divisão que se arrasta.
 - "New": abrir à mão mais terminais (PowerShell) e mais agentes instalados (Claude Code, Codex) na mesma pasta. Até aqui era uma sessão de cada vez. Continua fora orquestrá-los.
 - Uma lateral com o Claude Code principal, os subagentes que ele lança e os terminais do "New": quem trabalha, quem precisa de mim e o relatório de cada subagente. O estado só existe para o Claude principal; dos outros sabe-se se estão abertos. Ver não é orquestrar: o Crivo não manda em nenhum.
 - "Ignore": tirar da lista, só no Crivo, ficheiros e pastas que o Git ainda não segue.
