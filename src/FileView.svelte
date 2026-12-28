@@ -14,7 +14,7 @@
   import { startsClosed, type ChangedFile } from "./files";
   import { findInDiff, nearestLine, type Match } from "./find";
   import Markdown from "./Markdown.svelte";
-  import { isMarkdown } from "./markdown";
+  import { isMarkdown, startsInPreview } from "./markdown";
   import { sameLine } from "./position";
   import { showDiff } from "./view";
 
@@ -76,10 +76,7 @@
   let refused = $state(false);
   let note = $state<HTMLTextAreaElement>();
 
-  // A file that is only read opens formatted, unless a Comment on it is half written.
-  let preview = $state(
-    untrack(() => kept?.preview ?? (file.status === "unchanged" && !drafts.has(file.path))),
-  );
+  let preview = $state(untrack(() => kept?.preview ?? startsInPreview(file.path, file.status, drafts.has(file.path))));
   /** A deleted file has no page to show. */
   const markdown = $derived(isMarkdown(file.path) && Boolean(diff?.newText));
   const previewing = $derived(preview && markdown);

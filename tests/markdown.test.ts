@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isMarkdown, renderMarkdown } from "../src/markdown.ts";
+import { isMarkdown, renderMarkdown, startsInPreview } from "../src/markdown.ts";
 
 test("headings, lists and tables come out formatted", () => {
   const html = renderMarkdown("# Title\n\n- one\n\n| a |\n|---|\n| b |\n");
@@ -24,6 +24,8 @@ test("an HTML comment does not show, and hides nothing after it", () => {
   const html = renderMarkdown("<!-- a --> <script>alert(1)</script>\n");
   assert.doesNotMatch(html, /<script/);
   assert.match(html, /&lt;script&gt;/);
+  // Words on the same line as the comment do not bring it back.
+  assert.doesNotMatch(renderMarkdown("<!-- note --> Important\n\n<div>\n<!-- inside -->\n</div>\n"), /note|inside/);
 });
 
 // A link would take the whole app to that page.
@@ -44,6 +46,8 @@ test("an image shows as its description", () => {
 test("the block at the top of an agent's file shows as it is written", () => {
   const html = renderMarkdown("---\r\nname: x\r\ndescription: <b>\r\n---\r\n# Body\r\n");
   assert.equal(html, "<pre><code>name: x\ndescription: &lt;b&gt;\n</code></pre>\n<h1>Body</h1>\n");
+  // As Windows editors may save it: with a byte order mark.
+  assert.match(renderMarkdown("\uFEFF---\nname: x\n---\n"), /^<pre><code>name: x/);
   // A rule at the top with no second one is only a rule.
   assert.equal(renderMarkdown("---\ntext\n"), "<hr>\n<p>text</p>\n");
 });
@@ -52,4 +56,13 @@ test("Markdown files are told by their name", () => {
   assert.deepEqual(["README.md", "docs/A.MD", "notes.markdown", "md", "a.md.ts", "a.mdx"].map(isMarkdown), [
     true, true, true, false, false, false,
   ]);
+});
+
+// Anything else in "preview" would lose its place on a Refresh.
+test("only a Markdown file that is just read starts formatted", () => {
+  assert.equal(startsInPreview("README.md", "unchanged", false), true);
+  assert.equal(startsInPreview("src/a.ts", "unchanged", false), false);
+  assert.equal(startsInPreview("README.md", "changed", false), false);
+  // A Comment half written is about lines of the source.
+  assert.equal(startsInPreview("README.md", "unchanged", true), false);
 });
