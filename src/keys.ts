@@ -32,11 +32,13 @@ const actions: Record<string, Action> = {
 
 const views: Record<string, Action> = { "1": "agentView", "2": "bothViews", "3": "changesView" };
 
-/** What a key press asks for. */
+/** What a key press asks for. `covered`: a list is open on top, and only its own key still works. */
 export function shortcut(
   press: { key: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean; shiftKey?: boolean; repeat?: boolean },
   typing: boolean,
+  covered = false,
 ): Action | undefined {
+  if (covered) return press.key === "?" ? "help" : undefined;
   if (press.key === "F6") return "switch";
   if (press.ctrlKey && !press.altKey && !press.metaKey) {
     if (views[press.key]) return views[press.key];

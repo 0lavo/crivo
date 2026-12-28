@@ -424,7 +424,8 @@
       view?.selectAll();
       return;
     }
-    const action = shortcut(event, typing(event.target));
+    // A click on an empty part of a list leaves the focus outside it, over what it covers.
+    const action = shortcut(event, typing(event.target), Boolean(document.querySelector("[popover]:popover-open")));
     if (!action) return;
     event.preventDefault();
     if (action === "help") help.togglePopover();

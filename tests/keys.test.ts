@@ -38,6 +38,11 @@ test("the next file not reviewed goes round the end of the list", () => {
   assert.equal(nextPending(files, undefined, reviewed("a")), "b");
 });
 
+test("with a list open on top, no key reaches what is under it", () => {
+  const asked = ["r", "b", "j", "c", "?"].map((key) => shortcut(press(key), false, true));
+  assert.deepEqual(asked, [undefined, undefined, undefined, undefined, "help"]);
+});
+
 test("a key held down does not mark files that were never seen", () => {
   assert.equal(shortcut(press("r", { repeat: true }), false), undefined);
   // Moving through the list with the key held is fine.
