@@ -40,6 +40,7 @@ test("the selection is taken in whole lines", () => {
 // Lines 2 and 3 of the old file became the new line 2; its line 5 was only deleted.
 const diff = {
   oldLines: ["one", "two", "three", "four", "five", "six"],
+  newLines: ["one", "new", "four", "six"],
   changes: [
     { fromA: 1, toA: 3, fromB: 1, toB: 2 },
     { fromA: 4, toA: 5, fromB: 3, toB: 3 },
@@ -56,6 +57,12 @@ test("something only deleted goes with the line above or below it", () => {
   assert.deepEqual(removedLines(diff, 3, 3), gone);
   assert.deepEqual(removedLines(diff, 4, 4), gone);
   assert.deepEqual(removedLines(diff, 5, 5), []);
+});
+
+test("what was deleted at the end of the file is not said to be before a line", () => {
+  const cut = { oldLines: ["one", "two"], newLines: ["one"], changes: [{ fromA: 1, toA: 2, fromB: 1, toB: 1 }] };
+  const picked = { first: 1, last: 1, snippet: "one", removed: removedLines(cut, 1, 1) };
+  assert.match(commentText("a.ts", picked, "why?"), /\nRemoved at the end of the file:\n```\ntwo\n```\n/);
 });
 
 test("removed lines go apart from the ones that exist, and as plain as them", () => {

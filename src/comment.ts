@@ -24,7 +24,7 @@ function fenced(text: string) {
 
 export function commentText(path: string, { first, last, snippet, removed = [] }: Picked, comment: string) {
   const lines = first === last ? `line ${first}` : `lines ${first}-${last}`;
-  const gone = removed.map((block) => `Removed before line ${block.before}:\n${fenced(block.lines.join("\n"))}`);
+  const gone = removed.map((block) => `Removed ${block.before ? `before line ${block.before}` : "at the end of the file"}:\n${fenced(block.lines.join("\n"))}`);
   return `In \`${plain(path)}\`, ${lines}:\n${fenced(snippet)}${gone.join("")}${plain(comment).trim()}\nChange only this part.\n\n`;
 }
 
@@ -38,7 +38,11 @@ export function selectedLines(doc: Text, from: number, to: number): Picked | und
 }
 
 /** What was removed from the blocks that lines `first`–`last` touch, as `readDiff` numbers them. */
-export function removedLines({ oldLines, changes }: Pick<Diff, "oldLines" | "changes">, first: number, last: number) {
+export function removedLines(
+  { oldLines, newLines, changes }: Pick<Diff, "oldLines" | "newLines" | "changes">,
+  first: number,
+  last: number,
+) {
   return changes
     .filter((c) => {
       if (c.toA === c.fromA) return false;
@@ -46,5 +50,6 @@ export function removedLines({ oldLines, changes }: Pick<Diff, "oldLines" | "cha
       if (c.toB === c.fromB) return c.fromB >= first - 1 && c.fromB <= last;
       return c.fromB < last && c.toB > first - 1;
     })
-    .map((c) => ({ before: c.fromB + 1, lines: oldLines.slice(c.fromA, c.toA) }));
+    // Past the last line there is none to name.
+    .map((c) => ({ before: c.fromB < newLines.length ? c.fromB + 1 : undefined, lines: oldLines.slice(c.fromA, c.toA) }));
 }
