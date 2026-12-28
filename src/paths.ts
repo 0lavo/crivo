@@ -25,3 +25,12 @@ export function findPaths(line: string, root: string, changed: string[]): Named[
   }
   return found.sort((a, b) => a.from - b.from);
 }
+
+/** A path as the list writes it, so that a line breaks between its parts. */
+export function nameParts(path: string) {
+  const folders = path.split("/");
+  const name = folders.pop()!;
+  // A dot that starts the name is part of it, not of an extension.
+  const dot = name.lastIndexOf(".") > 0 ? name.lastIndexOf(".") : name.length;
+  return { folders: folders.map((folder) => `${folder}/`), stem: name.slice(0, dot), extension: name.slice(dot) };
+}

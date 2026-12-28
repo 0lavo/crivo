@@ -32,7 +32,7 @@ const look = EditorView.theme({
     content: '""',
     position: "absolute",
     inset: "0",
-    border: "2px solid var(--text)",
+    border: "2px solid var(--dimmed)",
     pointerEvents: "none",
     zIndex: "300",
   },
