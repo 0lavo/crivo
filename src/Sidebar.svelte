@@ -355,13 +355,13 @@
   }
 
   circle.needs {
-    stroke: var(--needs-me);
-    stroke-width: 3;
+    stroke: var(--accent);
+    stroke-width: 3.5;
   }
 
   .arc {
-    stroke: var(--text);
-    stroke-width: 2;
+    stroke: var(--accent);
+    stroke-width: 2.5;
     stroke-linecap: round;
     transform-origin: center;
   }
@@ -516,14 +516,14 @@
 
   .hole:hover,
   .hole[aria-current="true"] {
-    border-color: var(--needs-me);
-    background: var(--needs-me);
+    border-color: var(--text);
+    background: var(--text);
   }
 
   .hole[aria-current="true"] {
     box-shadow:
       0 0 0 2px var(--background),
-      0 0 0 3.5px var(--needs-me);
+      0 0 0 3.5px var(--text);
   }
 
   nav.narrow {

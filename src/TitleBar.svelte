@@ -34,7 +34,7 @@
         <circle
           cx={3 + 6 * (i % 3)}
           cy={3 + 6 * Math.floor(i / 3)}
-          r={i === 4 || i === 5 ? 1.9 : 2.3}
+          r={i === 4 || i === 5 ? 1.9 : 2.6}
           class={{ hole: i === 4 || i === 5 }}
         />
       {/each}
@@ -109,6 +109,10 @@
   svg {
     flex: none;
     fill: var(--text);
+  }
+
+  circle {
+    fill: var(--accent);
   }
 
   circle.hole {
