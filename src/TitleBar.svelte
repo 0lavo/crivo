@@ -113,7 +113,6 @@
 
   circle {
     fill: var(--accent);
-    stroke: var(--accent-edge);
   }
 
   circle.hole {

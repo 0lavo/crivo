@@ -121,8 +121,6 @@
 
   .dot {
     fill: var(--accent);
-    stroke: var(--accent-edge);
-    vector-effect: non-scaling-stroke;
     animation: drop 0.45s cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
   }
 

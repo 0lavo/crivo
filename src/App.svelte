@@ -1080,7 +1080,6 @@
   li.reviewed::after {
     border-color: var(--accent);
     background: var(--accent);
-    outline: 1px solid var(--accent-edge);
   }
 
   li.reviewed.open::after {

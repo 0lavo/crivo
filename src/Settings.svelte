@@ -8,7 +8,7 @@
 
   let theme = $state(loadTheme());
   let accent = $state(loadAccent());
-  const accentNames = { grain: "Grain", sky: "Sky", mint: "Mint", warm: "Warm mono" };
+  const accentNames = { light: "Light", warm: "Warm light" };
   let autoPlan = $state(loadAutoPlan(localStorage));
   const themes: [Theme, string][] = [
     ["system", "System"],

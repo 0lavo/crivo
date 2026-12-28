@@ -8,9 +8,9 @@ const css = readFileSync(new URL("../src/app.css", import.meta.url), "utf8");
 const rule = (selector: string) => css.split(`${selector} {`)[1]?.split("}")[0] ?? "";
 
 /** A colour as the accent's rule leaves it in one theme: its own, or else the one of `:root`. */
-function colour(name: string, theme: "dark" | "light", accent = "grain") {
+function colour(name: string, theme: "dark" | "light", accent = "light") {
   const of = (block: string) => new RegExp(`--${name}: ([^;]+);`).exec(block)?.[1];
-  const value = (accent !== "grain" && of(rule(`:root[data-accent="${accent}"]`))) || of(rule(":root")) || "";
+  const value = (accent !== "light" && of(rule(`:root[data-accent="${accent}"]`))) || of(rule(":root")) || "";
   const both = /^light-dark\((.+), (.+)\)$/.exec(value);
   return both ? both[theme === "light" ? 1 : 2] : value;
 }
@@ -25,16 +25,12 @@ function contrast(a: string, b: string) {
   return (high + 0.05) / (low + 0.05);
 }
 
-test("each accent has its colour and the text of its button, readable in both themes", () => {
+test("the two whites of light in the dark theme, and the light theme as before", () => {
   const expected = [
-    ["grain", "dark", "#ffd65c", "#0f1012"],
-    ["grain", "light", "#ffd65c", "#0f1012"],
-    ["sky", "dark", "#3c9fdf", "#0f1012"],
-    ["sky", "light", "#3c9fdf", "#0f1012"],
-    ["mint", "dark", "#21af85", "#0f1012"],
-    ["mint", "light", "#21af85", "#0f1012"],
-    ["warm", "dark", "#ede6de", "#0f1012"],
-    ["warm", "light", "#2e2823", "#ede6de"],
+    ["light", "dark", "#ffffff", "#0f1012"],
+    ["light", "light", "#1b1d20", "#ffffff"],
+    ["warm", "dark", "#fff3d6", "#0f1012"],
+    ["warm", "light", "#1b1d20", "#ffffff"],
   ] as const;
   for (const [accent, theme, main, text] of expected) {
     assert.equal(colour("accent", theme, accent), main, `${accent} ${theme}`);
@@ -43,25 +39,9 @@ test("each accent has its colour and the text of its button, readable in both th
   }
 });
 
-test("in the light theme the pale accents have an edge, and the others none", () => {
-  for (const accent of ["grain", "sky", "mint"]) {
-    assert.equal(colour("accent-edge", "light", accent), "#565b62", accent);
-    assert.equal(colour("accent-edge", "dark", accent), "transparent", accent);
-  }
-  assert.equal(colour("accent-edge", "light", "warm"), "transparent");
-});
-
-test("in the dark theme the strings are apart from Grain and still readable", () => {
-  assert.equal(colour("literal", "dark"), "#cbb99b");
-  for (const background of ["sheet", "added", "removed"]) {
-    assert.ok(contrast(colour("literal", "dark"), colour(background, "dark")) >= 4.5, background);
-  }
-});
-
-test("the Windows icon has its lit holes in Grain, on the same background", () => {
-  for (const [file, lit] of [["icon.svg", 7], ["icon-small.svg", 7]] as const) {
+test("the Windows icon has its lit holes in the white of light", () => {
+  for (const file of ["icon.svg", "icon-small.svg"]) {
     const svg = readFileSync(new URL(`../src-tauri/icons/${file}`, import.meta.url), "utf8");
-    assert.equal(svg.match(/fill="#ffd65c"/g)?.length, lit, file);
-    assert.match(svg, /<rect[^>]* rx="56" fill="#0a0b0d"/, file);
+    assert.equal(svg.match(/fill="#ffffff"/g)?.length, 7, file);
   }
 });

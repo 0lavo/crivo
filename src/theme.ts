@@ -11,12 +11,12 @@ export function applyTheme(theme: Theme) {
   document.documentElement.dataset.theme = theme;
 }
 
-export const accents = ["grain", "sky", "mint", "warm"] as const;
+export const accents = ["light", "warm"] as const;
 export type Accent = (typeof accents)[number];
 
 export function loadAccent(): Accent {
   const held = localStorage.getItem("accent");
-  return accents.find((accent) => accent === held) ?? "grain";
+  return accents.find((accent) => accent === held) ?? "light";
 }
 
 /** app.css takes the accent from this attribute, as it takes the theme. */

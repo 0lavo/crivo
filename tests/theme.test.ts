@@ -20,17 +20,17 @@ Object.assign(globalThis, {
 });
 beforeEach(() => ((held = {}), (dataset = {})));
 
-test("Grain is the accent when none was chosen, also for who already uses the app", () => {
+test("Light is the accent when none was chosen, also for who already uses the app", () => {
   held.theme = "light";
-  assert.equal(loadAccent(), "grain");
-  held.accent = "purple";
-  assert.equal(loadAccent(), "grain");
+  assert.equal(loadAccent(), "light");
+  held.accent = "grain";
+  assert.equal(loadAccent(), "light");
 });
 
 test("the accent chosen holds at once, is kept, and the theme does not change it", () => {
-  applyAccent("mint");
-  assert.equal(dataset.accent, "mint");
+  applyAccent("warm");
+  assert.equal(dataset.accent, "warm");
   applyTheme("light");
-  assert.equal(loadAccent(), "mint");
-  assert.equal(dataset.accent, "mint");
+  assert.equal(loadAccent(), "warm");
+  assert.equal(dataset.accent, "warm");
 });
