@@ -16,6 +16,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - O aviso de "Refresh" fica dentro da barra, antes de "Search": nunca tapa os botões da janela nem move o que se está a ler.
 - "Settings" abre uma janela ao centro, que fecha com Esc ou ao clicar fora. Tudo se guarda e vale logo.
   - "Appearance": o tema, System (o do Windows), Dark ou Light; o tamanho da letra do código e o do terminal, de 12 a 18 (14 por defeito); a largura do Tab no código, 2, 4 ou 8 (4).
+  - "Keyboard": "Vim motions", desligado por defeito.
   - "Claude Code": "Automatic plan", ligado por defeito, com "Asks it for the plan and reading order. From the next session."; e, para quando ele precisa de mim (pergunta ou é a minha vez) e o Crivo não está à frente, piscar na barra de tarefas (ligado); o Crivo não toca som. Só o Claude Code principal avisa.
 
 ### Terminal
@@ -134,6 +135,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - J e K: ficheiro seguinte e anterior, pela ordem da lista, parando nas pontas. N: próximo por rever, dando a volta ao fim da lista; se não houver nenhum, fica onde está. R: marca como revisto e vai para o próximo por rever. P: Plan.
 - "." e ",": bloco seguinte e anterior, que fica assinalado e perto do topo. B: marca o bloco assinalado e avança. Se ele estiver fora do ecrã, o B só leva ao bloco que vem a seguir ao que está à vista, sem marcar nada.
 - Os atalhos funcionam com o foco no código, que é só de leitura, e não disparam numa caixa de texto nem com Ctrl ou Alt. Com uma lista aberta por cima (atalhos, ignorados, Settings ou um menu), só o "?" passa, e o Esc fecha a lista. Ao mudar de ficheiro pelo teclado, o foco vai para o código (ou para o "show" de um ficheiro fechado).
+- Com "Vim motions", no código: h j k l (com contagem antes), w b e, 0 ^ $, gg e G, { }, Ctrl+D e Ctrl+U movem; v e V selecionam e y copia (C comenta a seleção); "/" procura; "]c", "[c" e m passam e marcam blocos; J e K mudam de ficheiro, porque j e k passam a mover. O número da linha onde se está fica assinalado. Num texto formatado (plano, "Preview" e relatório) as mesmas teclas fazem scroll, e na árvore do "Project" h j k l são as setas. Nada disto altera o texto. A lista do "?" mostra as teclas.
 - Ctrl+F procura no ficheiro e Ctrl+Shift+F no repositório. Nos dois o texto é literal e não distingue maiúsculas. Escape fecha.
 - No ficheiro, a barra fica por cima do código, sem o empurrar. Enter e Shift+Enter passam ao resultado seguinte e anterior. Conta também as linhas removidas e abre a barra que esconda um resultado. Num ficheiro fechado, só depois do "show".
 - No repositório, o painel fica no lugar do Diff map, agrupado por ficheiro. Só procura ao carregar em Enter, uma procura de cada vez, e mostra no máximo 1000 resultados, dizendo quando há mais. Entram os ficheiros novos e ficam de fora os ignorados e os binários. Um ficheiro que está no Git mas corresponde ao `.gitignore` (`git add -f`) também não aparece, por causa do `git grep --untracked`.

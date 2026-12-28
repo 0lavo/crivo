@@ -5,13 +5,14 @@ import { HighlightStyle, LanguageDescription, syntaxHighlighting } from "@codemi
 import { languages } from "@codemirror/language-data";
 import { Change, Chunk, getChunks, uncollapseUnchanged, unifiedMergeView } from "@codemirror/merge";
 import { Compartment, EditorSelection, EditorState, StateEffect, Text, type Extension } from "@codemirror/state";
-import { Decoration, EditorView, gutter, GutterMarker, keymap, lineNumbers } from "@codemirror/view";
+import { Decoration, EditorView, gutter, GutterMarker, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { onScreen } from "./blocks";
 import { removedLines, selectedLines, type Picked } from "./comment";
 import type { readDiff } from "./diff";
 import { editorDocs } from "./editor-docs";
 import { positions, type Match } from "./find";
+import { word, type Command } from "./vim";
 
 type Diff = ReturnType<typeof readDiff>;
 
@@ -525,6 +526,93 @@ export function showDiff(
     if (first) drawn(() => bring(lineAt(line.from), first[0], first[1]));
   }
 
+  // Vim's "v" and "V": the end that stays and the one that moves.
+  let visual: { lines: boolean; anchor: number; head: number } | undefined;
+
+  /** A command of Vim's on the code; `false` if there was nothing for it to do. */
+  function vim(command: Command) {
+    const { doc, selection } = view.state;
+    const last = doc.line(phantom ? Math.max(1, doc.lines - 1) : doc.lines);
+    let head = visual?.head ?? selection.main.head;
+    const select = (anchor: number, to: number, effects: StateEffect<unknown>[] = []) => {
+      let range = EditorSelection.range(anchor, to);
+      if (visual?.lines) {
+        const [from, end] = [doc.lineAt(Math.min(anchor, to)).from, doc.lineAt(Math.max(anchor, to)).to];
+        range = EditorSelection.range(from, end);
+      }
+      view.dispatch({ selection: range, effects: [...effects, EditorView.scrollIntoView(to, { yMargin: 72 })] });
+    };
+    if ("select" in command) {
+      if (command.select === "none") {
+        if (!visual && selection.main.empty) return false;
+        visual = undefined;
+        view.dispatch({ selection: { anchor: head } });
+      } else {
+        const lines = command.select === "lines";
+        visual = { lines, anchor: visual?.anchor ?? head, head };
+        select(visual.anchor, head);
+      }
+      return true;
+    }
+    if (!("move" in command)) {
+      if (command.run !== "copy" || selection.main.empty) return false;
+      navigator.clipboard.writeText(view.state.sliceDoc(selection.main.from, selection.main.to));
+      visual = undefined;
+      view.dispatch({ selection: { anchor: selection.main.from } });
+      return true;
+    }
+    // Scrolled away from the caret: it goes on from what is on screen.
+    const seen = view.coordsAtPos(head);
+    const area = view.scrollDOM.getBoundingClientRect();
+    if (!visual && (!seen || seen.bottom < area.top || seen.top > area.bottom)) {
+      head = view.lineBlockAtHeight(view.scrollDOM.scrollTop - view.documentPadding.top + 4).from;
+    }
+    const { move } = command;
+    const times = command.count ?? 1;
+    const line = doc.lineAt(head);
+    const numbered = (number: number) => doc.line(Math.max(1, Math.min(number, last.number))).from;
+    let to = head;
+    // A jump may land under a fold: it opens.
+    let jumped = false;
+    if (move === "down" || move === "up" || move === "halfDown" || move === "halfUp") {
+      const half = Math.max(1, Math.floor(view.scrollDOM.clientHeight / view.defaultLineHeight / 2));
+      let range = EditorSelection.cursor(head, undefined, undefined, selection.main.goalColumn);
+      for (let i = 0; i < (move.startsWith("half") ? half : times); i++) {
+        range = view.moveVertically(range, move === "down" || move === "halfDown");
+      }
+      // The goal column is kept while going up and down.
+      if (!visual) {
+        view.dispatch({ selection: EditorSelection.create([range]), effects: EditorView.scrollIntoView(range.head, { yMargin: 72 }) });
+        return true;
+      }
+      to = range.head;
+    } else if (move === "left") to = Math.max(line.from, head - times);
+    else if (move === "right") to = Math.min(line.to, head + times);
+    else if (move === "lineStart") to = line.from;
+    else if (move === "lineText") to = line.from + line.text.length - line.text.trimStart().length;
+    else if (move === "lineEnd") to = line.to;
+    else {
+      jumped = true;
+      if (move === "top") to = numbered(command.count ?? 1);
+      else if (move === "bottom") to = last.from;
+      else if (move === "nextWord" || move === "lastWord" || move === "wordEnd") {
+        const text = doc.toString();
+        for (let i = 0; i < times; i++) to = word(text, to, move);
+      } else {
+        const by = move === "nextParagraph" ? 1 : -1;
+        let number = line.number;
+        for (let i = 0; i < times; i++) {
+          do number += by;
+          while (number > 1 && number < last.number && doc.line(number).text.trim());
+        }
+        to = numbered(number);
+      }
+    }
+    if (visual) visual.head = to;
+    select(visual?.anchor ?? to, to, jumped ? [uncollapseUnchanged.of(view.lineBlockAt(to).from)] : []);
+    return true;
+  }
+
   const view = new EditorView({
     parent,
     doc: current,
@@ -537,6 +625,7 @@ export function showDiff(
       selecting,
       EditorView.updateListener.of((update) => {
         if (update.selectionSet) {
+          if (update.transactions.some((t) => t.isUserEvent("select"))) visual = undefined;
           const { from, to } = update.state.selection.main;
           const picked = selectedLines(update.state.doc, from, to);
           start.onselect?.(picked && { ...picked, removed: removedLines(diff, picked.first, picked.last) });
@@ -552,6 +641,8 @@ export function showDiff(
         formatNumber: (n, state) => (phantom && n === state.doc.lines ? "" : String(n)),
       }),
       signs(),
+      // Shown only with "Vim motions": see app.css.
+      highlightActiveLineGutter(),
       syntaxHighlighting(colours),
       language.of([]),
       merged.of(merge()),
@@ -676,6 +767,7 @@ export function showDiff(
     search,
     reveal,
     focus: () => view.focus(),
+    vim,
     setWhole(value: boolean) {
       whole = value;
       view.dispatch({ effects: merged.reconfigure(merge()) });

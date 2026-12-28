@@ -30,6 +30,7 @@
   import TerminalPane from "./TerminalPane.svelte";
   import { addExtra, chosenAfterStart, conversationName, renameExtra, talkingTo, termId, type Extra, type Program } from "./terminals";
   import TitleBar from "./TitleBar.svelte";
+  import { none, vimKey, type Command } from "./vim";
   import Icon from "./Icon.svelte";
   import Tree from "./Tree.svelte";
 
@@ -92,6 +93,7 @@
     const { style } = document.documentElement;
     style.setProperty("--code-size", `${settings.codeSize}px`);
     style.setProperty("--tab-width", `${settings.tabWidth}`);
+    document.documentElement.toggleAttribute("data-vim", settings.vim);
   });
   let main = $state.raw(claude.now);
   const session = $derived(main.session);
@@ -444,6 +446,7 @@
       if (does === "help") help.togglePopover();
       return;
     }
+    if (settings.vim && vimKeys(event)) return;
     if (event.key === "Escape") {
       if (boxes(event.target).some((box) => box?.closeComment())) event.preventDefault();
       else if (view && "closeFind" in view && view.closeFind()) event.preventDefault();
@@ -469,6 +472,41 @@
     else if (action === "search") searchRepository();
     // With only the agent on screen, a key must not mark what is not seen.
     else if (shown !== "agent") act(action);
+  }
+
+  let typed = none;
+
+  /** With "Vim motions", on the code and on a page that is only read. Whether the key was taken. */
+  function vimKeys(event: KeyboardEvent) {
+    if (event.altKey || event.metaKey || !(event.target instanceof Element)) return false;
+    // The tree answered it: not the next file as well.
+    if (event.defaultPrevented && event.target.closest('[role="tree"]')) return true;
+    const page = event.target.closest<HTMLElement>(".reading");
+    if (!page && !event.target.closest(".cm-content")) return false;
+    const done = vimKey(typed, event.key, event.ctrlKey);
+    typed = done?.keys ?? none;
+    if (!done) return false;
+    // Half typed: a count, or the first of two keys.
+    if (done.command ? !obey(done.command, page, event.repeat) : event.key === "Shift" || event.key === "Control") return false;
+    event.preventDefault();
+    return true;
+  }
+
+  function obey(command: Command, page: HTMLElement | null, repeat: boolean) {
+    if ("run" in command && command.run !== "copy" && command.run !== "find") {
+      // Held down, a key must not mark what was never seen.
+      if (command.run === "block" && repeat) return true;
+      if (shown !== "agent") act(command.run);
+      return true;
+    }
+    if (!page) return Boolean(view && "vim" in view && view.vim(command));
+    if (!("move" in command)) return false;
+    const by = { down: 60, up: -60, halfDown: page.clientHeight / 2, halfUp: -page.clientHeight / 2 } as Record<string, number>;
+    if (command.move === "top") page.scrollTop = 0;
+    else if (command.move === "bottom") page.scrollTop = page.scrollHeight;
+    else if (by[command.move]) page.scrollBy(0, by[command.move] * (command.count ?? 1));
+    else return false;
+    return true;
   }
 
   /** A box for text. The code is one to the browser, but it is only read. */
@@ -659,6 +697,24 @@
       <dd>Larger or smaller; Ctrl+0 restores</dd>
       <dt><kbd>?</kbd></dt>
       <dd>Show or hide this list</dd>
+      {#if settings.vim}
+        <dt><kbd>h j k l</kbd></dt>
+        <dd>Vim, in the code: move, with a count before; on a page, scroll</dd>
+        <dt><kbd>w b e 0 ^ $</kbd></dt>
+        <dd>By word, and to the ends of the line</dd>
+        <dt><kbd>gg G {"{ }"}</kbd></dt>
+        <dd>First line, last or counted one, and by paragraph</dd>
+        <dt><kbd>Ctrl+D Ctrl+U</kbd></dt>
+        <dd>Half a screen down or up</dd>
+        <dt><kbd>v V y</kbd></dt>
+        <dd>Select characters or lines, and copy them</dd>
+        <dt><kbd>/</kbd></dt>
+        <dd>Search the open file</dd>
+        <dt><kbd>]c [c m</kbd></dt>
+        <dd>Next block, previous block, mark it reviewed</dd>
+        <dt><kbd>J K</kbd></dt>
+        <dd>Next and previous file</dd>
+      {/if}
     </dl>
   </div>
   {#if repository}

@@ -22,6 +22,7 @@
   import { nameParts } from "./paths";
   import { sameLine } from "./position";
   import { showDiff } from "./view";
+  import type { Command } from "./vim";
 
   type Props = {
     file: ChangedFile;
@@ -138,6 +139,15 @@
 
   export function stepBlock(by: 1 | -1) {
     shown?.step(by);
+  }
+
+  /** A command of Vim's on the code; `false` if there was nothing for it to do. */
+  export function vim(command: Command) {
+    if ("run" in command && command.run === "find") {
+      find();
+      return true;
+    }
+    return shown?.vim(command) ?? false;
   }
 
   export function markBlock() {
