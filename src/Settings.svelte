@@ -2,11 +2,13 @@
 <script lang="ts">
   import { loadAutoPlan, saveAutoPlan } from "./autoplan";
   import { beep, sizes, tabWidths, type Settings } from "./settings";
-  import { applyTheme, loadTheme, type Theme } from "./theme";
+  import { accents, applyAccent, applyTheme, loadAccent, loadTheme, type Theme } from "./theme";
 
   let { settings = $bindable() }: { settings: Settings } = $props();
 
   let theme = $state(loadTheme());
+  let accent = $state(loadAccent());
+  const accentNames = { grain: "Grain", sky: "Sky", mint: "Mint", warm: "Warm mono" };
   let autoPlan = $state(loadAutoPlan(localStorage));
   const themes: [Theme, string][] = [
     ["system", "System"],
@@ -34,6 +36,12 @@
     <legend>Theme</legend>
     {#each themes as [value, label] (value)}
       <label><input type="radio" name="theme" {value} bind:group={theme} onchange={() => applyTheme(value)} />{label}</label>
+    {/each}
+  </fieldset>
+  <fieldset class="row">
+    <legend>Accent</legend>
+    {#each accents as value (value)}
+      <label><input type="radio" name="accent" {value} bind:group={accent} onchange={() => applyAccent(value)} />{accentNames[value]}</label>
     {/each}
   </fieldset>
   {#each numbers as [key, label, offered] (key)}
