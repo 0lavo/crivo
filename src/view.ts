@@ -8,7 +8,7 @@ import { Compartment, EditorSelection, EditorState, StateEffect, Text, type Exte
 import { Decoration, EditorView, gutter, GutterMarker, keymap, lineNumbers } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { onScreen } from "./blocks";
-import { selectedLines, type Picked } from "./comment";
+import { removedLines, selectedLines, type Picked } from "./comment";
 import type { readDiff } from "./diff";
 import { editorDocs } from "./editor-docs";
 import { positions, type Match } from "./find";
@@ -538,7 +538,8 @@ export function showDiff(
       EditorView.updateListener.of((update) => {
         if (update.selectionSet) {
           const { from, to } = update.state.selection.main;
-          start.onselect?.(selectedLines(update.state.doc, from, to));
+          const picked = selectedLines(update.state.doc, from, to);
+          start.onselect?.(picked && { ...picked, removed: removedLines(diff, picked.first, picked.last) });
         }
         follow();
         if (sought) repaint();
