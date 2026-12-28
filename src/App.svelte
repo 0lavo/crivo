@@ -12,7 +12,7 @@
   import type { ChangedFile } from "./files";
   import FileView from "./FileView.svelte";
   import type { Draft } from "./comment";
-  import { beep, loadSettings, saveSettings } from "./settings";
+  import { loadSettings, saveSettings } from "./settings";
   import Settings from "./Settings.svelte";
   import { loadIgnored, type State } from "./ignore";
   import Ignored from "./Ignored.svelte";
@@ -83,7 +83,6 @@
       // In front of the person already: it is on the screen.
       if (document.hasFocus()) return;
       if (settings.flash) getCurrentWindow().requestUserAttention(UserAttentionType.Informational);
-      if (settings.sound) beep();
     },
   });
   let settings = $state(loadSettings(localStorage));

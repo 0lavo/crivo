@@ -16,7 +16,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - O aviso de "Refresh" fica dentro da barra, antes de "Search": nunca tapa os botões da janela nem move o que se está a ler.
 - "Settings" abre uma janela ao centro, que fecha com Esc ou ao clicar fora. Tudo se guarda e vale logo.
   - "Appearance": o tema, System (o do Windows), Dark ou Light; o tamanho da letra do código e o do terminal, de 12 a 18 (14 por defeito); a largura do Tab no código, 2, 4 ou 8 (4).
-  - "Claude Code": "Automatic plan", ligado por defeito, com "Asks it for the plan and reading order. From the next session."; e, para quando ele precisa de mim (pergunta ou é a minha vez) e o Crivo não está à frente, piscar na barra de tarefas (ligado) e um som (desligado). Só o Claude Code principal avisa.
+  - "Claude Code": "Automatic plan", ligado por defeito, com "Asks it for the plan and reading order. From the next session."; e, para quando ele precisa de mim (pergunta ou é a minha vez) e o Crivo não está à frente, piscar na barra de tarefas (ligado); o Crivo não toca som. Só o Claude Code principal avisa.
 
 ### Terminal
 - Um terminal verdadeiro, um por cada Claude Code, agente ou PowerShell aberto: cada um desenha o seu próprio ecrã; o Crivo dá-lhe a letra e as cores do tema.

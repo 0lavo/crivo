@@ -2,7 +2,7 @@
 <script lang="ts">
   import { loadAutoPlan, saveAutoPlan } from "./autoplan";
   import Icon from "./Icon.svelte";
-  import { beep, sizes, tabWidths, type Settings } from "./settings";
+  import { sizes, tabWidths, type Settings } from "./settings";
   import { applyTheme, loadTheme, type Theme } from "./theme";
 
   let { settings = $bindable() }: { settings: Settings } = $props();
@@ -81,14 +81,13 @@
       aria-describedby="auto-plan"
     />
   </label>
-  <div role="group" aria-labelledby="attention">
-    <p id="attention">When it needs you and Crivo is not in front</p>
-    <label class="row">Flash in the taskbar<input type="checkbox" role="switch" bind:checked={settings.flash} /></label>
-    <label class="row">
-      <!-- Heard as it is turned on, so that it is known. -->
-      Play a sound<input type="checkbox" role="switch" bind:checked={settings.sound} onchange={() => settings.sound && beep()} />
-    </label>
-  </div>
+  <label class="row">
+    <span>
+      <span id="flash-name">Flash in the taskbar</span>
+      <small id="flash">When it needs you and Crivo is not in front.</small>
+    </span>
+    <input type="checkbox" role="switch" bind:checked={settings.flash} aria-labelledby="flash-name" aria-describedby="flash" />
+  </label>
 </div>
 
 <style>
@@ -136,8 +135,7 @@
     padding: 0;
   }
 
-  h3,
-  p {
+  h3 {
     color: var(--secondary);
     font-size: 13px;
   }
@@ -146,10 +144,6 @@
     margin-top: 12px;
     padding: 12px 0 4px;
     border-top: 1px solid var(--separator);
-  }
-
-  p {
-    margin: 14px 0 0;
   }
 
   #settings:focus-visible {
