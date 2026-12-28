@@ -5,12 +5,14 @@ export type Settings = {
   tabWidth: number;
   /** When an agent needs them and Crivo is not in front. */
   flash: boolean;
+  /** Vim motions to move about. */
+  vim: boolean;
 };
 
 export const sizes = [12, 13, 14, 15, 16, 17, 18];
 export const tabWidths = [2, 4, 8];
 
-const usual: Settings = { codeSize: 14, terminalSize: 14, tabWidth: 4, flash: true };
+const usual: Settings = { codeSize: 14, terminalSize: 14, tabWidth: 4, flash: true, vim: false };
 
 type Kept = Pick<Storage, "getItem" | "setItem">;
 
@@ -28,6 +30,7 @@ export function loadSettings(storage: Kept): Settings {
     terminalSize: one(kept.terminalSize, sizes, usual.terminalSize),
     tabWidth: one(kept.tabWidth, tabWidths, usual.tabWidth),
     flash: yes(kept.flash, usual.flash),
+    vim: yes(kept.vim, usual.vim),
   };
 }
 

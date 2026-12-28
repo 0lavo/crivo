@@ -6,7 +6,7 @@
   import { onMount, tick, untrack } from "svelte";
   import type { Hook } from "./agents";
   import type { Changes } from "./autoplan";
-  import { claudeSession, shownAs } from "./claude";
+  import { claudeSession, pasteBlocked, shownAs } from "./claude";
   import { closingQuestion, type Leaving } from "./closing";
   import { confirm } from "./confirm";
   import type { ChangedFile } from "./files";
@@ -17,7 +17,7 @@
   import Settings from "./Settings.svelte";
   import { loadIgnored, type State } from "./ignore";
   import Ignored from "./Ignored.svelte";
-  import { afterReview, forCrivo, neighbour, nextPending, shortcut, underList, type Action } from "./keys";
+  import { afterReview, forCrivo, neighbour, nextPending, shortcut, underList, type Action, boxOrder, escapes } from "./keys";
   import { clampDivide, defaultDivide, loadDivide, loadView, saveDivide, saveView, startedIn, type View } from "./layout";
   import Menu from "./Menu.svelte";
   import { reviewedBlocks, reviewState } from "./marks";
@@ -28,8 +28,9 @@
   import Start from "./Start.svelte";
   import Subagent from "./Subagent.svelte";
   import TerminalPane from "./TerminalPane.svelte";
-  import { addExtra, chosenAfterStart, renameExtra, termId, type Extra, type Program } from "./terminals";
+  import { addExtra, chosenAfterStart, conversationName, renameExtra, talkingTo, termId, type Extra, type Program } from "./terminals";
   import TitleBar from "./TitleBar.svelte";
+  import { none, scroll, vimKey, type Command } from "./vim";
   import Icon from "./Icon.svelte";
   import Tree from "./Tree.svelte";
 
@@ -92,12 +93,17 @@
     const { style } = document.documentElement;
     style.setProperty("--code-size", `${settings.codeSize}px`);
     style.setProperty("--tab-width", `${settings.tabWidth}`);
+    document.documentElement.toggleAttribute("data-vim", settings.vim);
   });
   let main = $state.raw(claude.now);
   const session = $derived(main.session);
   const running = $derived(main.running);
   /** What is on screen: "main" for Claude Code, a subagent, or "term:" and a terminal's key. */
   let chosen = $state("main");
+  /** The main Claude Code's name: the person's, else what it calls the conversation. */
+  let givenName = $state("");
+  let ownName = $state("");
+  const mainName = $derived(givenName || ownName || "Claude Code");
   /** For the time the agents have been at work. */
   let now = $state(Date.now());
   const small = matchMedia("(max-width: 1439px)");
@@ -148,6 +154,7 @@
         if (repository && opened.root !== repository.root) {
           if (!(await mayEnd("folder"))) return false;
           extras = [];
+          givenName = "";
         }
         searching = false;
         return true;
@@ -185,20 +192,31 @@
 
   const extra = $derived(extras.find((extra) => termId(extra) === chosen));
 
-  /** Why a Comment cannot go to Claude Code now: a paste into a question could answer it. */
+  /** The agent of "New" last looked at, which a Comment goes to; nothing for Claude Code itself. */
+  let talking = $state<number>();
+  const target = $derived(extras.find((extra) => extra.key === talking));
+  const to = $derived(target?.name ?? "Claude Code");
   const blocked = $derived(
-    !running
-      ? "Claude Code is not running."
-      : session.state === "asking"
-        ? "Claude Code needs you first."
-        : undefined,
+    target ? (target.open ? undefined : `${target.name} is not running.`) : pasteBlocked(main, Boolean(started)),
   );
+  let report = $state<Subagent>();
+  // Whatever put it on screen: a pick, F6 or a terminal closed.
+  $effect(() => {
+    const next = chosen;
+    talking = talkingTo(extras, next, untrack(() => talking));
+  });
+  /** The boxes a key pressed on `target` may act on, those on screen. */
+  const boxes = (target: EventTarget | null) =>
+    boxOrder(shown, target instanceof Element && Boolean(target.closest(".agent"))).map((side) =>
+      side === "report" ? report : view,
+    );
 
-  /** Into Claude Code's input, on screen to be read and sent; the focus stays on the code. */
+  /** Into that agent's input, on screen to be read and sent; the focus stays where it was. */
   function comment(text: string) {
-    if (blocked || !agent?.paste(text)) return false;
+    const pane = target ? panes[target.key] : agent;
+    if (blocked || !pane?.paste(text)) return false;
     claude.leave(chosen);
-    chosen = "main";
+    chosen = target ? termId(target) : "main";
     if (shown === "changes") show("both");
     return true;
   }
@@ -229,6 +247,7 @@
     if (!(await project.close(() => mayEnd("project")))) return;
     tip = undefined;
     extras = [];
+    givenName = "";
     chosen = "main";
     searching = false;
   }
@@ -291,6 +310,7 @@
 
   function newClaude() {
     claude.start();
+    ownName = "";
     chosen = chosenAfterStart(extras, chosen);
   }
 
@@ -426,8 +446,13 @@
       if (does === "help") help.togglePopover();
       return;
     }
+    if (settings.vim && vimKeys(event)) return;
     if (event.key === "Escape") {
-      if (view && "closeComment" in view && view.closeComment()) event.preventDefault();
+      // A question on top: Escape is its answer.
+      if (document.querySelector("dialog[open]")) return;
+      const target = event.target instanceof Element ? event.target : null;
+      const side = escapes(shown, Boolean(target?.closest(".agent")), Boolean(target?.closest('[role="search"]')));
+      if (side && (side === "report" ? report : view)?.closeComment()) event.preventDefault();
       else if (view && "closeFind" in view && view.closeFind()) event.preventDefault();
       else if (searching) closeSearch();
     } else if (!typing(event.target) && event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "a") {
@@ -447,9 +472,39 @@
     else if (action === "bothViews") show("both");
     else if (action === "changesView") show("changes");
     else if (action === "switch") leave(inTerminal);
+    else if (action === "comment") boxes(event.target).some((box) => box?.comment());
     else if (action === "search") searchRepository();
     // With only the agent on screen, a key must not mark what is not seen.
     else if (shown !== "agent") act(action);
+  }
+
+  let typed = none;
+
+  /** With "Vim motions", on the code and on a page that is only read. Whether the key was taken. */
+  function vimKeys(event: KeyboardEvent) {
+    if (event.altKey || event.metaKey || !(event.target instanceof Element)) return false;
+    // The tree answered it: not the next file as well.
+    if (event.defaultPrevented && event.target.closest('[role="tree"]')) return true;
+    const page = event.target.closest<HTMLElement>(".reading");
+    if (!page && !event.target.closest(".cm-content")) return false;
+    const done = vimKey(typed, event.key, event.ctrlKey);
+    typed = done?.keys ?? none;
+    if (!done) return false;
+    // Half typed: a count, or the first of two keys.
+    if (done.command ? !obey(done.command, page, event.repeat) : event.key === "Shift" || event.key === "Control") return false;
+    event.preventDefault();
+    return true;
+  }
+
+  function obey(command: Command, page: HTMLElement | null, repeat: boolean) {
+    if ("run" in command && command.run !== "copy" && command.run !== "find") {
+      // Held down, a key must not mark what was never seen.
+      if (command.run === "block" && repeat) return true;
+      if (shown !== "agent") act(command.run);
+      return true;
+    }
+    if (!page) return Boolean(view && "vim" in view && view.vim(command));
+    return scroll(command, page);
   }
 
   /** A box for text. The code is one to the browser, but it is only read. */
@@ -457,7 +512,9 @@
     target instanceof Element &&
     target.matches("input:not([type=checkbox]), textarea, select, [contenteditable]:not(.cm-content)");
 
-  function act(action: Exclude<Action, "help" | "find" | "search" | "open" | "switch" | `${View}View` | "bothViews">) {
+  function act(action: Exclude<Action, "help" | "find" | "search" | "open" | "switch" | `${View}View` | "bothViews" | "comment">) {
+    // Vim's keys come here too: none acts on what is still being read in.
+    if (!repository || busy) return;
     if (action === "plan") {
       if (plan) go("plan");
       return;
@@ -466,10 +523,6 @@
       if (!view || !("stepBlock" in view)) return;
       if (action === "block") view.markBlock();
       else view.stepBlock(action === "nextBlock" ? 1 : -1);
-      return;
-    }
-    if (action === "comment") {
-      if (view && "comment" in view) view.comment();
       return;
     }
     const files = listed.map((item) => item.file);
@@ -626,7 +679,7 @@
       <dd>Next block</dd>
       <dt><kbd>,</kbd></dt>
       <dd>Previous block</dd>
-      <dt><kbd>B</kbd></dt>
+      <dt><kbd>{settings.vim ? "Shift+B" : "B"}</kbd></dt>
       <dd>Mark the block reviewed, then the next one</dd>
       <dt><kbd>C</kbd></dt>
       <dd>Comment on the selected lines, for Claude Code</dd>
@@ -644,6 +697,24 @@
       <dd>Larger or smaller; Ctrl+0 restores</dd>
       <dt><kbd>?</kbd></dt>
       <dd>Show or hide this list</dd>
+      {#if settings.vim}
+        <dt><kbd>h j k l</kbd></dt>
+        <dd>Vim, in the code: move, with a count before; on a page, j and k scroll</dd>
+        <dt><kbd>w b e 0 ^ $</kbd></dt>
+        <dd>By word, and to the ends of the line</dd>
+        <dt><kbd>gg G {"{ }"}</kbd></dt>
+        <dd>First line, last or counted one, and by paragraph</dd>
+        <dt><kbd>Ctrl+D Ctrl+U</kbd></dt>
+        <dd>Half a screen down or up</dd>
+        <dt><kbd>v V y</kbd></dt>
+        <dd>Select characters or lines, and copy them</dd>
+        <dt><kbd>/</kbd></dt>
+        <dd>Search the open file</dd>
+        <dt><kbd>]c [c m</kbd></dt>
+        <dd>Next block, previous block, mark it reviewed</dd>
+        <dt><kbd>J K</kbd></dt>
+        <dd>Next and previous file</dd>
+      {/if}
     </dl>
   </div>
   {#if repository}
@@ -652,7 +723,7 @@
       agents={session.agents}
       asks={session.asks}
       selected={chosen}
-      main={shownMain}
+      main={{ ...shownMain, name: mainName }}
       {extras}
       {now}
       {narrow}
@@ -661,6 +732,7 @@
       onnew={newTerminal}
       onclose={closeTerminal}
       onrename={(key, name) => (extras = renameExtra(extras, key, name))}
+      onrenamemain={(name) => (givenName = name.trim())}
     />
     <div class="body" bind:this={body}>
     {#if started === repository.root}
@@ -672,13 +744,14 @@
               bind:this={agent}
               program="main"
               size={settings.terminalSize}
-              title="Claude Code"
+              title={mainName}
               folder={repository.root}
               paths={repository.files.map((file) => file.path)}
               onopen={openNamed}
               onrunning={claude.running}
               onstart={newClaude}
               onhook={hooked}
+              ontitle={(title) => (ownName = conversationName(title) ?? ownName)}
               status={shownMain.line}
             />
           {/key}
@@ -700,7 +773,16 @@
           </div>
         {/each}
         {#if subagent}
-          <Subagent agent={subagent} folder={repository.root} {now} />
+          <Subagent
+            bind:this={report}
+            agent={subagent}
+            folder={repository.root}
+            {now}
+            {to}
+            {blocked}
+            {drafts}
+            oncomment={comment}
+          />
         {/if}
       </div>
     {/if}
@@ -816,7 +898,17 @@
         </div>
       </nav>
       {#if selected === "plan" && plan}
-        <PlanView bind:this={view} sections={plan.sections} />
+        <PlanView
+          bind:this={view}
+          sections={plan.sections}
+          {to}
+          {blocked}
+          {drafts}
+          oncomment={comment}
+          onwrite={() => {
+            if (!started) show("both");
+          }}
+        />
       {:else if selected && selected !== "plan"}
         {#key selected}
           {const file = $derived(selected)}
@@ -829,9 +921,14 @@
             kept={kept?.path === file.path ? kept : undefined}
             blocks={reviewedBlocks(marks, file)}
             onblock={(index, reviewed) => markBlock(file, index, reviewed)}
+            {to}
             {blocked}
             {drafts}
             oncomment={comment}
+            onwrite={() => {
+              // Claude Code starts when its terminal shows: it must be there to paste into.
+              if (!started) show("both");
+            }}
           />
         {/key}
       {:else if gone}
@@ -1382,6 +1479,9 @@
   }
 
   .shortcuts {
+    box-sizing: border-box;
+    /* With the Vim keys it is taller than a small window: it scrolls. */
+    max-height: 90vh;
     padding: 16px 24px;
     border: 1px solid var(--separator);
     border-radius: 7px;

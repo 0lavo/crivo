@@ -28,6 +28,14 @@ export function shownAs({ session, running }: Claude, started: boolean) {
   return { line, ring } as const;
 }
 
+/** Why a Comment cannot be pasted now: a paste into a question could answer it. Before Claude Code
+    is started there is nothing in the way: the box starts it. */
+export function pasteBlocked({ session, running }: Claude, started: boolean) {
+  if (!started) return;
+  if (!running) return "Claude Code is not running.";
+  if (session.state === "asking") return "Claude Code needs you first.";
+}
+
 export function claudeSession<Snapshot>(outside: Outside<Snapshot>) {
   let claude: Claude = { session: newSession(), running: false };
   const follower = () => autoPlan(outside.snapshot, outside.changes, outside.ignored);

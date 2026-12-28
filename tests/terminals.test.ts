@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addExtra, chosenAfterStart, renameExtra, termId, type Extra, type Program } from "../src/terminals.ts";
+import { addExtra, chosenAfterStart, conversationName, renameExtra, talkingTo, termId, type Extra, type Program } from "../src/terminals.ts";
 
 const added = (...programs: Program[]) => programs.reduce<Extra[]>(addExtra, []);
 const names = (list: Extra[]) => list.map((extra) => extra.name);
@@ -41,4 +41,26 @@ test("Claude Code starting leaves a chosen terminal on screen", () => {
   // A subagent of the last Claude Code, or a terminal that is no longer listed.
   assert.equal(chosenAfterStart(list, "a1b2"), "main");
   assert.equal(chosenAfterStart([], termId(list[0])), "main");
+});
+
+// The titles Claude Code 2.1 gave its terminal under ConPTY.
+test("the conversation's name is read from the title Claude Code gives its terminal", () => {
+  assert.equal(conversationName("✳ novo design"), "novo design");
+  assert.equal(conversationName("◑ Planeamento de bolo de cenoura"), "Planeamento de bolo de cenoura");
+  // No name yet: its own title again, as after "/clear".
+  assert.equal(conversationName("✳ Claude Code"), "");
+  // Set while it starts, not by it: whatever name there is stays.
+  for (const other of ["C:\\Users\\x\\.local\\bin\\claude.exe", "claude", "Claude Code"]) {
+    assert.equal(conversationName(other), undefined);
+  }
+});
+
+test("a Comment goes to the agent last on screen", () => {
+  const [codex, shell] = added("codex", "shell");
+  assert.equal(talkingTo([codex, shell], termId(codex), undefined), codex.key);
+  // A shell takes none, and a report is read for the agent already in use.
+  assert.equal(talkingTo([codex, shell], termId(shell), codex.key), codex.key);
+  assert.equal(talkingTo([codex, shell], "a1b2", codex.key), codex.key);
+  // Back on screen by whatever way: F6, or closing a shell.
+  assert.equal(talkingTo([codex, shell], "main", codex.key), undefined);
 });

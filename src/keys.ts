@@ -1,3 +1,5 @@
+import type { View } from "./layout.ts";
+
 export type Action =
   | "next"
   | "previous"
@@ -31,6 +33,21 @@ const actions: Record<string, Action> = {
 };
 
 const views: Record<string, Action> = { "1": "agentView", "2": "bothViews", "3": "changesView" };
+
+/**
+ * The comment boxes a key may act on, in turn: a report's is beside the agent, a file's or the plan's
+ * beside the changes. `inAgent`: the keyboard is on the agent's side.
+ */
+export function boxOrder(view: View, inAgent: boolean): ("report" | "changes")[] {
+  if (view !== "both") return [view === "agent" ? "report" : "changes"];
+  return inAgent ? ["report", "changes"] : ["changes", "report"];
+}
+
+/**
+ * The one box Escape may close. It drops what was written: only on the side with the keyboard, and
+ * none when the key is for a search field or a question on top (`taken`).
+ */
+export const escapes = (view: View, inAgent: boolean, taken: boolean) => (taken ? undefined : boxOrder(view, inAgent)[0]);
 
 /** What a key press asks for. */
 export function shortcut(

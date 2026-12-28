@@ -28,8 +28,12 @@ function fenced(text: string) {
 export function commentText(path: string, { first, last, snippet, removed = [] }: Picked, comment: string) {
   const lines = first === last ? `line ${first}` : `lines ${first}-${last}`;
   const gone = removed.map((block) => `Removed ${block.before ? `before line ${block.before}` : "at the end of the file"}:\n${fenced(block.lines.join("\n"))}`);
-  return `In \`${plain(path)}\`, ${lines}:\n${fenced(snippet)}${gone.join("")}${plain(comment).trim()}\nChange only this part.\n\n`;
+  return `In \`${plain(path)}\`, ${lines}:\n${fenced(snippet)}${gone.join("")}${plain(comment).trim()}\n\n`;
 }
+
+/** A Comment on text that has no lines of its own: a formatted page, the plan or a report. */
+export const quoteText = (source: string, text: string, comment: string) =>
+  `In ${plain(source)}:\n${fenced(text)}${plain(comment).trim()}\n\n`;
 
 /** The whole lines a selection touches; nothing for a caret. */
 export function selectedLines(doc: Text, from: number, to: number): Picked | undefined {
@@ -39,6 +43,10 @@ export function selectedLines(doc: Text, from: number, to: number): Picked | und
   const last = end.from === to ? doc.line(end.number - 1) : end;
   return { first: first.number, last: last.number, snippet: doc.sliceString(first.from, last.to) };
 }
+
+/** Whether other lines than the box is about were selected. */
+export const elsewhere = (about: Picked, lines: Picked | undefined) =>
+  Boolean(lines) && (lines!.first !== about.first || lines!.last !== about.last);
 
 /** The box on `about` again, if its lines still read the same. */
 export function reopened(about: Picked, diff: Pick<Diff, "oldLines" | "newLines" | "changes">): Picked | undefined {

@@ -34,7 +34,9 @@
 
   async function keys(event: KeyboardEvent, path: string) {
     if (event.ctrlKey || event.altKey || event.metaKey) return;
-    const done = move(list, path, event.key);
+    const arrows: Record<string, string> = { h: "ArrowLeft", j: "ArrowDown", k: "ArrowUp", l: "ArrowRight" };
+    const vim = document.documentElement.hasAttribute("data-vim");
+    const done = move(list, path, (vim && arrows[event.key]) || event.key);
     if (!done) return;
     event.preventDefault();
     if (done.toggle) toggle(done.toggle);

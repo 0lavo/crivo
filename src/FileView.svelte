@@ -9,15 +9,20 @@
 
 <script lang="ts">
   import { tick, untrack } from "svelte";
-  import { commentText, reopened, type Draft, type Picked } from "./comment";
+  import { commentText, elsewhere, reopened, type Draft, type Picked } from "./comment";
+  import CommentBox from "./CommentBox.svelte";
   import { readDiff } from "./diff";
   import { startsClosed, type ChangedFile } from "./files";
   import { findInDiff, nearestLine, type Match } from "./find";
+  import Look from "./Look.svelte";
   import Markdown from "./Markdown.svelte";
+  import Outline from "./Outline.svelte";
+  import Quote from "./Quote.svelte";
   import { isMarkdown, startsInPreview } from "./markdown";
   import { nameParts } from "./paths";
   import { sameLine } from "./position";
   import { showDiff } from "./view";
+  import type { Command } from "./vim";
 
   type Props = {
     file: ChangedFile;
@@ -39,14 +44,18 @@
     /** Which of the file's blocks are reviewed. */
     blocks?: boolean[];
     onblock?: (index: number, reviewed: boolean) => void;
+    /** The agent a Comment is pasted into. */
+    to: string;
     /** Why a Comment cannot be pasted now; nothing when it can. */
     blocked?: string;
     /** Half-written Comments by path, kept while the view is not on screen. */
     drafts: Map<string, Draft>;
-    /** Pastes it into Claude Code; `false` if it was not ready to take it. */
+    /** Pastes it into that agent; `false` if it was not ready to take it. */
     oncomment: (text: string) => boolean;
+    /** The box opened. */
+    onwrite: () => void;
   };
-  let { file, reason, offMap, footer, kept, blocks, onblock, blocked, drafts, oncomment }: Props = $props();
+  let { file, reason, offMap, footer, kept, blocks, onblock, to, blocked, drafts, oncomment, onwrite }: Props = $props();
 
   const diff = $derived(file.diff && readDiff(file.diff.old, file.diff.patch));
   const added = $derived(diff?.changes.reduce((sum, c) => sum + c.toB - c.fromB, 0));
@@ -74,8 +83,8 @@
   /** The lines the open box is about: the caret may move on while it is written. */
   let about = $state.raw(untrack(() => saved && diff ? reopened(saved.about, diff) : undefined));
   let draft = $state(saved?.text ?? "");
-  let refused = $state(false);
-  let note = $state<HTMLTextAreaElement>();
+  let card = $state<CommentBox>();
+  let quote = $state<Quote>();
 
   let preview = $state(untrack(() => kept?.preview ?? startsInPreview(file.path, file.status, drafts.has(file.path))));
   /** A deleted file has no page to show. */
@@ -90,19 +99,20 @@
     return previewing;
   }
 
-  /** Opens the box on the selected lines. */
-  export async function comment() {
-    if (!picked || blocked) return;
+  /** Opens the box on the selected lines; `false` if there are none. */
+  export function comment() {
+    if (previewing) return quote?.comment() ?? false;
+    if (!picked || blocked) return false;
     about = picked;
-    refused = false;
-    await tick();
-    note?.focus();
+    onwrite();
+    card!.focus();
+    return true;
   }
 
   /** Whether there was a box to close; what was written is dropped. */
   export function closeComment() {
-    // Out of sight in the preview: it is kept for the source.
-    if (!about || previewing) return false;
+    if (previewing) return quote?.close() ?? false;
+    if (!about) return false;
     about = undefined;
     draft = "";
     drafts.delete(file.path);
@@ -116,10 +126,10 @@
     else drafts.delete(file.path);
   });
 
-  function send() {
-    if (!draft.trim() || blocked) return;
-    refused = !oncomment(commentText(file.path, about!, draft));
-    if (!refused) closeComment();
+  function paste() {
+    const taken = oncomment(commentText(file.path, about!, draft));
+    if (taken) closeComment();
+    return taken;
   }
 
   export function selectAll() {
@@ -129,6 +139,15 @@
 
   export function stepBlock(by: 1 | -1) {
     shown?.step(by);
+  }
+
+  /** A command of Vim's on the code; `false` if there was nothing for it to do. */
+  export function vim(command: Command) {
+    if ("run" in command && command.run === "find") {
+      find();
+      return true;
+    }
+    return shown?.vim(command) ?? false;
   }
 
   export function markBlock() {
@@ -203,7 +222,11 @@
       blocks: blocks?.length ? { reviewed: blocks, onmark: onblock! } : undefined,
       whole: unchanged || whole,
       at,
-      onselect: (lines: Picked | undefined) => (picked = lines),
+      onselect: (lines: Picked | undefined) => {
+        picked = lines;
+        // The box gives way to the button for the new lines; what was written waits for the next box.
+        if (about && elsewhere(about, lines)) about = undefined;
+      },
     };
   }
 </script>
@@ -217,6 +240,7 @@
         <span class="added">+{added}</span>
         <span class="removed">−{removed}</span>
       {/if}
+      {#if previewing && !closed}<Look />{/if}
       {#if markdown && !closed}
         <button
           class="toggle"
@@ -284,56 +308,22 @@
       </form>
     </div>
   {/if}
-  {#if about && !previewing}
-    <div class="anchor">
-      <form
-        class="comment"
-        aria-label="Comment for Claude Code"
-        onsubmit={(event) => {
-          event.preventDefault();
-          send();
-        }}
-      >
-        <label for="comment">
-          {about.first === about.last ? `Line ${about.first}` : `Lines ${about.first}-${about.last}`}
-        </label>
-        <textarea
-          id="comment"
-          bind:this={note}
-          bind:value={draft}
-          rows="3"
-          placeholder="What should Claude Code change?"
-          onkeydown={(event) => {
-            if (event.key === "Escape") {
-              event.preventDefault();
-              event.stopPropagation();
-              closeComment();
-            } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
-              event.preventDefault();
-              send();
-            }
-          }}
-        ></textarea>
-        <span role="status">
-          {blocked ?? (refused ? "Claude Code is not ready for it yet." : "Enter pastes it; you send it.")}
-        </span>
-        <button type="button" onclick={closeComment}>Cancel</button>
-        <button class="primary" disabled={Boolean(blocked) || !draft.trim()}>Paste</button>
-      </form>
-    </div>
-  {:else if picked}
-    <div class="anchor">
-      <!-- Pressed with the mouse, it must not take the selection away first. -->
-      <button
-        class="ask"
-        aria-keyshortcuts="c"
-        disabled={Boolean(blocked)}
-        title={blocked}
-        onpointerdown={(event) => event.preventDefault()}
-        onclick={comment}>Comment <kbd aria-hidden="true">C</kbd></button
-      >
-    </div>
+  {#if !previewing}
+    <CommentBox
+      bind:this={card}
+      bind:draft
+      about={about && (about.first === about.last ? `Line ${about.first}` : `Lines ${about.first}-${about.last}`)}
+      offered={Boolean(picked)}
+      {to}
+      {blocked}
+      onopen={comment}
+      onpaste={paste}
+      onclose={closeComment}
+    />
+  {:else if page}
+    <Quote bind:this={quote} {page} source={"`" + file.path + "`"} name="quote:{file.path}" {to} {blocked} {drafts} {oncomment} {onwrite} />
   {/if}
+
   {#if closed}
     <p>
       <button
@@ -346,16 +336,19 @@
       >
     </p>
   {:else if previewing}
-    <div
-      class="page"
-      tabindex="-1"
-      bind:this={page}
-      {@attach (node) => {
-        const at = untrack(() => (kept?.preview ? kept.at : undefined));
-        node.scrollTop = left.page ?? (at && "scroll" in at ? at.scroll : 0);
-      }}
-    >
-      <Markdown text={diff!.newText} />
+    <div class="preview">
+      {#if page}<Outline {page} text={diff!.newText} />{/if}
+      <div
+        class="page reading"
+        tabindex="-1"
+        bind:this={page}
+        {@attach (node) => {
+          const at = untrack(() => (kept?.preview ? kept.at : undefined));
+          node.scrollTop = left.page ?? (at && "scroll" in at ? at.scroll : 0);
+        }}
+      >
+        <Markdown text={diff!.newText} />
+      </div>
     </div>
   {:else if diff}
     <div
@@ -520,14 +513,21 @@
   }
 
   .editor,
-  .page {
+  .preview {
     flex: 1;
     min-height: 0;
   }
 
+  .preview {
+    position: relative;
+  }
+
+  /* The left margin holds the dashes of the outline. */
   .page {
+    box-sizing: border-box;
+    height: 100%;
     overflow: auto;
-    padding: 24px 30px 40px;
+    padding: 24px 30px 40px 56px;
   }
 
   /* The old numbers would repeat the new ones, and there are no signs. */
@@ -542,64 +542,6 @@
     position: relative;
     z-index: 5;
     height: 0;
-  }
-
-  .ask,
-  .comment {
-    position: absolute;
-    top: 4px;
-    right: 20px;
-  }
-
-  /* Under the search, when both are open. */
-  .anchor + .anchor > * {
-    top: 52px;
-  }
-
-  .ask {
-    height: 30px;
-    padding: 0 12px;
-    background: var(--open-file);
-  }
-
-  .comment {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 8px;
-    width: min(460px, calc(100% - 40px));
-    padding: 8px;
-    border: 1px solid var(--text);
-    border-radius: 6px;
-    background: var(--open-file);
-  }
-
-  .comment label {
-    flex: 1;
-    color: var(--secondary);
-  }
-
-  .comment textarea {
-    width: 100%;
-    padding: 6px 8px;
-    border: 1px solid var(--separator);
-    border-radius: 6px;
-    background: var(--sheet);
-    color: var(--text);
-    font: inherit;
-    resize: vertical;
-  }
-
-  .comment textarea + span {
-    flex: 1;
-    color: var(--secondary);
-    font-size: 13px;
-  }
-
-  .comment button {
-    height: 30px;
-    padding: 0 12px;
   }
 
   .find {

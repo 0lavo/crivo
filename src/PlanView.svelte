@@ -1,25 +1,50 @@
 <script lang="ts">
   import Markdown from "./Markdown.svelte";
+  import Look from "./Look.svelte";
+  import Quote from "./Quote.svelte";
+  import type { Draft } from "./comment";
 
-  let { sections }: { sections: { title: string; body: string }[] } = $props();
-  let content: HTMLElement;
+  type Props = {
+    sections: { title: string; body: string }[];
+    to: string;
+    blocked?: string;
+    drafts: Map<string, Draft>;
+    oncomment: (text: string) => boolean;
+    onwrite: () => void;
+  };
+  let { sections, ...comments }: Props = $props();
+  let content = $state<HTMLElement>();
+  let quote = $state<Quote>();
+
+  export function comment() {
+    return quote?.comment() ?? false;
+  }
+
+  export function closeComment() {
+    return quote?.close() ?? false;
+  }
 
   export function selectAll() {
-    getSelection()!.selectAllChildren(content);
+    getSelection()!.selectAllChildren(content!);
   }
 
   export function focus() {
-    content.focus();
+    content?.focus();
   }
 </script>
 
 <section aria-label="Plan">
-  <header><h2>Plan</h2></header>
-  <div bind:this={content} tabindex="-1">
-    {#each sections as { title, body }}
-      <h3>{title}</h3>
-      <Markdown text={body} />
-    {/each}
+  <header><h2>Plan</h2><Look /></header>
+  {#if content}
+    <Quote bind:this={quote} page={content} source="the plan" name="quote:plan" {...comments} />
+  {/if}
+  <div class="body reading" bind:this={content} tabindex="-1">
+    <div class="column">
+      {#each sections as { title, body }}
+        <h3>{title}</h3>
+        <Markdown text={body} />
+      {/each}
+    </div>
   </div>
 </section>
 
@@ -32,6 +57,8 @@
   }
 
   header {
+    display: flex;
+    justify-content: space-between;
     padding: 8px 12px;
     border-bottom: 1px solid var(--separator);
   }
@@ -43,11 +70,16 @@
     line-height: 24px;
   }
 
-  div {
+  .body {
     overflow-y: auto;
     padding: 0 24px 24px;
-    font: 17px/1.6 "Source Serif 4", serif;
     overflow-wrap: anywhere;
+  }
+
+  /* The titles keep to the left edge of the text. */
+  .column {
+    max-width: var(--text-width, 1000px);
+    margin-inline: auto;
   }
 
   h3 {

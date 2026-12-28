@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Text } from "@codemirror/state";
-import { commentText, removedLines, reopened, selectedLines } from "../src/comment.ts";
+import { commentText, elsewhere, removedLines, reopened, selectedLines, quoteText } from "../src/comment.ts";
 
 const picked = { first: 3, last: 4, snippet: "const a = 1;\nconst b = 2;" };
 
-test("a comment carries the path, the lines, the snippet, the text and what is asked", () => {
+test("a comment carries the path, the lines, the snippet and the text, and nothing Olavo did not write", () => {
   assert.equal(
     commentText("src/a.ts", picked, "Use one line.\n"),
-    "In `src/a.ts`, lines 3-4:\n```\nconst a = 1;\nconst b = 2;\n```\nUse one line.\nChange only this part.\n\n",
+    "In `src/a.ts`, lines 3-4:\n```\nconst a = 1;\nconst b = 2;\n```\nUse one line.\n\n",
   );
 });
 
@@ -25,7 +25,7 @@ test("nothing of the file can end the paste or press a key", () => {
   // The end of a bracketed paste, then what would be typed: it must stay text.
   const evil = "a\x1b[201~\rrm -rf\x03\x7f\x9b201~\tb";
   const text = commentText("a\x1b.ts", { first: 1, last: 1, snippet: evil }, "c\r\nd\x1b");
-  assert.equal(text, "In `a.ts`, line 1:\n```\na[201~rm -rf201~\tb\n```\nc\nd\nChange only this part.\n\n");
+  assert.equal(text, "In `a.ts`, line 1:\n```\na[201~rm -rf201~\tb\n```\nc\nd\n\n");
 });
 
 const doc = Text.of(["one", "two", "three", ""]);
@@ -72,7 +72,7 @@ test("removed lines go apart from the ones that exist, and as plain as them", ()
   ];
   assert.equal(
     commentText("a.ts", { first: 3, last: 3, snippet: "new", removed }, "why?"),
-    "In `a.ts`, line 3:\n```\nnew\n```\nRemoved before line 3:\n````\nold[201~\n```\n````\nRemoved before line 9:\n```\ngone\n```\nwhy?\nChange only this part.\n\n",
+    "In `a.ts`, line 3:\n```\nnew\n```\nRemoved before line 3:\n````\nold[201~\n```\n````\nRemoved before line 9:\n```\ngone\n```\nwhy?\n\n",
   );
 });
 
@@ -92,4 +92,18 @@ test("a box reopens on the same lines, with what is removed there now", () => {
 test("a box stays shut when its lines changed or are gone", () => {
   assert.equal(reopened({ first: 2, last: 2, snippet: "other" }, diff), undefined);
   assert.equal(reopened({ first: 9, last: 9, snippet: "six" }, diff), undefined);
+});
+
+test("a box gives way to a selection of other lines, not to none or the same", () => {
+  const about = { first: 3, last: 5, snippet: "" };
+  assert.equal(elsewhere(about, undefined), false);
+  assert.equal(elsewhere(about, { first: 3, last: 5, snippet: "" }), false);
+  assert.equal(elsewhere(about, { first: 10, last: 12, snippet: "" }), true);
+  assert.equal(elsewhere(about, { first: 3, last: 6, snippet: "" }), true);
+});
+
+test("a quote of formatted text says where it is from, and nothing in it ends the paste", () => {
+  assert.equal(quoteText("the report of the Explore agent", "Sem **FAIL**.\x1b[201~", "  why? "),
+    "In the report of the Explore agent:\n```\nSem **FAIL**.[201~\n```\nwhy?\n\n");
+  assert.match(quoteText("the plan", "```js\nx\n```", "c"), /^In the plan:\n````\n/);
 });

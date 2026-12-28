@@ -23,5 +23,24 @@ export const termId = (extra: Extra) => `term:${extra.key}`;
 export const chosenAfterStart = (list: Extra[], chosen: string) =>
   list.some((extra) => termId(extra) === chosen) ? chosen : "main";
 
+/**
+ * What the main Claude Code calls its conversation, from the title of its terminal: a mark and the
+ * name, which "/rename" sets too. "" while it has none; `undefined` for a title that is not its own.
+ */
+export function conversationName(title: string) {
+  const name = /^\p{So} (.+)$/u.exec(title)?.[1];
+  return name === "Claude Code" ? "" : name;
+}
+
+/**
+ * The key of the agent of "New" a Comment goes to, once `chosen` is on screen; nothing for Claude
+ * Code itself. A shell or a report leaves it as `before`.
+ */
+export function talkingTo(list: Extra[], chosen: string, before: number | undefined) {
+  if (chosen === "main") return;
+  const extra = list.find((extra) => termId(extra) === chosen);
+  return extra && extra.program !== "shell" ? extra.key : before;
+}
+
 export const renameExtra = (list: Extra[], key: number, name: string) =>
   list.map((extra) => (extra.key === key && name.trim() ? { ...extra, name: name.trim() } : extra));

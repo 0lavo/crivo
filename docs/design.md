@@ -16,6 +16,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - O aviso de "Refresh" fica dentro da barra, antes de "Search": nunca tapa os botões da janela nem move o que se está a ler.
 - "Settings" abre uma janela ao centro, que fecha com Esc ou ao clicar fora. Tudo se guarda e vale logo.
   - "Appearance": o tema, System (o do Windows), Dark ou Light; o tamanho da letra do código e o do terminal, de 12 a 18 (14 por defeito); a largura do Tab no código, 2, 4 ou 8 (4).
+  - "Keyboard": "Vim motions", desligado por defeito.
   - "Claude Code": "Automatic plan", ligado por defeito, com "Asks it for the plan and reading order. From the next session."; e, para quando ele precisa de mim (pergunta ou é a minha vez) e o Crivo não está à frente, piscar na barra de tarefas (ligado); o Crivo não toca som. Só o Claude Code principal avisa.
 
 ### Terminal
@@ -45,7 +46,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - Um botão "New" logo por baixo do último agente com nome e acima dos furos; com muitos, a lista faz scroll e o botão fica à vista. Na lateral estreita é um "+", com o nome ao apontar. O botão direito na lateral abre o mesmo menu.
 - "Terminal" abre um PowerShell (o `pwsh`, se houver) na pasta do projeto. "Agent ›" mostra os agentes encontrados no PC (Claude Code e Codex) e abre o escolhido num terminal novo, na mesma pasta.
 - Cada um fica na lateral com nome e "Open" ou "Closed". "Working", "Your turn", "Needs you" e os subagentes são só do Claude principal; os outros não recebem os hooks do Crivo.
-- Passa-se de uns para os outros sem perder o que têm escrito. Muda-se o nome com o botão direito, Shift+F10, F2 ou duplo clique; fecha-se com o "×" ou pelo menu.
+- Passa-se de uns para os outros sem perder o que têm escrito. Muda-se o nome com o botão direito, Shift+F10, F2 ou duplo clique; fecha-se com o "×" ou pelo menu. O Claude Code principal também se renomeia, mas não se fecha: sem nome meu, mostra o que ele dá à conversa no título do terminal (o dele ou o do "/rename") e, enquanto não houver, "Claude Code". Apagar o meu nome volta ao dele.
 - "Agents N" conta o Claude Code, os subagentes a trabalhar e os agentes do "New". Os PowerShell não contam, nem os subagentes que já terminaram.
 - Dois agentes na mesma pasta podem misturar alterações, e o Crivo não diz quem fez o quê.
 
@@ -54,7 +55,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - Em baixo, separada por uma linha, a área "Reports": os subagentes que terminaram e cujo relatório está por ler, com o anel cheio de luz. O número conta só esses.
 - Quando leio um relatório e passo para outro agente, ele cai para um furo na área "Reports". Apontar ou focar mostra quem era; clicar abre. Há pelo menos 30 furos, 6 por linha, com scroll.
 - Um turno que acaba por um erro da API deixa o Claude Code como na minha vez, e não "a trabalhar".
-- Um subagente mostra-se só para ler: a tarefa, os passos e, no fim, o relatório tal como veio, sob "Report".
+- Um subagente mostra-se só para ler: a tarefa, o relatório formatado, sob "Report", e os passos. Nada do que ele escreveu corre nem é carregado.
 - Abaixo de 1440 px de janela, ou em "Code", tem 64 px e só os símbolos (2 furos por linha).
 - Com "reduzir movimento" do Windows nada se anima.
 
@@ -83,7 +84,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - Vê-se um de cada vez.
 - O cabeçalho tem o caminho, o estado, `+` e `−` e "Whole file"; por baixo, o motivo do mapa, que é o texto maior do cabeçalho.
 - O rodapé tem os blocos revistos, o próximo ficheiro e "Mark reviewed" (o mesmo que R). Com o ficheiro revisto, o botão diz "Next file" e há "Unmark" para desmarcar o ficheiro inteiro; com tudo revisto diz "All reviewed".
-- Um `.md` tem "Preview", que o mostra formatado. Sem alterações abre assim; alterado abre no diff. Em "Preview" não há rodapé, marcas nem comentários, porque o que foi apagado não aparece. Pesquisar volta ao texto. O plano é sempre formatado; os relatórios ficam como vieram.
+- Um `.md` tem "Preview", que o mostra formatado. Sem alterações abre assim; alterado abre no diff. Em "Preview" não há rodapé nem marcas, porque o que foi apagado não aparece. Pesquisar volta ao texto. O plano e os relatórios dos agentes são sempre formatados.
 - No formatado, o HTML do ficheiro aparece como texto (os comentários não aparecem), os links não se clicam (o endereço vê-se ao apontar) e as imagens dão o texto alternativo.
 - O código adapta-se à largura: as linhas compridas partem e não há scroll horizontal. A continuação não tem número, e copiar dá o texto original.
 - Números de linha antigos e novos, com uma barra verde ou vermelha ao lado e `+` e `−`, para não depender só da cor.
@@ -92,14 +93,25 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - Lockfiles, binários e ficheiros com mais de 1000 linhas alteradas começam fechados. Os de texto abrem com "show"; um binário diz "binary".
 - Ctrl+A seleciona só o ficheiro aberto e destaca só o que vai ser copiado: as linhas removidas não ficam destacadas. Ao copiar vem só o texto do ficheiro novo, sem linhas removidas, números nem sinais; num ficheiro apagado não há nada para copiar ([#6](https://github.com/0lavo/crivo/issues/6)).
 
+### Markdown formatado
+- O "Preview", o plano e os relatórios têm o aspeto de um README no GitHub: letra de 16 px sem serifa, títulos a negrito com uma linha nos dois primeiros níveis, código e tabelas em caixas, e "[ ]" e "[x]" como caixas que só se veem. O texto fica ao centro.
+- "Aa" escolhe o tamanho (70% a 200%, também com Ctrl + scroll sobre o texto), a largura ("narrow", "medium" ou "full") e a letra ("sans" ou "serif"). Vale para os três sítios e fica guardado.
+
+### Índice do Preview
+- Num Markdown formatado com 2 ou mais títulos (até ao 3.º nível), há um tracinho por título na margem esquerda, mais curto quanto menor o título; o da secção que se está a ler é maior e no realce.
+- Ao apontar, ou com o teclado, abre a lista dos títulos por cima do texto; escolher um leva lá.
+
 ### Comentários
 - Com linhas selecionadas num ficheiro aberto, alterado ou não, aparece "Comment" no canto de cima do código; a tecla C faz o mesmo ([#76](https://github.com/0lavo/crivo/issues/76)).
-- Na caixa, Enter cola, Shift+Enter faz uma linha nova e Esc cancela. O que se cola diz o caminho, as linhas, o trecho (linhas inteiras), o texto e "Change only this part.".
+- O mesmo no texto formatado: no "Preview", no plano e na página de um subagente (relatório incluído), com texto selecionado aparece "Comment". Sem números de linha, o que se cola diz de onde vem e cita o texto.
+- Vai para o último agente em que estive: o Claude Code principal, ou um Claude Code ou Codex do "New". Ver um PowerShell ou um relatório não muda o destino; a caixa diz para quem vai.
+- A caixa abre no canto de cima do código, por cima dele: um só cartão, com as linhas, o campo sem moldura própria e, em baixo, "Cancel" e "Paste". Selecionar outras linhas fecha-a e volta o "Comment"; o que se escreveu espera pela caixa seguinte.
+- Na caixa, Enter cola, Shift+Enter faz uma linha nova e Esc cancela. O que se cola diz o caminho, as linhas, o trecho (linhas inteiras) e o texto, sem mais nada.
 - Se a seleção toca num bloco com linhas removidas, vão também, à parte, como "Removed before line N:", ou "Removed at the end of the file:" se não houver linha a seguir. Para o que só foi apagado basta selecionar a linha ao lado ([#77](https://github.com/0lavo/crivo/issues/77)).
-- Vai para a caixa do Claude Code principal **sem ser enviado**, e vários juntam-se. Depois de colados, o Crivo não os guarda. O Claude Code mostra o que foi colado recolhido, como "[Pasted text #1 +7 lines]".
+- Vai para a caixa desse agente **sem ser enviado**, e vários juntam-se. Depois de colados, o Crivo não os guarda. O Claude Code mostra o que foi colado recolhido, como "[Pasted text #1 +7 lines]".
 - Um comentário a meio fica enquanto o projeto estiver aberto. Ao voltar ao ficheiro, ou depois de um "Refresh", a caixa reabre se as linhas forem as mesmas; se mudaram, o texto aparece na próxima caixa aberta nesse ficheiro. "Cancel" e Esc apagam-no.
 - Do ficheiro só passam texto, linhas novas e tabs: um carácter de controlo podia terminar a colagem e carregar em teclas.
-- Bloqueado com "Needs you" (uma colagem numa pergunta respondia-lhe) e sem o Claude Code a correr. Com só o código à vista, passa para "Both"; o foco fica no código.
+- Bloqueado com "Needs you" (uma colagem numa pergunta respondia-lhe) e com o Claude Code parado. Se ele ainda não arrancou (em "Code"), abrir a caixa passa para "Both", que o arranca. Ao colar com só o código à vista, passa para "Both"; o foco fica no código.
 
 ### Marcas de revisto
 - Uma por bloco, para uma correção não obrigar a reler o ficheiro inteiro ([#13](https://github.com/0lavo/crivo/issues/13)). Um ficheiro com blocos está revisto quando todos estão. Um sem blocos (binário, só mudança de nome) marca-se inteiro, pelo conteúdo.
@@ -121,9 +133,10 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - Ao atualizar, mantêm-se o ficheiro aberto, a vista (inteiro ou dobrado) e a linha do ficheiro novo que estava no topo, mesmo que tenham entrado linhas acima; se foi apagada, a mais próxima. Se o ficheiro aberto deixou de ter alterações, a app diz. Se a atualização falhar, fica o ecrã anterior e o aviso mostra o erro.
 - A review faz-se toda pelo teclado. A lista de atalhos vê-se na app ("?" ou o botão "Shortcuts", na barra de título) e o foco é visível: o código em foco tem uma moldura cinzenta.
 - J e K: ficheiro seguinte e anterior, pela ordem da lista, parando nas pontas. N: próximo por rever, dando a volta ao fim da lista; se não houver nenhum, fica onde está. R: marca como revisto e vai para o próximo por rever. P: Plan.
-- "." e ",": bloco seguinte e anterior, que fica assinalado e perto do topo. B: marca o bloco assinalado e avança. Se ele estiver fora do ecrã, o B só leva ao bloco que vem a seguir ao que está à vista, sem marcar nada.
+- "." e ",": bloco seguinte e anterior, que fica assinalado e perto do topo. B: marca o bloco assinalado e avança (com "Vim motions", no código o "b" anda uma palavra para trás e é Shift+B que marca). Se ele estiver fora do ecrã, o B só leva ao bloco que vem a seguir ao que está à vista, sem marcar nada.
 - Os atalhos funcionam com o foco no código, que é só de leitura, e não disparam numa caixa de texto nem com Ctrl ou Alt. Com uma lista aberta por cima (atalhos, ignorados, Settings ou um menu), só o "?" passa, e o Esc fecha a lista. Ao mudar de ficheiro pelo teclado, o foco vai para o código (ou para o "show" de um ficheiro fechado).
-- Ctrl+F procura no ficheiro e Ctrl+Shift+F no repositório. Nos dois o texto é literal e não distingue maiúsculas. Escape fecha.
+- Com "Vim motions", no código: h j k l (com contagem antes), w b e, 0 ^ $, gg e G, { }, Ctrl+D e Ctrl+U movem; v e V selecionam e y copia (C comenta a seleção); "/" procura; "]c", "[c" e m passam e marcam blocos; J e K mudam de ficheiro, porque j e k passam a mover. O número da linha onde se está fica assinalado. Num texto formatado (plano, "Preview" e relatório) só j, k, gg, G, Ctrl+D e Ctrl+U fazem scroll (as outras teclas de movimento não fazem nada, para o "b" não marcar um bloco), e na árvore do "Project" h j k l são as setas. Nada disto altera o texto. A lista do "?" mostra as teclas.
+- Ctrl+F procura no ficheiro e Ctrl+Shift+F no repositório. Nos dois o texto é literal e não distingue maiúsculas. Escape fecha; no campo de uma pesquisa não toca num comentário a meio, e com uma pergunta no ecrã só responde a ela. Fora dos campos, o Escape só fecha a caixa de comentário do lado onde está o teclado.
 - No ficheiro, a barra fica por cima do código, sem o empurrar. Enter e Shift+Enter passam ao resultado seguinte e anterior. Conta também as linhas removidas e abre a barra que esconda um resultado. Num ficheiro fechado, só depois do "show".
 - No repositório, o painel fica no lugar do Diff map, agrupado por ficheiro. Só procura ao carregar em Enter, uma procura de cada vez, e mostra no máximo 1000 resultados, dizendo quando há mais. Entram os ficheiros novos e ficam de fora os ignorados e os binários. Um ficheiro que está no Git mas corresponde ao `.gitignore` (`git add -f`) também não aparece, por causa do `git grep --untracked`.
 - Limite conhecido: com um ficheiro já renomeado aberto, renomeá-lo outra vez e carregar em "Refresh" diz que já não tem alterações, em vez de seguir o novo nome.

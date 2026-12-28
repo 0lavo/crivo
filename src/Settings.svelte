@@ -66,6 +66,15 @@
     </div>
   </div>
 
+  <h3>Keyboard</h3>
+  <label class="row">
+    <span>
+      <span id="vim-name">Vim motions</span>
+      <small id="vim-keys">hjkl, w b e, gg and G, v to select. Press ? for the list.</small>
+    </span>
+    <input type="checkbox" role="switch" bind:checked={settings.vim} aria-labelledby="vim-name" aria-describedby="vim-keys" />
+  </label>
+
   <h3>Claude Code</h3>
   <label class="row">
     <span>

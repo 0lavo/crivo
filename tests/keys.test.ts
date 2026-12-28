@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { afterReview, forCrivo, neighbour, nextPending, shortcut, underList } from "../src/keys.ts";
+import { afterReview, boxOrder, escapes, forCrivo, neighbour, nextPending, shortcut, underList } from "../src/keys.ts";
 
 const press = (key: string, held = {}) => ({ key, ctrlKey: false, altKey: false, metaKey: false, ...held });
 
@@ -109,4 +109,20 @@ test("C comments on the selection, but not while typing", () => {
   assert.equal(shortcut(press("c"), false), "comment");
   assert.equal(shortcut(press("c"), true), undefined);
   assert.equal(shortcut(press("c", { ctrlKey: true }), false), undefined);
+});
+
+// Escape and C act on the box of a report or of the changes: never on one that is out of sight.
+test("a box out of sight is left alone, and the side with the keyboard goes first", () => {
+  assert.deepEqual(boxOrder("changes", false), ["changes"]);
+  assert.deepEqual(boxOrder("agent", false), ["report"]);
+  assert.deepEqual(boxOrder("both", true), ["report", "changes"]);
+  assert.deepEqual(boxOrder("both", false), ["changes", "report"]);
+});
+
+// Escape drops what was written: it must not reach a box the key was not meant for.
+test("Escape closes only a box on the side with the keyboard, and none under a search or a question", () => {
+  assert.equal(escapes("both", false, false), "changes");
+  assert.equal(escapes("both", true, false), "report");
+  assert.equal(escapes("agent", false, false), "report");
+  assert.equal(escapes("both", false, true), undefined);
 });
