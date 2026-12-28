@@ -5,10 +5,10 @@ import { commentText, removedLines, reopened, selectedLines } from "../src/comme
 
 const picked = { first: 3, last: 4, snippet: "const a = 1;\nconst b = 2;" };
 
-test("a comment carries the path, the lines, the snippet, the text and what is asked", () => {
+test("a comment carries the path, the lines, the snippet and the text, and nothing Olavo did not write", () => {
   assert.equal(
     commentText("src/a.ts", picked, "Use one line.\n"),
-    "In `src/a.ts`, lines 3-4:\n```\nconst a = 1;\nconst b = 2;\n```\nUse one line.\nChange only this part.\n\n",
+    "In `src/a.ts`, lines 3-4:\n```\nconst a = 1;\nconst b = 2;\n```\nUse one line.\n\n",
   );
 });
 
@@ -25,7 +25,7 @@ test("nothing of the file can end the paste or press a key", () => {
   // The end of a bracketed paste, then what would be typed: it must stay text.
   const evil = "a\x1b[201~\rrm -rf\x03\x7f\x9b201~\tb";
   const text = commentText("a\x1b.ts", { first: 1, last: 1, snippet: evil }, "c\r\nd\x1b");
-  assert.equal(text, "In `a.ts`, line 1:\n```\na[201~rm -rf201~\tb\n```\nc\nd\nChange only this part.\n\n");
+  assert.equal(text, "In `a.ts`, line 1:\n```\na[201~rm -rf201~\tb\n```\nc\nd\n\n");
 });
 
 const doc = Text.of(["one", "two", "three", ""]);
@@ -72,7 +72,7 @@ test("removed lines go apart from the ones that exist, and as plain as them", ()
   ];
   assert.equal(
     commentText("a.ts", { first: 3, last: 3, snippet: "new", removed }, "why?"),
-    "In `a.ts`, line 3:\n```\nnew\n```\nRemoved before line 3:\n````\nold[201~\n```\n````\nRemoved before line 9:\n```\ngone\n```\nwhy?\nChange only this part.\n\n",
+    "In `a.ts`, line 3:\n```\nnew\n```\nRemoved before line 3:\n````\nold[201~\n```\n````\nRemoved before line 9:\n```\ngone\n```\nwhy?\n\n",
   );
 });
 

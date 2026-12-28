@@ -28,7 +28,7 @@ function fenced(text: string) {
 export function commentText(path: string, { first, last, snippet, removed = [] }: Picked, comment: string) {
   const lines = first === last ? `line ${first}` : `lines ${first}-${last}`;
   const gone = removed.map((block) => `Removed ${block.before ? `before line ${block.before}` : "at the end of the file"}:\n${fenced(block.lines.join("\n"))}`);
-  return `In \`${plain(path)}\`, ${lines}:\n${fenced(snippet)}${gone.join("")}${plain(comment).trim()}\nChange only this part.\n\n`;
+  return `In \`${plain(path)}\`, ${lines}:\n${fenced(snippet)}${gone.join("")}${plain(comment).trim()}\n\n`;
 }
 
 /** The whole lines a selection touches; nothing for a caret. */

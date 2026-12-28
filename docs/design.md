@@ -94,7 +94,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 
 ### Comentários
 - Com linhas selecionadas num ficheiro aberto, alterado ou não, aparece "Comment" no canto de cima do código; a tecla C faz o mesmo ([#76](https://github.com/0lavo/crivo/issues/76)).
-- Na caixa, Enter cola, Shift+Enter faz uma linha nova e Esc cancela. O que se cola diz o caminho, as linhas, o trecho (linhas inteiras), o texto e "Change only this part.".
+- Na caixa, Enter cola, Shift+Enter faz uma linha nova e Esc cancela. O que se cola diz o caminho, as linhas, o trecho (linhas inteiras) e o texto, sem mais nada.
 - Se a seleção toca num bloco com linhas removidas, vão também, à parte, como "Removed before line N:", ou "Removed at the end of the file:" se não houver linha a seguir. Para o que só foi apagado basta selecionar a linha ao lado ([#77](https://github.com/0lavo/crivo/issues/77)).
 - Vai para a caixa do Claude Code principal **sem ser enviado**, e vários juntam-se. Depois de colados, o Crivo não os guarda. O Claude Code mostra o que foi colado recolhido, como "[Pasted text #1 +7 lines]".
 - Um comentário a meio fica enquanto o projeto estiver aberto. Ao voltar ao ficheiro, ou depois de um "Refresh", a caixa reabre se as linhas forem as mesmas; se mudaram, o texto aparece na próxima caixa aberta nesse ficheiro. "Cancel" e Esc apagam-no.
