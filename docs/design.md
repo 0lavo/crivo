@@ -164,7 +164,7 @@ A direção continua a ser a "Route": o Mapa da diff é um percurso, uma linha v
 - Ctrl com + e − aumenta e diminui tudo; Ctrl+0 repõe. Não fica guardado.
 - O que termina alguma coisa nunca é o botão destacado: tem borda e texto vermelhos.
 - Área de clique de 20 px ou mais, também nos furos e na divisão, que se desenham mais pequenos.
-- Todos os botões têm a mesma borda fina e cantos de 6 px; as linhas das listas e os botões da janela não. Alturas: 30 px, 36 px nos de ação e 40 px no "Open folder…". Os atalhos aparecem desenhados como teclas. Os ícones são desenhados na app.
+- Todos os botões têm a mesma borda fina e cantos de 6 px; as linhas das listas e os botões da janela não. As escolhas de uma entre poucas ("Agent / Both / Code", "Theme", "Tab width", "Diff map / Project") são uma cápsula sem borda, com a escolhida preenchida. Alturas: 30 px, 36 px nos de ação e 40 px no "Open folder…". Os atalhos aparecem desenhados como teclas. Os ícones são desenhados na app.
 - As fontes vão dentro da app; as três são OFL 1.1 ([ADR 0003](adr/0003-so-dependencias-que-permitam-distribuir.md)). Usam-se os ficheiros oficiais, sem os modificar nem recortar.
 
 #### Cores

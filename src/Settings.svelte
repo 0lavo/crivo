@@ -163,25 +163,21 @@
 
   .segments,
   .stepper {
-    display: flex;
     flex: none;
+  }
+
+  .stepper {
+    display: flex;
     align-items: center;
     gap: 2px;
-    padding: 2px;
-    border: 1px solid var(--separator);
-    border-radius: 8px;
-    background: var(--background);
+    padding: 3px;
+    border-radius: 999px;
+    background: var(--chosen);
   }
 
   .segments label {
     position: relative;
     min-width: 40px;
-    padding: 0 12px;
-    border-radius: 6px;
-    color: var(--secondary);
-    line-height: 26px;
-    text-align: center;
-    cursor: pointer;
   }
 
   /* The radio covers its label, unseen: the arrows and the Tab key still reach it. */
@@ -193,32 +189,24 @@
     cursor: pointer;
   }
 
-  .segments label:has(:checked) {
-    background: var(--chosen);
-    box-shadow: inset 0 0 0 1px var(--route);
-    color: var(--text);
-  }
-
-  .segments label:has(:focus-visible) {
-    outline: 2px solid var(--text);
-  }
-
   .stepper button {
     width: 32px;
-    height: 26px;
+    height: 28px;
     padding: 0;
     border: none;
+    border-radius: 999px;
     background: none;
     font-size: 16px;
   }
 
   .stepper button:hover {
-    background: var(--chosen);
+    background: var(--sheet);
   }
 
   .stepper button[aria-disabled="true"] {
     background: none;
-    color: var(--route);
+    color: var(--dimmed);
+    opacity: 0.4;
     cursor: default;
   }
 

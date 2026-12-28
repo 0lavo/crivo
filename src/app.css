@@ -115,6 +115,42 @@ button:disabled {
   background: var(--primary-hover);
 }
 
+/* One choice of a few: a capsule, with the one chosen filled in. */
+.segments {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--chosen);
+}
+
+.segments > * {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: var(--secondary);
+  cursor: pointer;
+}
+
+.segments > :hover:enabled,
+.segments > label:hover {
+  background: none;
+  color: var(--text);
+}
+
+.segments > [aria-pressed="true"],
+.segments > [aria-pressed="true"]:hover:enabled,
+.segments > label:has(:checked) {
+  background: var(--text);
+  color: var(--sheet);
+}
+
 /* A shortcut, drawn as its key. */
 kbd {
   display: inline-block;
@@ -144,4 +180,11 @@ button kbd {
 :focus-visible:not(.cm-content) {
   outline: 2px solid var(--text);
   outline-offset: -2px;
+}
+
+/* Around the segment: inside it, the outline is lost on the filled one. */
+.segments > button:focus-visible,
+.segments > label:has(:focus-visible) {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
 }
