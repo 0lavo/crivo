@@ -722,6 +722,7 @@
           <div hidden={side !== "project"}>
             <Tree
               paths={repository.paths}
+              changed={new Map(split.shown.map((file) => [file.path, file.status]))}
               selected={selected && selected !== "plan" ? selected.path : undefined}
               onopen={project.openPath}
             />

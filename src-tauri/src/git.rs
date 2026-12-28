@@ -242,11 +242,11 @@ pub fn open_repository(folder: &Path) -> Result<Repository, OpenError> {
 /// What the project view lists: not what `.gitignore` excludes, nor what was deleted.
 fn project_paths(root: &Path) -> Result<Vec<String>, OpenError> {
     let split = |list: &str| -> BTreeSet<String> {
-        // A repository inside this one is listed as a folder, with a slash at the end.
-        let paths = list.split_terminator('\0');
-        paths
-            .map(|path| path.trim_end_matches('/').into())
-            .collect()
+        // A repository inside this one is listed as a folder, with a slash at the end: not a file.
+        let paths = list
+            .split_terminator('\0')
+            .filter(|path| !path.ends_with('/'));
+        paths.map(String::from).collect()
     };
     let listed = read(
         root,
@@ -1149,6 +1149,9 @@ mod tests {
         write(&dir.0, ".env", "secret\n");
         write(&dir.0, "node_modules/pkg/index.js", "\n");
         write(&dir.0, "src/new.rs", "\n");
+        // A repository inside this one is not a file of it.
+        run(&dir.0, &["init", "-q", "inner"]);
+        write(&dir.0, "inner/file.txt", "\n");
         fs::remove_file(dir.0.join("gone.txt")).unwrap();
 
         assert_eq!(

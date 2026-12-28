@@ -480,3 +480,24 @@ test("a file still being read does not show in a project closed meanwhile", asyn
 
   assert.equal(project.now.selected, undefined);
 });
+
+test("with a file of the project view open, the first changes wait for Refresh, which updates the tree", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { project, disk, open } = reading();
+  disk.repository = repository([]);
+  await open();
+  await project.openPath("quiet.ts");
+  const read = project.now.repository;
+
+  disk.repository = repository([file("c.ts")], { paths: ["a.ts", "c.ts", "quiet.ts"] });
+  disk.state = { tracked: "written again", untracked: [] };
+  await pass(t, 6);
+
+  assert.equal(project.now.repository, read);
+  assert.equal(project.now.stale, true);
+
+  await project.refresh();
+
+  assert.deepEqual(project.now.repository!.paths, ["a.ts", "c.ts", "quiet.ts"]);
+  assert.equal(openPath(project.now), "quiet.ts");
+});
