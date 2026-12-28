@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findPaths } from "../src/paths.ts";
+import { findPaths, nameParts } from "../src/paths.ts";
 
 const root = "C:/dev/pantry";
 const changed = ["src/server.ts", "server.ts", "src/items/routes.ts"];
@@ -40,4 +40,10 @@ test("punctuation that ends a sentence is not part of the name", () => {
     ["src/server.ts", "src/server.ts"],
     ["server.ts", "server.ts"],
   ]);
+});
+
+test("a long name can break after a folder, and never inside its extension", () => {
+  assert.deepEqual(nameParts("src/cart/cart.test.ts"), { folders: ["src/", "cart/"], stem: "cart.test", extension: ".ts" });
+  assert.deepEqual(nameParts(".gitignore"), { folders: [], stem: ".gitignore", extension: "" });
+  assert.deepEqual(nameParts("docs/LICENSE"), { folders: ["docs/"], stem: "LICENSE", extension: "" });
 });

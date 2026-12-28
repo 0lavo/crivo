@@ -16,7 +16,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - O aviso de "Refresh" fica dentro da barra, antes de "Search": nunca tapa os botões da janela nem move o que se está a ler.
 - "Settings" abre uma janela ao centro, que fecha com Esc ou ao clicar fora. Tudo se guarda e vale logo.
   - "Appearance": o tema, System (o do Windows), Dark ou Light; o tamanho da letra do código e o do terminal, de 12 a 18 (14 por defeito); a largura do Tab no código, 2, 4 ou 8 (4).
-  - "Claude Code": "Automatic plan", ligado por defeito, com "Asks it for the plan and reading order. From the next session."; e, para quando ele precisa de mim (pergunta ou é a minha vez) e o Crivo não está à frente, piscar na barra de tarefas (ligado) e um som (desligado). Só o Claude Code principal avisa.
+  - "Claude Code": "Automatic plan", ligado por defeito, com "Asks it for the plan and reading order. From the next session."; e, para quando ele precisa de mim (pergunta ou é a minha vez) e o Crivo não está à frente, piscar na barra de tarefas (ligado); o Crivo não toca som. Só o Claude Code principal avisa.
 
 ### Terminal
 - Um terminal verdadeiro, um por cada Claude Code, agente ou PowerShell aberto: cada um desenha o seu próprio ecrã; o Crivo dá-lhe a letra e as cores do tema.
@@ -37,7 +37,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - Não há hooks `SessionEnd` a esperar (verificado no meu PC): o Claude Code termina de imediato.
 
 ### Ícone
-- Uma grelha de 3 × 3 furos que desenha um C: em cima e em baixo os três acesos, no meio só o da esquerda. Fundo `#0a0b0d`, acesos `#dcdee1`, apagados só com contorno `#34383e`. Os cantos do fundo têm um raio de 22% do lado e fora deles é transparente.
+- Uma grelha de 3 × 3 furos que desenha um C: em cima e em baixo os três acesos, no meio só o da esquerda. Fundo `#0a0b0d`, acesos `#ffffff`, apagados só com contorno `#34383e`. Os cantos do fundo têm um raio de 22% do lado e fora deles é transparente.
 - A 16, 24 e 32 px os dois apagados saem e os acesos são maiores, para o C se ler. A grelha ocupa o centro do fundo, com margem à volta.
 - As fontes são `src-tauri/icons/icon.svg` e `icon-small.svg`; `node src-tauri/icons/make.mjs` gera os tamanhos.
 
@@ -119,7 +119,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - Em "Agent" o aviso não aparece, porque não há nada a ser lido. Ao voltar a ver o código ("Both" ou "Code"), o que mudou entra sozinho, no mesmo ficheiro e na mesma linha ([#73](https://github.com/0lavo/crivo/issues/73)).
 - A app verifica a cada 5 segundos, só a ler, e pára com a janela minimizada. Contam os commits, os ficheiros novos, novas edições a um ficheiro já alterado, a troca de branch, a mudança do merge-base e o `.crivo/revisao.md`.
 - Ao atualizar, mantêm-se o ficheiro aberto, a vista (inteiro ou dobrado) e a linha do ficheiro novo que estava no topo, mesmo que tenham entrado linhas acima; se foi apagada, a mais próxima. Se o ficheiro aberto deixou de ter alterações, a app diz. Se a atualização falhar, fica o ecrã anterior e o aviso mostra o erro.
-- A review faz-se toda pelo teclado. A lista de atalhos vê-se na app ("?" ou o botão "Shortcuts", na barra de título) e o foco é visível: o código em foco tem uma moldura.
+- A review faz-se toda pelo teclado. A lista de atalhos vê-se na app ("?" ou o botão "Shortcuts", na barra de título) e o foco é visível: o código em foco tem uma moldura cinzenta.
 - J e K: ficheiro seguinte e anterior, pela ordem da lista, parando nas pontas. N: próximo por rever, dando a volta ao fim da lista; se não houver nenhum, fica onde está. R: marca como revisto e vai para o próximo por rever. P: Plan.
 - "." e ",": bloco seguinte e anterior, que fica assinalado e perto do topo. B: marca o bloco assinalado e avança. Se ele estiver fora do ecrã, o B só leva ao bloco que vem a seguir ao que está à vista, sem marcar nada.
 - Os atalhos funcionam com o foco no código, que é só de leitura, e não disparam numa caixa de texto nem com Ctrl ou Alt. Com uma lista aberta por cima (atalhos, ignorados, Settings ou um menu), só o "?" passa, e o Esc fecha a lista. Ao mudar de ficheiro pelo teclado, o foco vai para o código (ou para o "show" de um ficheiro fechado).
@@ -137,10 +137,10 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 A direção continua a ser a "Route": o Mapa da diff é um percurso, uma linha vertical que se preenche à medida que revejo, com o motivo de cada ficheiro por rever. A paleta é neutra para a cor ficar no código; verde e vermelho são só da diff. Os agentes usam o mesmo vocabulário: anéis e furos de um crivo.
 
 #### Percurso
-- Cada ficheiro numa entrada: pasta mais discreta e nome, na mesma linha. Nomes compridos partem a linha e nunca são cortados.
+- Cada ficheiro numa entrada: pasta mais discreta e nome, na mesma linha. Nomes compridos partem a linha nas barras, nunca dentro da extensão, e nunca são cortados.
 - Os ficheiros por rever mostram o motivo do mapa por baixo. Os revistos ficam esbatidos, na mesma posição, sem o motivo.
 - O estado (new, deleted, renamed) aparece em texto neutro; "changed" não se escreve na lista.
-- Linha vertical com um ponto por ficheiro: cheio = revisto, anel = aberto, vazio = por rever. O contador "4 of 12" fica ao lado do título "Diff map".
+- Linha vertical com um ponto por ficheiro: cheio = revisto, anel = aberto, vazio = por rever. O ponto revisto e a linha já preenchida são no [realce](#realce), e o ponto revisto é um pouco maior. O contador "4 of 12" fica ao lado do título "Diff map".
 - Um ficheiro revisto que está aberto tem o anel com o centro cheio. Um que mudou depois de marcado volta a ter o ponto vazio e o motivo, com "changed since you reviewed it".
 - O "Plan" fica por cima do "Diff map", fora da linha e sem ponto.
 - O ficheiro aberto tem fundo cinzento e diz "1 of 3 blocks reviewed".
@@ -150,7 +150,7 @@ A direção continua a ser a "Route": o Mapa da diff é um percurso, uma linha v
 #### Medidas
 - Barra de título: 46 px. A folha das alterações tem cantos de 9 px em cima, à esquerda.
 - Lateral: 224 px; 64 px abaixo de 1440 px de janela ou em "Code". Furos de 16 px.
-- Diff map: 345 px; só pontos (60 px) quando a folha tem menos de 880 px.
+- Diff map: 280 px; só pontos (60 px) quando a folha tem menos de 880 px.
 - Divisão: entre 20% e 78%.
 - Mínimo da janela: 960×600.
 - Marca por bloco: uma caixa na margem, na primeira linha do bloco. Não entra na ordem do Tab: pelo teclado há o B.
@@ -158,13 +158,13 @@ A direção continua a ser a "Route": o Mapa da diff é um percurso, uma linha v
 
 #### Tipografia
 - Código, terminal e caminhos: IBM Plex Mono, sem ligaduras, para `!==` aparecer como está escrito. No código e no terminal, 14 px; no código, com linha de 24 px.
-- Motivos do mapa: Source Serif 4, 15 px na lista e 21 a 26 px no cabeçalho (conforme a largura da janela), para distinguir o texto do Agente do código.
+- Motivos do mapa: Source Serif 4, 15 px na lista e 17 px no cabeçalho, para distinguir o texto do Agente do código.
 - Botões e etiquetas: IBM Plex Sans, 13 a 14 px.
-- A escala é curta e sem meios pixels: 11 (teclas), 13, 14, 15, 17, 26 e 38, mais o motivo do cabeçalho.
+- A escala é curta e sem meios pixels: 11 (teclas), 13, 14, 15, 17, 26 e 38.
 - Ctrl com + e − aumenta e diminui tudo; Ctrl+0 repõe. Não fica guardado.
 - O que termina alguma coisa nunca é o botão destacado: tem borda e texto vermelhos.
 - Área de clique de 20 px ou mais, também nos furos e na divisão, que se desenham mais pequenos.
-- Todos os botões têm a mesma borda fina e cantos de 6 px; as linhas das listas e os botões da janela não. Alturas: 30 px, 36 px nos de ação e 40 px no "Open folder…". Os atalhos aparecem desenhados como teclas. Os ícones são desenhados na app.
+- Todos os botões têm a mesma borda fina e cantos de 6 px; as linhas das listas e os botões da janela não. As escolhas de uma entre poucas ("Agent / Both / Code", "Theme", "Tab width", "Diff map / Project") são uma cápsula sem borda, com opções de 28 px de altura e a escolhida preenchida. Também não têm borda o "×" das Settings nem os "−" e "+" dos tamanhos de letra, que vão numa cápsula igual. Alturas: 30 px, 36 px nos de ação e 40 px no "Open folder…". Os atalhos aparecem desenhados como teclas. Os ícones são desenhados na app.
 - As fontes vão dentro da app; as três são OFL 1.1 ([ADR 0003](adr/0003-so-dependencias-que-permitam-distribuir.md)). Usam-se os ficheiros oficiais, sem os modificar nem recortar.
 
 #### Cores
@@ -182,10 +182,8 @@ A direção continua a ser a "Route": o Mapa da diff é um percurso, uma linha v
 | Furos vazios | `#34383e` | `#c9cdd2` |
 | Ficheiro aberto | `#22252a` | `#e9ebee` |
 | Agente escolhido | `#22252a` | `#dfe2e6` |
-| Realce: precisa de mim | `#ffffff` | `#000000` |
-| Botão principal: fundo | `#f1f2f4` | `#1b1d20` |
+| Realce | `#ffffff` | `#1b1d20` |
 | Botão principal: texto | `#0f1012` | `#ffffff` |
-| Botão principal: ao apontar | `#ffffff` | `#000000` |
 | Selecionado com Ctrl+A | `#1f3d61` | `#cfe1fb` |
 | Adicionado: fundo | `#13291d` | `#e1f3e6` |
 | Adicionado: barra | `#45b36b` | `#2a8f4c` |
@@ -198,6 +196,13 @@ A direção continua a ser a "Route": o Mapa da diff é um percurso, uma linha v
 | Sintaxe: comentários | `#a9aeb5` | `#5d636b` |
 | Sintaxe: tipos | `#b5cde8` | `#2c4f78` |
 | Sintaxe: funções | `#ffffff` | `#1b1d20` |
+
+#### Realce
+
+No tema escuro é um branco de luz, plano: sem brilho, sombra, gradiente nem raios à volta. No claro é o escuro do texto, porque branco sobre branco não se vê.
+
+- Aparece no símbolo e no nome "crivo", nos revistos (o ponto e a linha do Diff map e as caixas de bloco), no anel "precisa de mim" e no arco "a trabalhar" dos agentes e no botão principal, que ao apontar leva 10% da cor do seu texto.
+- Como não há branco mais claro do que `#ffffff`, as bolinhas do símbolo e do nome, os pontos revistos, o anel e o arco são um pouco maiores, para o branco se notar.
 
 ## Aceite por agora
 
@@ -219,3 +224,5 @@ Como o resto do que fica fora, pode voltar se aparecer uma user story que o just
 - **Atualização automática do ecrã:** o texto saltava durante a leitura.
 - **Lista compacta toda em letra de código:** mostrava mais linhas, mas sem os motivos e com o nome comprido cortado.
 - **Página espaçosa com letra grande:** calma, mas com poucas linhas de código à vista.
+- **Uma cor própria para o Crivo** (o amarelo do grão, `#FFD65C`, ou cores à escolha nas Settings): vi na app e não gostei.
+- **Efeito de luz no realce** (brilho, sombra ou raios à volta): não gostei.

@@ -31,10 +31,9 @@
   --route: light-dark(#b9bec4, #4a4e55);
   --holes: light-dark(#c9cdd2, #34383e);
   --dimmed: light-dark(#5f646c, #8b9098);
-  --needs-me: light-dark(#000000, #ffffff);
-  --primary: light-dark(#1b1d20, #f1f2f4);
-  --primary-text: light-dark(#ffffff, #0f1012);
-  --primary-hover: light-dark(#000000, #ffffff);
+  /* The accent: a white of light, flat, with no glow. On the light theme, the dark of before. */
+  --accent: light-dark(#1b1d20, #ffffff);
+  --accent-text: light-dark(#ffffff, #0f1012);
   --added: light-dark(#e1f3e6, #13291d);
   --added-bar: light-dark(#2a8f4c, #45b36b);
   --added-sign: light-dark(#1c6b37, #7fd69b);
@@ -105,14 +104,55 @@ button:disabled {
 }
 
 .primary {
-  border: 1px solid var(--primary);
-  background: var(--primary);
-  color: var(--primary-text);
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
 }
 
 .primary:hover:enabled {
-  border-color: var(--primary-hover);
-  background: var(--primary-hover);
+  border-color: color-mix(in srgb, var(--accent), var(--accent-text) 10%);
+  background: color-mix(in srgb, var(--accent), var(--accent-text) 10%);
+}
+
+/* Outside the button: inside it, the neutral outline is lost on the accent. */
+button.primary:focus-visible {
+  outline-offset: 2px;
+}
+
+/* One choice of a few: a capsule, with the one chosen filled in. */
+.segments {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--chosen);
+}
+
+.segments > * {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: var(--secondary);
+  cursor: pointer;
+}
+
+.segments > :hover:enabled,
+.segments > label:hover {
+  background: none;
+  color: var(--text);
+}
+
+.segments > [aria-pressed="true"],
+.segments > [aria-pressed="true"]:hover:enabled,
+.segments > label:has(:checked) {
+  background: var(--text);
+  color: var(--sheet);
 }
 
 /* A shortcut, drawn as its key. */
@@ -140,8 +180,25 @@ button kbd {
   color: light-dark(#000000, #ffffff);
 }
 
+/* A path breaks after a folder; the name moves down whole, and its extension is never cut. */
+.file-name {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.extension {
+  white-space: nowrap;
+}
+
 /* Where the keyboard is. The editor draws its own, around the whole of it. */
 :focus-visible:not(.cm-content) {
   outline: 2px solid var(--text);
   outline-offset: -2px;
+}
+
+/* Around the segment: inside it, the outline is lost on the filled one. */
+.segments > button:focus-visible,
+.segments > label:has(:focus-visible) {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
 }

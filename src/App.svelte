@@ -10,9 +10,10 @@
   import { closingQuestion, type Leaving } from "./closing";
   import { confirm } from "./confirm";
   import type { ChangedFile } from "./files";
+  import { nameParts } from "./paths";
   import FileView from "./FileView.svelte";
   import type { Draft } from "./comment";
-  import { beep, loadSettings, saveSettings } from "./settings";
+  import { loadSettings, saveSettings } from "./settings";
   import Settings from "./Settings.svelte";
   import { loadIgnored, type State } from "./ignore";
   import Ignored from "./Ignored.svelte";
@@ -83,7 +84,6 @@
       // In front of the person already: it is on the screen.
       if (document.hasFocus()) return;
       if (settings.flash) getCurrentWindow().requestUserAttention(UserAttentionType.Informational);
-      if (settings.sound) beep();
     },
   });
   let settings = $state(loadSettings(localStorage));
@@ -508,7 +508,7 @@
 <svelte:window onkeydown={keys} />
 
 {#snippet item(file: ChangedFile, why: string | null)}
-  {const slash = $derived(file.path.lastIndexOf("/") + 1)}
+  {const name = $derived(nameParts(file.path))}
   {const review = $derived(reviewState(marks, file))}
   <li class={[review, file === selected && "open"]}>
     <button
@@ -521,7 +521,7 @@
       oncontextmenu={(event) => fileMenu(event, file)}
       onkeydown={(event) => menuKey(event) && fileMenu(event, file)}
     >
-      <span class="folder">{file.path.slice(0, slash)}</span>{file.path.slice(slash)}
+      <span class="folder">{#each name.folders as folder, i (i)}{folder}<wbr />{/each}</span><span class="file-name">{name.stem}<span class="extension">{name.extension}</span></span>
       {#if file.status !== "changed"}<span class="status">{file.status}</span>{/if}
       {#if file === selected && file.blocks?.length}
         {const total = $derived(file.blocks.length)}
@@ -555,7 +555,7 @@
 {/snippet}
 
 {#snippet views()}
-  <div class="views" role="group" aria-label="What to show">
+  <div class="views segments" role="group" aria-label="What to show">
     {#each [["agent", "Agent"], ["both", "Both"], ["changes", "Code"]] as const as [value, label], i (value)}
       <button aria-pressed={shown === value} aria-keyshortcuts="Control+{i + 1}" onclick={() => show(value)}>{label}</button>
     {/each}
@@ -749,7 +749,7 @@
         aria-label={side === "project" ? "Project" : route ? "Diff map" : "Files"}
         hidden={searching}
       >
-        <div class="sides" role="group" aria-label="What to list">
+        <div class="sides segments" role="group" aria-label="What to list">
           <button title={route ? "Diff map" : "Files"} aria-pressed={side === "map"} onclick={() => project.showSide("map")}>
             <Icon name="route" /><span>{route ? "Diff map" : "Files"}</span>
           </button>
@@ -1053,7 +1053,7 @@
   }
 
   .route li.reviewed::before {
-    background: var(--text);
+    background: var(--accent);
   }
 
   /* One dot per file, centred on its first line: empty to review, a ring when open, full when
@@ -1077,9 +1077,12 @@
     background: var(--open-file);
   }
 
+  /* A little larger than the others, so that more of the white shows: the outline grows it where
+     it is, wide or narrow. */
   li.reviewed::after {
-    border-color: var(--text);
-    background: var(--text);
+    border-color: var(--accent);
+    background: var(--accent);
+    outline: 1px solid var(--accent);
   }
 
   li.reviewed.open::after {
@@ -1101,26 +1104,11 @@
   }
 
   .sides {
-    display: flex;
-    gap: 4px;
     margin: 0 8px 8px;
   }
 
   .sides button {
-    display: flex;
     flex: 1;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    height: 30px;
-  }
-
-  .sides button[aria-pressed="false"] {
-    color: var(--secondary);
-  }
-
-  .sides button[aria-pressed="true"] {
-    background: var(--chosen);
   }
 
   .blocks,
@@ -1148,7 +1136,10 @@
     color: var(--secondary);
   }
 
-  nav,
+  nav {
+    width: 280px;
+  }
+
   .sheet > :global(aside) {
     width: 345px;
   }
@@ -1238,15 +1229,18 @@
 
     /* Names have no dots to shrink to: the project keeps room for them. */
     nav.of-project {
-      width: min(345px, 45cqi);
+      width: min(280px, 45cqi);
     }
 
     nav.of-map .sides {
       flex-direction: column;
+      margin: 0 6px 8px;
+      border-radius: 18px;
     }
 
     nav.of-map .sides button {
       flex: none;
+      padding: 0;
     }
 
     .count {
@@ -1343,36 +1337,10 @@
     color: var(--secondary);
   }
 
-  .views {
-    display: flex;
-    gap: 2px;
-    padding: 2px;
-    border: 1px solid var(--separator);
-    border-radius: 8px;
-  }
-
-  .views button {
-    height: 28px;
-    padding: 0 16px;
-    border: none;
-    background: none;
-    color: var(--secondary);
-  }
-
   @media (max-width: 799px) {
     .views button {
       padding: 0 8px;
     }
-  }
-
-  .views button:hover {
-    color: var(--text);
-  }
-
-  .views button[aria-pressed="true"] {
-    background: var(--chosen);
-    box-shadow: inset 0 0 0 1px var(--route);
-    color: var(--text);
   }
 
   .notice {
