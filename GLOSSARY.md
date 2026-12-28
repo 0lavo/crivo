@@ -57,5 +57,13 @@ _Avoid_: visto, aprovado
 Um ficheiro que o Git ainda não segue e que o utilizador tirou da lista, só no Crivo. Não conta para a review nem fica revisto.
 _Avoid_: excluído, escondido
 
+**Vista do projeto** (*Project*):
+A árvore com as pastas e os ficheiros do repositório, incluindo os que não mudaram, sem o que o `.gitignore` exclui. Só se lê.
+_Avoid_: Files (é o título da lista quando não há Mapa da diff), explorador
+
+**Comentário** (*Comment*):
+O que o utilizador escreve sobre umas linhas de código para pedir uma mudança ao Claude principal. Fica na caixa do Claude Code até o utilizador o enviar; o Crivo não o guarda.
+_Avoid_: nota, anotação
+
 **Fechar o projeto** (*Close project*):
 Voltar ao ecrã inicial sem fechar o Crivo, terminando o que o projeto tinha a correr.

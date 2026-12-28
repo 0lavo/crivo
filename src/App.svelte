@@ -238,6 +238,16 @@
     const view = shown;
     started = startedIn(untrack(() => started), root, view);
   });
+  // An effect, not `show`: it runs once the code is on screen, to read where the person was.
+  $effect(() => {
+    const code = shown !== "agent";
+    untrack(async () => {
+      if (!(await project.showCode(code))) return;
+      // The code was drawn anew, so the focus `show` had put in it is gone.
+      await tick();
+      if (document.activeElement === document.body) focusChanges();
+    });
+  });
 
   function show(next: View) {
     shown = next;
@@ -521,7 +531,7 @@
     {#if error && repository}
       <span role="alert" title={error}>{error}</span>
     {/if}
-    {#if stale && repository}
+    {#if stale && repository && shown !== "agent"}
       {#if failed}
         <span role="alert" title={failed}>Refresh failed: {failed}</span>
       {:else}

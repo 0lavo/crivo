@@ -83,6 +83,7 @@ export function projectReading(outside: Outside) {
     error: "",
   };
   let stopWatching: (() => void) | undefined;
+  let codeShown = true;
 
   function set(patch: Partial<Reading>) {
     reading = { ...reading, ...patch };
@@ -91,6 +92,13 @@ export function projectReading(outside: Outside) {
 
   const list = () => listOf(reading.repository, reading.ignored);
   const first = () => (list().plan ? "plan" : list().listed[0]?.file);
+
+  /** Both seen with the rules as they are now: what is ignored changes without a word. */
+  async function differs(opened: Repository) {
+    const found = await outside.state(opened.root);
+    const seen = (state: State) => seenState(state, reading.ignored);
+    return seen(found) !== seen(opened.state);
+  }
 
   /** Takes what was just read, and watches for it to change. */
   function take(opened: Repository) {
@@ -109,12 +117,7 @@ export function projectReading(outside: Outside) {
     stopWatching?.();
     stopWatching = watch({
       baseline: "as opened",
-      // Both seen with the rules as they are now: what is ignored changes without a word.
-      state: async () => {
-        const found = await outside.state(opened.root);
-        const seen = (state: State) => seenState(state, reading.ignored);
-        return seen(found) === seen(opened.state) ? "as opened" : "changed";
-      },
+      state: async () => ((await differs(opened)) ? "changed" : "as opened"),
       paused: outside.minimised,
       // With nothing being read, the first changes come in without asking.
       changed: () =>
@@ -202,6 +205,21 @@ export function projectReading(outside: Outside) {
     }
   }
 
+  /**
+   * Whether the code is on screen. Coming back to it, nothing was being read: changes come in.
+   * `true` if it read again, which draws the code anew.
+   */
+  async function showCode(shown: boolean) {
+    const back = shown && !codeShown;
+    codeShown = shown;
+    const before = reading.repository;
+    if (!back || !before) return false;
+    const changed = await differs(before).catch(() => false);
+    if (!changed || !codeShown || reading.repository !== before || reading.busy) return false;
+    await refresh();
+    return true;
+  }
+
   /** Close project; `mayEnd` can say no. `true` if it closed. */
   async function close(mayEnd: () => Promise<boolean>) {
     if (reading.busy) return false;
@@ -257,6 +275,7 @@ export function projectReading(outside: Outside) {
     stopIgnoring: (rules: string[]) => set({ ignored: stopIgnoring(outside.store, reading.repository!.root, rules) }),
     open,
     refresh,
+    showCode,
     close,
     unchanged,
     forget: (root: string) => set({ recent: forget(outside.store, root) }),
