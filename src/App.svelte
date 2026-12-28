@@ -699,7 +699,7 @@
       <dd>Show or hide this list</dd>
       {#if settings.vim}
         <dt><kbd>h j k l</kbd></dt>
-        <dd>Vim, in the code: move, with a count before; on a page, scroll</dd>
+        <dd>Vim, in the code: move, with a count before; on a page, j and k scroll</dd>
         <dt><kbd>w b e 0 ^ $</kbd></dt>
         <dd>By word, and to the ends of the line</dd>
         <dt><kbd>gg G {"{ }"}</kbd></dt>
