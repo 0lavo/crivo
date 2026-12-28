@@ -161,8 +161,11 @@
       onblur={() => (pointed = undefined)}
     >
       <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+        <!-- Under the ring and the arc, the edge the pale accents need in the light theme. -->
+        {#if row.ring === "needs"}<circle class="edge" cx="9" cy="9" r="6.5" />{/if}
         <circle class={row.ring} cx="9" cy="9" r="6.5" />
         {#if row.ring === "working"}
+          <path class="arc edge" d="M9 2.5A6.5 6.5 0 0 1 15.5 9" />
           <path class="arc" d="M9 2.5A6.5 6.5 0 0 1 15.5 9" />
         {/if}
       </svg>
@@ -355,15 +358,25 @@
   }
 
   circle.needs {
-    stroke: var(--needs-me);
+    stroke: var(--accent);
     stroke-width: 3;
   }
 
+  circle.edge {
+    stroke: var(--accent-edge);
+    stroke-width: 5;
+  }
+
   .arc {
-    stroke: var(--text);
+    stroke: var(--accent);
     stroke-width: 2;
     stroke-linecap: round;
     transform-origin: center;
+  }
+
+  .arc.edge {
+    stroke: var(--accent-edge);
+    stroke-width: 4;
   }
 
   .row > .text {
@@ -516,14 +529,14 @@
 
   .hole:hover,
   .hole[aria-current="true"] {
-    border-color: var(--needs-me);
-    background: var(--needs-me);
+    border-color: var(--text);
+    background: var(--text);
   }
 
   .hole[aria-current="true"] {
     box-shadow:
       0 0 0 2px var(--background),
-      0 0 0 3.5px var(--needs-me);
+      0 0 0 3.5px var(--text);
   }
 
   nav.narrow {

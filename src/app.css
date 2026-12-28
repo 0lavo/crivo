@@ -31,10 +31,10 @@
   --route: light-dark(#b9bec4, #4a4e55);
   --holes: light-dark(#c9cdd2, #34383e);
   --dimmed: light-dark(#5f646c, #8b9098);
-  --needs-me: light-dark(#000000, #ffffff);
-  --primary: light-dark(#1b1d20, #f1f2f4);
-  --primary-text: light-dark(#ffffff, #0f1012);
-  --primary-hover: light-dark(#000000, #ffffff);
+  /* The accent, "Grain" until another is chosen. The pale ones need an edge in the light theme. */
+  --accent: #ffd65c;
+  --accent-text: #0f1012;
+  --accent-edge: light-dark(#565b62, transparent);
   --added: light-dark(#e1f3e6, #13291d);
   --added-bar: light-dark(#2a8f4c, #45b36b);
   --added-sign: light-dark(#1c6b37, #7fd69b);
@@ -42,10 +42,24 @@
   --removed-bar: light-dark(#cf3f3c, #e0605f);
   --removed-sign: light-dark(#a32623, #f49a98);
   --keyword: light-dark(#1f5fa8, #8ab8ea);
-  --literal: light-dark(#855600, #dfc28a);
+  --literal: light-dark(#855600, #cbb99b);
   --comment: light-dark(#5d636b, #a9aeb5);
   --type: light-dark(#2c4f78, #b5cde8);
   --function: light-dark(#1b1d20, #ffffff);
+}
+
+:root[data-accent="sky"] {
+  --accent: #3c9fdf;
+}
+
+:root[data-accent="mint"] {
+  --accent: #21af85;
+}
+
+:root[data-accent="warm"] {
+  --accent: light-dark(#2e2823, #ede6de);
+  --accent-text: light-dark(#ede6de, #0f1012);
+  --accent-edge: transparent;
 }
 
 :root[data-theme="dark"] {
@@ -105,14 +119,19 @@ button:disabled {
 }
 
 .primary {
-  border: 1px solid var(--primary);
-  background: var(--primary);
-  color: var(--primary-text);
+  border: 1px solid var(--accent-edge);
+  background: var(--accent);
+  color: var(--accent-text);
 }
 
 .primary:hover:enabled {
-  border-color: var(--primary-hover);
-  background: var(--primary-hover);
+  border-color: var(--accent-edge);
+  background: color-mix(in srgb, var(--accent), white 15%);
+}
+
+/* Outside the button: inside it, the neutral outline is lost on the accent. */
+.primary:focus-visible {
+  outline-offset: 2px;
 }
 
 /* A shortcut, drawn as its key. */

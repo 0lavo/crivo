@@ -52,7 +52,8 @@ const look = EditorView.theme({
   ".cm-old-numbers, .cm-lineNumbers": { width: "calc(var(--digits) * 1ch + 8px)" },
   ".cm-signs": { width: "2ch" },
   ".cm-review": { width: "24px" },
-  ".cm-review input": { margin: "5px 0 0", accentColor: "var(--text)" },
+  ".cm-review input": { margin: "5px 0 0", accentColor: "var(--accent)", borderRadius: "2px" },
+  ".cm-review input:checked": { outline: "1px solid var(--accent-edge)" },
   // Where B acts.
   ".cm-review input.current": { outline: "2px solid var(--text)", outlineOffset: "2px" },
   // The coloured background starts at the sign; the line numbers have none.

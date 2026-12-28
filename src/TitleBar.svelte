@@ -111,6 +111,11 @@
     fill: var(--text);
   }
 
+  circle {
+    fill: var(--accent);
+    stroke: var(--accent-edge);
+  }
+
   circle.hole {
     fill: none;
     stroke: var(--route);
