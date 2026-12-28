@@ -5,7 +5,7 @@ import { HighlightStyle, LanguageDescription, syntaxHighlighting } from "@codemi
 import { languages } from "@codemirror/language-data";
 import { Change, Chunk, getChunks, uncollapseUnchanged, unifiedMergeView } from "@codemirror/merge";
 import { Compartment, EditorSelection, EditorState, StateEffect, Text, type Extension } from "@codemirror/state";
-import { Decoration, EditorView, gutter, GutterMarker, keymap, lineNumbers, WidgetType } from "@codemirror/view";
+import { Decoration, EditorView, gutter, GutterMarker, keymap, lineNumbers } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { onScreen } from "./blocks";
 import { removedLines, selectedLines, type Picked } from "./comment";
@@ -189,8 +189,7 @@ function oldNumbers(original: Text, phantom: boolean) {
       }
       return new Mark(String(view.state.doc.lineAt(line.from).number + offset));
     },
-    widgetMarker: (view, widget, block) =>
-      !(widget instanceof Slot) && removedAt(view, block.from) ? new Rows(block.from, false) : null,
+    widgetMarker: (view, _widget, block) => (removedAt(view, block.from) ? new Rows(block.from, false) : null),
   });
 }
 
@@ -204,8 +203,7 @@ function signs() {
         getChunks(view.state)?.chunks.some((c) => line.from >= c.fromB && line.from < c.toB);
       return changed ? new Mark("+", "added") : null;
     },
-    widgetMarker: (view, widget, block) =>
-      !(widget instanceof Slot) && removedAt(view, block.from) ? new Rows(block.from, true) : null,
+    widgetMarker: (view, _widget, block) => (removedAt(view, block.from) ? new Rows(block.from, true) : null),
   });
 }
 
@@ -236,19 +234,6 @@ class Box extends GutterMarker {
     box.onmousedown = (event) => event.preventDefault();
     box.onchange = () => this.onchange(box.checked);
     return box;
-  }
-}
-
-/** The Comment box, in the flow of the code. The element is the caller's, and keeps what is in it. */
-class Slot extends WidgetType {
-  constructor(readonly element: HTMLElement) {
-    super();
-  }
-  eq(other: Slot) {
-    return other.element === this.element;
-  }
-  toDOM() {
-    return this.element;
   }
 }
 
@@ -303,9 +288,6 @@ export function showDiff(
   const phantom = docs.tail || current.length === 0;
   const language = new Compartment();
   const merged = new Compartment();
-  const slot = new Compartment();
-  /** The element under a line, and which line. */
-  let boxed: { element: HTMLElement; line: number } | undefined;
   let whole = start.whole ?? false;
   // Both number columns have room for the longest number of either version, four digits at least.
   const longest = Math.max(original.lines, current.lines) - (docs.tail ? 1 : 0);
@@ -346,7 +328,7 @@ export function showDiff(
   const boxes = gutter({
     class: "cm-review",
     lineMarker: (_view, line) => box(line.from, false),
-    widgetMarker: (_view, widget, line) => (widget instanceof Slot ? null : box(line.from, true)),
+    widgetMarker: (_view, _widget, line) => box(line.from, true),
     lineMarkerChange: (update) => update.transactions.some((t) => t.effects.some((e) => e.is(redraw))),
   });
 
@@ -543,55 +525,6 @@ export function showDiff(
     if (first) drawn(() => bring(lineAt(line.from), first[0], first[1]));
   }
 
-  /** A box under a folded line would not be seen. */
-  function unfold() {
-    if (!boxed) return;
-    const { from } = view.state.doc.line(boxed.line);
-    view.dispatch({ effects: uncollapseUnchanged.of(view.lineBlockAt(from).from) });
-  }
-
-  /** Puts `element` under line `number`; with no element, takes it out. */
-  function setBox(element: HTMLElement | undefined, number: number) {
-    boxed = element && { element, line: number };
-    const widget =
-      boxed &&
-      Decoration.widget({ widget: new Slot(boxed.element), block: true, side: 1 }).range(view.state.doc.line(number).to);
-    view.dispatch({ effects: slot.reconfigure(widget ? EditorView.decorations.of(Decoration.set(widget)) : []) });
-    unfold();
-  }
-
-  function boxInSight() {
-    if (!boxed?.element.isConnected) return false;
-    const box = boxed.element.getBoundingClientRect();
-    const area = view.scrollDOM.getBoundingClientRect();
-    return box.bottom > area.top && box.top < area.bottom;
-  }
-
-  /** Brings the box to the screen, and then calls `then`. */
-  function showBox(then: () => void) {
-    if (!boxed) return;
-    const { element, line } = boxed;
-    view.dispatch({ effects: EditorView.scrollIntoView(view.state.doc.line(line).to, { y: "nearest" }) });
-    drawn(() => {
-      element.scrollIntoView({ block: "nearest" });
-      then();
-    });
-  }
-
-  function tell(state: EditorState) {
-    const { from, to } = state.selection.main;
-    const picked = selectedLines(state.doc, from, to);
-    start.onselect?.(picked && { ...picked, removed: removedLines(diff, picked.first, picked.last) });
-  }
-  // A selection is told once the button is let go: closing the box under a drag would move the code.
-  let pressed = false;
-  let dragged = false;
-  function release() {
-    pressed = false;
-    if (dragged) tell(view.state);
-    dragged = false;
-  }
-
   const view = new EditorView({
     parent,
     doc: current,
@@ -604,8 +537,9 @@ export function showDiff(
       selecting,
       EditorView.updateListener.of((update) => {
         if (update.selectionSet) {
-          if (pressed) dragged = true;
-          else tell(update.state);
+          const { from, to } = update.state.selection.main;
+          const picked = selectedLines(update.state.doc, from, to);
+          start.onselect?.(picked && { ...picked, removed: removedLines(diff, picked.first, picked.last) });
         }
         follow();
         if (sought) repaint();
@@ -621,7 +555,6 @@ export function showDiff(
       syntaxHighlighting(colours),
       language.of([]),
       merged.of(merge()),
-      slot.of([]),
       phantom
         ? EditorView.decorations.of(
             Decoration.set(Decoration.line({ class: "cm-phantom" }).range(current.line(current.lines).from)),
@@ -673,11 +606,6 @@ export function showDiff(
     });
   }
   if (at) goTo(at);
-
-  // Ahead of the editor, which selects on the press itself.
-  view.contentDOM.addEventListener("pointerdown", (event) => (pressed = event.button === 0), true);
-  document.addEventListener("pointerup", release);
-  document.addEventListener("pointercancel", release);
 
   view.scrollDOM.addEventListener("scroll", () => {
     follow();
@@ -736,7 +664,6 @@ export function showDiff(
       if (view.dom.isConnected) {
         view.dispatch({ effects: [language.reconfigure(support), merged.reconfigure(merge())] });
         // The bars are drawn anew, closed.
-        unfold();
         if (at) goTo(at);
       }
     });
@@ -748,14 +675,10 @@ export function showDiff(
     setReviewed,
     search,
     reveal,
-    setBox,
-    boxInSight,
-    showBox,
     focus: () => view.focus(),
     setWhole(value: boolean) {
       whole = value;
       view.dispatch({ effects: merged.reconfigure(merge()) });
-      unfold();
     },
     selectAll() {
       view.focus();
@@ -765,8 +688,6 @@ export function showDiff(
       document.removeEventListener("copy", copy, true);
       document.removeEventListener("cut", copy, true);
       document.removeEventListener("selectionchange", elsewhere);
-      document.removeEventListener("pointerup", release);
-      document.removeEventListener("pointercancel", release);
       cancelAnimationFrame(painting);
       cancelAnimationFrame(aligning);
       resized.disconnect();
