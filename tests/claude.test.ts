@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { newSession } from "../src/agents.ts";
 import type { Changes } from "../src/autoplan.ts";
-import { claudeSession, shownAs } from "../src/claude.ts";
+import { claudeSession, pasteBlocked, shownAs } from "../src/claude.ts";
 
 const changes: Changes = {
   branch: "feat/x",
@@ -148,4 +149,13 @@ test("exit with a comparison pending leaves it as it exited", async () => {
   await pending;
 
   assert.equal(session.now.session.state, "turn");
+});
+
+// Not started is not stopped: opening the Comment box starts it.
+test("a Comment is open to write before Claude Code is started, not once it stopped or asks", () => {
+  const at = (state: "ready" | "asking", running: boolean) => ({ session: { ...newSession(), state }, running });
+  assert.equal(pasteBlocked(at("ready", false), false), undefined);
+  assert.equal(pasteBlocked(at("ready", true), true), undefined);
+  assert.equal(pasteBlocked(at("ready", false), true), "Claude Code is not running.");
+  assert.equal(pasteBlocked(at("asking", true), true), "Claude Code needs you first.");
 });

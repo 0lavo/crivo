@@ -47,8 +47,10 @@
     drafts: Map<string, Draft>;
     /** Pastes it into Claude Code; `false` if it was not ready to take it. */
     oncomment: (text: string) => boolean;
+    /** The box opened. */
+    onwrite: () => void;
   };
-  let { file, reason, offMap, footer, kept, blocks, onblock, blocked, drafts, oncomment }: Props = $props();
+  let { file, reason, offMap, footer, kept, blocks, onblock, blocked, drafts, oncomment, onwrite }: Props = $props();
 
   const diff = $derived(file.diff && readDiff(file.diff.old, file.diff.patch));
   const added = $derived(diff?.changes.reduce((sum, c) => sum + c.toB - c.fromB, 0));
@@ -97,6 +99,7 @@
     if (!picked || blocked) return;
     about = picked;
     refused = false;
+    onwrite();
     await tick();
     note?.focus();
   }

@@ -6,7 +6,7 @@
   import { onMount, tick, untrack } from "svelte";
   import type { Hook } from "./agents";
   import type { Changes } from "./autoplan";
-  import { claudeSession, shownAs } from "./claude";
+  import { claudeSession, pasteBlocked, shownAs } from "./claude";
   import { closingQuestion, type Leaving } from "./closing";
   import { confirm } from "./confirm";
   import type { ChangedFile } from "./files";
@@ -185,14 +185,7 @@
 
   const extra = $derived(extras.find((extra) => termId(extra) === chosen));
 
-  /** Why a Comment cannot go to Claude Code now: a paste into a question could answer it. */
-  const blocked = $derived(
-    !running
-      ? "Claude Code is not running."
-      : session.state === "asking"
-        ? "Claude Code needs you first."
-        : undefined,
-  );
+  const blocked = $derived(pasteBlocked(main, Boolean(started)));
 
   /** Into Claude Code's input, on screen to be read and sent; the focus stays on the code. */
   function comment(text: string) {
@@ -832,6 +825,10 @@
             {blocked}
             {drafts}
             oncomment={comment}
+            onwrite={() => {
+              // Claude Code starts when its terminal shows: it must be there to paste into.
+              if (!started) show("both");
+            }}
           />
         {/key}
       {:else if gone}
