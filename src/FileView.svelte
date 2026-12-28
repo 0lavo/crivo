@@ -120,7 +120,17 @@
     focus();
   }
 
-  $effect(() => shown?.setBox(about && holder, about?.last ?? 0));
+  /** Coming back to a half-written Comment, the file opens on it; a Refresh keeps the place. */
+  let arriving = untrack(() => Boolean(saved) && !kept);
+  $effect(() => {
+    if (!shown) return;
+    shown.setBox(about && holder, about?.last ?? 0);
+    if (arriving && about && holder) {
+      arriving = false;
+      // The keyboard stays where it is.
+      shown.showBox(() => {});
+    }
+  });
 
   $effect(() => {
     if (!about) return;

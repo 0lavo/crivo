@@ -98,7 +98,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - Na caixa, Enter cola, Shift+Enter faz uma linha nova e Esc cancela. O que se cola diz o caminho, as linhas, o trecho (linhas inteiras) e o texto, sem mais nada.
 - Se a seleção toca num bloco com linhas removidas, vão também, à parte, como "Removed before line N:", ou "Removed at the end of the file:" se não houver linha a seguir. Para o que só foi apagado basta selecionar a linha ao lado ([#77](https://github.com/0lavo/crivo/issues/77)).
 - Vai para a caixa do Claude Code principal **sem ser enviado**, e vários juntam-se. Depois de colados, o Crivo não os guarda. O Claude Code mostra o que foi colado recolhido, como "[Pasted text #1 +7 lines]".
-- Um comentário a meio fica enquanto o projeto estiver aberto. Ao voltar ao ficheiro, ou depois de um "Refresh", a caixa reabre se as linhas forem as mesmas; se mudaram, o texto aparece na próxima caixa aberta nesse ficheiro. "Cancel" e Esc apagam-no.
+- Um comentário a meio fica enquanto o projeto estiver aberto. Ao voltar ao ficheiro, ou depois de um "Refresh", a caixa reabre se as linhas forem as mesmas, e ao voltar o ficheiro abre já nela; se mudaram, o texto aparece na próxima caixa aberta nesse ficheiro. "Cancel" e Esc apagam-no.
 - Do ficheiro só passam texto, linhas novas e tabs: um carácter de controlo podia terminar a colagem e carregar em teclas.
 - Bloqueado com "Needs you" (uma colagem numa pergunta respondia-lhe) e sem o Claude Code a correr. Com só o código à vista, passa para "Both"; o foco fica no código.
 
