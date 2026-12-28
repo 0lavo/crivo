@@ -1479,6 +1479,9 @@
   }
 
   .shortcuts {
+    box-sizing: border-box;
+    /* With the Vim keys it is taller than a small window: it scrolls. */
+    max-height: 90vh;
     padding: 16px 24px;
     border: 1px solid var(--separator);
     border-radius: 7px;

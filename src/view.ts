@@ -574,7 +574,10 @@ export function showDiff(
     let to = head;
     // A jump may land under a fold: it opens.
     let jumped = false;
-    if (move === "down" || move === "up" || move === "halfDown" || move === "halfUp") {
+    if (visual?.lines && (move === "down" || move === "up")) {
+      // By the file's lines: a row down inside a wrapped one would select nothing more.
+      to = numbered(line.number + (move === "down" ? times : -times));
+    } else if (move === "down" || move === "up" || move === "halfDown" || move === "halfUp") {
       const half = Math.max(1, Math.floor(view.scrollDOM.clientHeight / view.defaultLineHeight / 2));
       let range = EditorSelection.cursor(head, undefined, undefined, selection.main.goalColumn);
       for (let i = 0; i < (move.startsWith("half") ? half : times); i++) {
