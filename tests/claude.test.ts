@@ -96,6 +96,20 @@ test("a Report counts as read once it was seen and left", async () => {
   assert.equal(session.now.session.agents[0].read, 1000);
 });
 
+for (const event of ["Interrupt", "StopFailure"]) {
+  test(`${event} while the changes are compared leaves it at the person's turn`, async () => {
+    let compare = () => {};
+    const { session, prompt, stop, shown } = claude(new Promise<void>((done) => (compare = done)));
+    await prompt();
+    const stopping = stop();
+    await session.hook({ event });
+    compare();
+    await stopping;
+
+    assert.equal(shown().line, "Your turn");
+  });
+}
+
 test("a new one starts with nothing of the last", async () => {
   const { session, subagent, prompt } = claude();
   await prompt();
