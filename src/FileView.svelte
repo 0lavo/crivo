@@ -58,7 +58,7 @@
   const name = $derived(nameParts(file.path));
   const done = $derived(blocks?.filter(Boolean).length ?? 0);
   let whole = $state(untrack(() => kept?.whole ?? false));
-  let shown: ReturnType<typeof showDiff> | undefined;
+  let shown = $state.raw<ReturnType<typeof showDiff>>();
   let show = $state<HTMLButtonElement>();
   let panel: HTMLElement;
 
@@ -76,6 +76,8 @@
   let draft = $state(saved?.text ?? "");
   let refused = $state(false);
   let note = $state<HTMLTextAreaElement>();
+  /** Holds the box, and is moved into the code, under the lines it is about. */
+  let holder = $state<HTMLElement>();
 
   let preview = $state(untrack(() => kept?.preview ?? startsInPreview(file.path, file.status, drafts.has(file.path))));
   /** A deleted file has no page to show. */
@@ -96,19 +98,27 @@
     about = picked;
     refused = false;
     await tick();
-    note?.focus();
+    shown?.showBox(() => note?.focus({ preventScroll: true }));
   }
 
   /** Whether there was a box to close; what was written is dropped. */
   export function closeComment() {
     // Out of sight in the preview: it is kept for the source.
     if (!about || previewing) return false;
+    // Scrolled away, what was written is not dropped unseen: the box is shown first.
+    if (draft && shown && !shown.boxInSight()) shown.showBox(() => note?.focus({ preventScroll: true }));
+    else drop();
+    return true;
+  }
+
+  function drop() {
     about = undefined;
     draft = "";
     drafts.delete(file.path);
     focus();
-    return true;
   }
+
+  $effect(() => shown?.setBox(about && holder, about?.last ?? 0));
 
   $effect(() => {
     if (!about) return;
@@ -119,7 +129,7 @@
   function send() {
     if (!draft.trim() || blocked) return;
     refused = !oncomment(commentText(file.path, about!, draft));
-    if (!refused) closeComment();
+    if (!refused) drop();
   }
 
   export function selectAll() {
@@ -284,44 +294,7 @@
       </form>
     </div>
   {/if}
-  {#if about && !previewing}
-    <div class="anchor">
-      <form
-        class="comment"
-        aria-label="Comment for Claude Code"
-        onsubmit={(event) => {
-          event.preventDefault();
-          send();
-        }}
-      >
-        <label for="comment">
-          {about.first === about.last ? `Line ${about.first}` : `Lines ${about.first}-${about.last}`}
-        </label>
-        <textarea
-          id="comment"
-          bind:this={note}
-          bind:value={draft}
-          rows="3"
-          placeholder="What should Claude Code change?"
-          onkeydown={(event) => {
-            if (event.key === "Escape") {
-              event.preventDefault();
-              event.stopPropagation();
-              closeComment();
-            } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
-              event.preventDefault();
-              send();
-            }
-          }}
-        ></textarea>
-        <span role="status">
-          {blocked ?? (refused ? "Claude Code is not ready for it yet." : "Enter pastes it; you send it.")}
-        </span>
-        <button type="button" onclick={closeComment}>Cancel</button>
-        <button class="primary" disabled={Boolean(blocked) || !draft.trim()}>Paste</button>
-      </form>
-    </div>
-  {:else if picked}
+  {#if picked && !about}
     <div class="anchor">
       <!-- Pressed with the mouse, it must not take the selection away first. -->
       <button
@@ -334,6 +307,47 @@
       >
     </div>
   {/if}
+  <div class="parked">
+    <div bind:this={holder}>
+      {#if about && !previewing}
+        <form
+          class="comment"
+          aria-label="Comment for Claude Code"
+          onsubmit={(event) => {
+            event.preventDefault();
+            send();
+          }}
+        >
+          <label for="comment">
+            {about.first === about.last ? `Line ${about.first}` : `Lines ${about.first}-${about.last}`}
+          </label>
+          <textarea
+            id="comment"
+            bind:this={note}
+            bind:value={draft}
+            placeholder="What should Claude Code change?"
+            onkeydown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                closeComment();
+              } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+                event.preventDefault();
+                send();
+              }
+            }}
+          ></textarea>
+          <div class="actions">
+            <span role="status">
+              {blocked ?? (refused ? "Claude Code is not ready for it yet." : "Enter pastes it; you send it.")}
+            </span>
+            <button type="button" onclick={closeComment}>Cancel</button>
+            <button class="primary" disabled={Boolean(blocked) || !draft.trim()}>Paste</button>
+          </div>
+        </form>
+      {/if}
+    </div>
+  </div>
   {#if closed}
     <p>
       <button
@@ -544,8 +558,7 @@
     height: 0;
   }
 
-  .ask,
-  .comment {
+  .ask {
     position: absolute;
     top: 4px;
     right: 20px;
@@ -562,39 +575,63 @@
     background: var(--open-file);
   }
 
+  .parked {
+    display: none;
+  }
+
+  /* Inside the code, which is in the code's font and keeps every space. */
   .comment {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 8px;
-    width: min(460px, calc(100% - 40px));
-    padding: 8px;
-    border: 1px solid var(--text);
-    border-radius: 6px;
+    max-width: 640px;
+    margin: 6px 20px 10px 0;
+    border: 1px solid var(--separator);
+    border-radius: 10px;
     background: var(--open-file);
+    font: 13px/1.5 "IBM Plex Sans", sans-serif;
+    white-space: normal;
+  }
+
+  .comment:has(textarea:focus) {
+    border-color: var(--dimmed);
   }
 
   .comment label {
-    flex: 1;
+    display: block;
+    padding: 8px 12px 0;
     color: var(--secondary);
   }
 
+  /* No frame of its own: the card is it, and the caret says where the keyboard is. */
   .comment textarea {
+    display: block;
+    field-sizing: content;
     width: 100%;
-    padding: 6px 8px;
-    border: 1px solid var(--separator);
-    border-radius: 6px;
-    background: var(--sheet);
+    min-height: 4lh;
+    max-height: 12lh;
+    padding: 6px 12px;
+    border: 0;
+    outline: none;
+    resize: none;
+    background: transparent;
     color: var(--text);
-    font: inherit;
-    resize: vertical;
+    font: 14px/1.5 "IBM Plex Sans", sans-serif;
   }
 
-  .comment textarea + span {
+  /* With the whole file selected, the editor hides the selection of everything in it. */
+  .comment textarea::selection {
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 8px 8px 12px;
+  }
+
+  .actions span {
     flex: 1;
     color: var(--secondary);
-    font-size: 13px;
   }
 
   .comment button {
