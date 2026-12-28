@@ -11,15 +11,15 @@ Regras deste ficheiro (mandam sobre /retomar e /fechar):
 Ler e perceber, numa app desktop, as diffs do código que o Claude Code escreve. Detalhe em [docs/mvp.md](docs/mvp.md), [decisões](docs/adr/) e [glossário](GLOSSARY.md).
 
 ## Onde estamos
-O novo design (#34 a #41), o plano automático ([#42](https://github.com/0lavo/crivo/issues/42)), o que a review deixou por corrigir ([#60](https://github.com/0lavo/crivo/issues/60)) e as melhorias de arquitetura da [#43](https://github.com/0lavo/crivo/issues/43) ([#44](https://github.com/0lavo/crivo/issues/44) a [#49](https://github.com/0lavo/crivo/issues/49)) estão na main. Depois entraram cinco mudanças pedidas por voz, sem issue (PRs [#67](https://github.com/0lavo/crivo/pull/67) a [#71](https://github.com/0lavo/crivo/pull/71)): um só desenho para os botões, algumas regras de interface de desktop, uma zona própria para os relatórios dos agentes, o Claude Code a arrancar em ecrã inteiro (com cliques) e uma janela de Settings. A meu pedido, a review foi feita pelo Claude, com o verificador rápido e prova na app; eu não li as diffs, e o verificador completo não correu. A `design-3` é anterior à #44, e a cópia de `%LOCALAPPDATA%\Programs\Crivo\` ainda é a `design-2`. Da fase 1 faltam as medições no portátil da [#4](https://github.com/0lavo/crivo/issues/4) e da [#6](https://github.com/0lavo/crivo/issues/6), em pausa por decisão minha.
+O novo design (#34 a #41), o plano automático ([#42](https://github.com/0lavo/crivo/issues/42)), o que a review deixou por corrigir ([#60](https://github.com/0lavo/crivo/issues/60)) e as melhorias de arquitetura da [#43](https://github.com/0lavo/crivo/issues/43) ([#44](https://github.com/0lavo/crivo/issues/44) a [#49](https://github.com/0lavo/crivo/issues/49)) estão na main. Depois entraram cinco mudanças pedidas por voz, sem issue (PRs [#67](https://github.com/0lavo/crivo/pull/67) a [#71](https://github.com/0lavo/crivo/pull/71)): um só desenho para os botões, algumas regras de interface de desktop, uma zona própria para os relatórios dos agentes, o Claude Code a arrancar em ecrã inteiro (com cliques) e uma janela de Settings. Nessas cinco, a meu pedido, a review foi feita pelo Claude, com o verificador rápido e prova na app; eu não li as diffs, e o verificador completo não correu. A `design-3` é anterior à #44, e a cópia de `%LOCALAPPDATA%\Programs\Crivo\` ainda é a `design-2`. Da fase 1 faltam as medições no portátil da [#4](https://github.com/0lavo/crivo/issues/4) e da [#6](https://github.com/0lavo/crivo/issues/6), em pausa por decisão minha. Entraram também a aba "Code" com a vista do projeto e o comentar linhas para o Claude Code ([#72](https://github.com/0lavo/crivo/issues/72): [#73](https://github.com/0lavo/crivo/issues/73) a [#77](https://github.com/0lavo/crivo/issues/77), PRs [#78](https://github.com/0lavo/crivo/pull/78) a [#82](https://github.com/0lavo/crivo/pull/82)), com o verificador rápido e prova na app; o completo não correu.
 
 ## Próximo passo
-Correr o verificador completo sobre o que entrou desde a `design-3`, gerar uma cópia nova e usá-la no Hermes, a experimentar o plano automático numa conversa nova. Depois, as decisões por confirmar (`.crivo/progresso.md` e `.crivo/progresso-34-38.md`) e rever o Caminho.
+Experimentar na app a árvore do projeto e os comentários, e o que entrou antes: o piscar na barra e o som quando o Claude Code pede uma permissão com o Crivo em segundo plano, e o Settings no tema claro. Depois, correr o verificador completo sobre o que entrou desde a `design-3`, gerar uma cópia nova e usá-la no Hermes, a experimentar o plano automático numa conversa nova. Por fim, as decisões por confirmar (`.crivo/progresso.md` e `.crivo/progresso-34-38.md`), decidir se a #43 se fecha e rever o Caminho.
 
 ## Caminho
 - [ ] Fase 1: rever no Crivo as alterações de uma branch, com plano, ordem e marcas  ← atual
   - Marco: depois das marcas por ficheiro ([#9](https://github.com/0lavo/crivo/issues/9)), as issues seguintes são revistas no próprio Crivo
-- [ ] Fase 2: comentar para o Claude corrigir, ver por commit e rever um PR do GitHub
+- [ ] Fase 2: comentar para o Claude corrigir (feito: #76 e #77), ver por commit e rever um PR do GitHub
 - [ ] Fase 3: usar o Claude Code num terminal dentro do Crivo
 - [ ] Mais tarde: atualização automática, tarefas, plugins em falta, outros agentes, distribuição
 
@@ -27,17 +27,9 @@ Correr o verificador completo sobre o que entrou desde a `design-3`, gerar uma c
 - A [#4](https://github.com/0lavo/crivo/issues/4) e a [#6](https://github.com/0lavo/crivo/issues/6) esperam pelas medições no portátil. Na primeira tentativa a #4 correu e a #6 não conseguiu ligar à app (causa por provar). O guião está em `.crivo/portatil-2/` no PC (não vai no Git; ver o `LEIA-ME.txt`), e a pasta tem de ser refeita com a app dessa altura. No PC: app vazia 71 a 72 MB privados; 100 ficheiros em 1,2 s e 100 a 102 MB; `mock_runtime.rs` em 19 a 20 ms; lockfile de 30 000 linhas acima de 500 ms no "show" (642 a 751 ms) e no "Whole file" (569 a 622 ms), a exceção do ADR 0005.
 - [#10](https://github.com/0lavo/crivo/issues/10): cada verificação de alterações, em 100 ficheiros, demora 416 ms no PC, lança 28 processos e gasta 8,4% de um núcleo, a cada 5 s. Se no portátil passar de 15% de um núcleo ou de 1 s, o intervalo passa de 5 para 10 s.
 - [#13](https://github.com/0lavo/crivo/issues/13): três casos raros apontados pelo verificador completo, por decidir (descritos no [PR #33](https://github.com/0lavo/crivo/pull/33)).
+- [#72](https://github.com/0lavo/crivo/issues/72): casos raros por decidir (em `.crivo/progresso.md`). O que perde trabalho: um comentário a meio desaparece ao mudar de ficheiro ou num "Refresh".
 
 ## O que já fizemos
-- 2026-12-24: #5, a lista dos ficheiros alterados ([PR #25](https://github.com/0lavo/crivo/pull/25)).
-- 2026-12-24: #6, a diff do ficheiro ([PR #26](https://github.com/0lavo/crivo/pull/26)). A issue fica aberta até à medição no portátil.
-- 2026-12-24: #7, o plano e o mapa da diff ([PR #27](https://github.com/0lavo/crivo/pull/27)).
-- 2026-12-24: #8, os ficheiros ruidosos começam fechados ([PR #28](https://github.com/0lavo/crivo/pull/28)).
-- 2026-12-24: #9, as marcas por ficheiro ([PR #29](https://github.com/0lavo/crivo/pull/29)).
-- 2026-12-25: #10 a #13 na main: aviso de alterações ([PR #30](https://github.com/0lavo/crivo/pull/30)), teclado ([PR #31](https://github.com/0lavo/crivo/pull/31)), pesquisa ([PR #32](https://github.com/0lavo/crivo/pull/32)) e marcas por bloco ([PR #33](https://github.com/0lavo/crivo/pull/33)).
-- 2026-12-26: #34 a #41, o novo design, o terminal com o Claude Code, os agentes na lateral e o botão "New", com push e sem PR; limites aos processos de teste depois de uma sonda do verificador bloquear o PC.
-- 2026-12-26: o que a review da #39 à #41 encontrou ficou registado em `.crivo/progresso.md`, por corrigir; cópia da app fora do projeto, para o uso real.
-- 2026-12-26: #42, o Crivo dá a regra do plano ao Claude e pede-o no fim, em qualquer projeto, com push e sem PR.
 - 2026-12-27: #42 provada na app e revista pelo verificador rápido; corrigidos três erros em que um pedido era perdido ou o plano era pedido duas vezes.
 - 2026-12-27: #44, um só sítio para o que o Git diz que mudou; a lista e o plano automático passam a concordar, e um plano que não se lê já não é pedido ao Claude.
 - 2026-12-27: #34 a #42 e #44 integradas na main (PRs #51 a #59), com a review feita pelo Claude a meu pedido.
@@ -48,6 +40,7 @@ Correr o verificador completo sobre o que entrou desde a `design-3`, gerar uma c
 - 2026-12-27: #48, a diff responde em linhas; as chaves das marcas ficaram iguais, fixas num teste.
 - 2026-12-27: #49, uma sessão de terminal abre-se sem o Tauri, e os testes arrancam-na como a app.
 - 2026-12-27: botões, regras de desktop, zona dos relatórios, ecrã inteiro do Claude Code e janela de Settings (PRs #67 a #71), com push, PR e merge a meu pedido.
+- 2026-12-28: #73 a #77 na main (PRs #78 a #82): atualizar ao voltar ao código, aba "Code" com o projeto, marcas na árvore e comentários para o Claude Code. Merge a meu pedido.
 
 ## O que mudou no plano
 - 2026-12-23: a atualização automática saiu do MVP; fica um aviso com botão, para o ecrã não mudar durante a leitura.
