@@ -24,6 +24,22 @@ const others: Record<string, Command> = {
   y: { run: "copy" }, "/": { run: "find" }, m: { run: "block" }, J: { run: "next" }, K: { run: "previous" },
 };
 
+type Page = { scrollTop: number; scrollHeight: number; clientHeight: number };
+
+/**
+ * A motion on a page that is only read: it scrolls. Every motion is Vim's there, one that scrolls
+ * nothing too: left alone, "b" would mark a block.
+ */
+export function scroll(command: Command, page: Page) {
+  if (!("move" in command)) return false;
+  const half = page.clientHeight / 2;
+  const by: Partial<Record<Motion, number>> = { down: 60, up: -60, halfDown: half, halfUp: -half };
+  if (command.move === "top") page.scrollTop = 0;
+  else if (command.move === "bottom") page.scrollTop = page.scrollHeight;
+  else page.scrollTop += (by[command.move] ?? 0) * (command.count ?? 1);
+  return true;
+}
+
 /** Nothing when the key is not Vim's: it is the review's, and what was half typed is over. */
 export function vimKey(keys: Keys, key: string, ctrl: boolean): { keys: Keys; command?: Command } | undefined {
   if (key === "Shift" || key === "Control") return { keys };

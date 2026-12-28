@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { afterReview, boxOrder, forCrivo, neighbour, nextPending, shortcut, underList } from "../src/keys.ts";
+import { afterReview, boxOrder, escapes, forCrivo, neighbour, nextPending, shortcut, underList } from "../src/keys.ts";
 
 const press = (key: string, held = {}) => ({ key, ctrlKey: false, altKey: false, metaKey: false, ...held });
 
@@ -117,4 +117,12 @@ test("a box out of sight is left alone, and the side with the keyboard goes firs
   assert.deepEqual(boxOrder("agent", false), ["report"]);
   assert.deepEqual(boxOrder("both", true), ["report", "changes"]);
   assert.deepEqual(boxOrder("both", false), ["changes", "report"]);
+});
+
+// Escape drops what was written: it must not reach a box the key was not meant for.
+test("Escape closes only a box on the side with the keyboard, and none under a search or a question", () => {
+  assert.equal(escapes("both", false, false), "changes");
+  assert.equal(escapes("both", true, false), "report");
+  assert.equal(escapes("agent", false, false), "report");
+  assert.equal(escapes("both", false, true), undefined);
 });

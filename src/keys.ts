@@ -43,6 +43,12 @@ export function boxOrder(view: View, inAgent: boolean): ("report" | "changes")[]
   return inAgent ? ["report", "changes"] : ["changes", "report"];
 }
 
+/**
+ * The one box Escape may close. It drops what was written: only on the side with the keyboard, and
+ * none when the key is for a search field or a question on top (`taken`).
+ */
+export const escapes = (view: View, inAgent: boolean, taken: boolean) => (taken ? undefined : boxOrder(view, inAgent)[0]);
+
 /** What a key press asks for. */
 export function shortcut(
   press: { key: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean; shiftKey?: boolean; repeat?: boolean },

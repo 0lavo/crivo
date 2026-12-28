@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { none, vimKey, word, type Command, type Keys } from "../src/vim.ts";
+import { none, vimKey, word, type Command, type Keys, scroll } from "../src/vim.ts";
 
 /** The commands of the keys, one after the other; "-" for a key that is not Vim's. */
 function typed(...keys: string[]) {
@@ -57,4 +57,19 @@ test("words are letters and digits together, or signs together", () => {
   assert.deepEqual(walk("wordEnd", 0, 3), [4, 6, 8]);
   assert.equal(word(text, text.length - 1, "nextWord"), text.length);
   assert.equal(word(text, 0, "lastWord"), 0);
+});
+
+test("on a page a motion is Vim's even when nothing scrolls: \"b\" must not mark a block", () => {
+  const page = { scrollTop: 100, scrollHeight: 900, clientHeight: 200 };
+  assert.equal(scroll({ move: "lastWord" }, page), true);
+  assert.equal(page.scrollTop, 100);
+  scroll({ move: "down", count: 2 }, page);
+  assert.equal(page.scrollTop, 220);
+  scroll({ move: "halfUp" }, page);
+  assert.equal(page.scrollTop, 120);
+  scroll({ move: "bottom" }, page);
+  assert.equal(page.scrollTop, 900);
+  scroll({ move: "top" }, page);
+  assert.equal(page.scrollTop, 0);
+  assert.equal(scroll({ select: "lines" }, page), false);
 });

@@ -17,7 +17,7 @@
   import Settings from "./Settings.svelte";
   import { loadIgnored, type State } from "./ignore";
   import Ignored from "./Ignored.svelte";
-  import { afterReview, forCrivo, neighbour, nextPending, shortcut, underList, type Action, boxOrder } from "./keys";
+  import { afterReview, forCrivo, neighbour, nextPending, shortcut, underList, type Action, boxOrder, escapes } from "./keys";
   import { clampDivide, defaultDivide, loadDivide, loadView, saveDivide, saveView, startedIn, type View } from "./layout";
   import Menu from "./Menu.svelte";
   import { reviewedBlocks, reviewState } from "./marks";
@@ -30,7 +30,7 @@
   import TerminalPane from "./TerminalPane.svelte";
   import { addExtra, chosenAfterStart, conversationName, renameExtra, talkingTo, termId, type Extra, type Program } from "./terminals";
   import TitleBar from "./TitleBar.svelte";
-  import { none, vimKey, type Command } from "./vim";
+  import { none, scroll, vimKey, type Command } from "./vim";
   import Icon from "./Icon.svelte";
   import Tree from "./Tree.svelte";
 
@@ -448,7 +448,11 @@
     }
     if (settings.vim && vimKeys(event)) return;
     if (event.key === "Escape") {
-      if (boxes(event.target).some((box) => box?.closeComment())) event.preventDefault();
+      // A question on top: Escape is its answer.
+      if (document.querySelector("dialog[open]")) return;
+      const target = event.target instanceof Element ? event.target : null;
+      const side = escapes(shown, Boolean(target?.closest(".agent")), Boolean(target?.closest('[role="search"]')));
+      if (side && (side === "report" ? report : view)?.closeComment()) event.preventDefault();
       else if (view && "closeFind" in view && view.closeFind()) event.preventDefault();
       else if (searching) closeSearch();
     } else if (!typing(event.target) && event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "a") {
@@ -500,13 +504,7 @@
       return true;
     }
     if (!page) return Boolean(view && "vim" in view && view.vim(command));
-    if (!("move" in command)) return false;
-    const by = { down: 60, up: -60, halfDown: page.clientHeight / 2, halfUp: -page.clientHeight / 2 } as Record<string, number>;
-    if (command.move === "top") page.scrollTop = 0;
-    else if (command.move === "bottom") page.scrollTop = page.scrollHeight;
-    else if (by[command.move]) page.scrollBy(0, by[command.move] * (command.count ?? 1));
-    else return false;
-    return true;
+    return scroll(command, page);
   }
 
   /** A box for text. The code is one to the browser, but it is only read. */
@@ -515,6 +513,8 @@
     target.matches("input:not([type=checkbox]), textarea, select, [contenteditable]:not(.cm-content)");
 
   function act(action: Exclude<Action, "help" | "find" | "search" | "open" | "switch" | `${View}View` | "bothViews" | "comment">) {
+    // Vim's keys come here too: none acts on what is still being read in.
+    if (!repository || busy) return;
     if (action === "plan") {
       if (plan) go("plan");
       return;
@@ -679,7 +679,7 @@
       <dd>Next block</dd>
       <dt><kbd>,</kbd></dt>
       <dd>Previous block</dd>
-      <dt><kbd>B</kbd></dt>
+      <dt><kbd>{settings.vim ? "Shift+B" : "B"}</kbd></dt>
       <dd>Mark the block reviewed, then the next one</dd>
       <dt><kbd>C</kbd></dt>
       <dd>Comment on the selected lines, for Claude Code</dd>
