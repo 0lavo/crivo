@@ -21,11 +21,13 @@
     "@tauri-apps/plugin-dialog": "^2.9.0",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
+    "markdown-it": "^15.2.2",
     "svelte": "^5.63.0"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@tauri-apps/cli": "^2.13.1",
+    "@types/markdown-it": "^14.2.0",
     "svelte-check": "^4.8.2",
     "typescript": "^6.0.3",
     "vite": "^8.4.5"

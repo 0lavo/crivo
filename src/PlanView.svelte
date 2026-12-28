@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Markdown from "./Markdown.svelte";
+
   let { sections }: { sections: { title: string; body: string }[] } = $props();
   let content: HTMLElement;
 
@@ -16,8 +18,7 @@
   <div bind:this={content} tabindex="-1">
     {#each sections as { title, body }}
       <h3>{title}</h3>
-      <!-- The Agent's Markdown, as written. -->
-      <p>{body}</p>
+      <Markdown text={body} />
     {/each}
   </div>
 </section>
@@ -53,11 +54,5 @@
     margin: 20px 0 4px;
     color: var(--secondary);
     font: 13px "IBM Plex Sans", sans-serif;
-  }
-
-  p {
-    max-width: 75ch;
-    margin: 0;
-    white-space: pre-wrap;
   }
 </style>

@@ -2,8 +2,9 @@
   import Icon from "./Icon.svelte";
   import type { Position } from "./view";
 
-  /** What a refresh keeps of the open file: `text` is the new file that `at` counts lines in. */
-  export type Kept = { path: string; opened: boolean; whole: boolean; text: string; at?: Position };
+  /** What a refresh keeps of the open file: `text` is the new file that `at` counts lines in.
+      With `preview`, `at` is how far the formatted page was scrolled. */
+  export type Kept = { path: string; opened: boolean; whole: boolean; preview: boolean; text: string; at?: Position };
 </script>
 
 <script lang="ts">
@@ -12,6 +13,8 @@
   import { readDiff } from "./diff";
   import { startsClosed, type ChangedFile } from "./files";
   import { findInDiff, nearestLine, type Match } from "./find";
+  import Markdown from "./Markdown.svelte";
+  import { isMarkdown, startsInPreview } from "./markdown";
   import { sameLine } from "./position";
   import { showDiff } from "./view";
 
@@ -73,6 +76,19 @@
   let refused = $state(false);
   let note = $state<HTMLTextAreaElement>();
 
+  let preview = $state(untrack(() => kept?.preview ?? startsInPreview(file.path, file.status, drafts.has(file.path))));
+  /** A deleted file has no page to show. */
+  const markdown = $derived(isMarkdown(file.path) && Boolean(diff?.newText));
+  const previewing = $derived(preview && markdown);
+  let page = $state<HTMLElement | null>();
+  /** Where the reading was in each, before going to the other. */
+  let left: { source?: Position; page?: number } = {};
+
+  /** Whether the formatted page is on screen: it has no removed lines, so nothing is marked on it. */
+  export function isPreviewing() {
+    return previewing;
+  }
+
   /** Opens the box on the selected lines. */
   export async function comment() {
     if (!picked || blocked) return;
@@ -84,7 +100,8 @@
 
   /** Whether there was a box to close; what was written is dropped. */
   export function closeComment() {
-    if (!about) return false;
+    // Out of sight in the preview: it is kept for the source.
+    if (!about || previewing) return false;
     about = undefined;
     draft = "";
     drafts.delete(file.path);
@@ -105,7 +122,8 @@
   }
 
   export function selectAll() {
-    shown?.selectAll();
+    if (page) getSelection()!.selectAllChildren(page);
+    else shown?.selectAll();
   }
 
   export function stepBlock(by: 1 | -1) {
@@ -123,6 +141,11 @@
 
   export async function find() {
     if (!diff) return;
+    // Lines are searched in the source.
+    if (previewing) {
+      preview = false;
+      await tick();
+    }
     finding = true;
     seek();
     await tick();
@@ -154,6 +177,7 @@
   export async function reveal(line: number, content: string, text: string) {
     if (!diff) return focus();
     opened = true;
+    preview = false;
     await tick();
     shown?.reveal(nearestLine(diff.newText, line, content), text);
   }
@@ -161,21 +185,23 @@
   /** So that the keyboard reads on: the code, or the button that shows it, or else the file. */
   export function focus() {
     if (shown) shown.focus();
-    else (show ?? panel).focus();
+    else (page ?? show ?? panel).focus();
   }
 
   export function keep(): Kept {
-    const at = shown?.position();
-    return { path: file.path, opened: Boolean(shown), whole, text: diff?.newText ?? "", at };
+    const at = page ? { scroll: page.scrollTop } : shown?.position();
+    return { path: file.path, opened: Boolean(shown || page), whole, preview, text: diff?.newText ?? "", at };
   }
 
   /** How to draw the editor: where the reading was, in the text as it is now. */
   function start(text: string) {
-    const at = kept?.at;
+    const held = kept?.preview ? undefined : kept?.at;
+    // Left for the preview a moment ago: the same text, so the same line.
+    const at = left.source ?? (held && "line" in held ? { line: sameLine(kept!.text, text, held.line), offset: held.offset } : held);
     return {
       blocks: blocks?.length ? { reviewed: blocks, onmark: onblock! } : undefined,
       whole: unchanged || whole,
-      at: at && "line" in at ? { line: sameLine(kept!.text, text, at.line), offset: at.offset } : at,
+      at,
       onselect: (lines: Picked | undefined) => (picked = lines),
     };
   }
@@ -190,9 +216,23 @@
         <span class="added">+{added}</span>
         <span class="removed">−{removed}</span>
       {/if}
-      {#if !unchanged && diff && !closed}
+      {#if markdown && !closed}
         <button
-          class="whole"
+          class="toggle"
+          aria-pressed={previewing}
+          onclick={() => {
+            if (previewing) left.page = page!.scrollTop;
+            else left.source = shown?.position();
+            preview = !previewing;
+            // Both are about lines of the source.
+            finding = false;
+            picked = undefined;
+          }}><Icon name="file" />Preview</button
+        >
+      {/if}
+      {#if !unchanged && diff && !closed && !previewing}
+        <button
+          class="toggle"
           aria-pressed={whole}
           onclick={() => {
             whole = !whole;
@@ -243,7 +283,7 @@
       </form>
     </div>
   {/if}
-  {#if about}
+  {#if about && !previewing}
     <div class="anchor">
       <form
         class="comment"
@@ -304,6 +344,18 @@
         }}>show</button
       >
     </p>
+  {:else if previewing}
+    <div
+      class="page"
+      tabindex="-1"
+      bind:this={page}
+      {@attach (node) => {
+        const at = untrack(() => (kept?.preview ? kept.at : undefined));
+        node.scrollTop = left.page ?? (at && "scroll" in at ? at.scroll : 0);
+      }}
+    >
+      <Markdown text={diff!.newText} />
+    </div>
   {:else if diff}
     <div
       class={["editor", unchanged && "unchanged"]}
@@ -321,7 +373,7 @@
   {:else}
     <p>binary</p>
   {/if}
-  {#if footer}
+  {#if footer && !previewing}
     <footer>
       <span class="count">
         {#if blocks?.length}{done} of {blocks.length} {blocks.length === 1 ? "block" : "blocks"} reviewed{/if}
@@ -391,16 +443,20 @@
     color: var(--removed-sign);
   }
 
-  .whole {
+  .toggle {
     display: flex;
     align-self: center;
     align-items: center;
     gap: 8px;
     height: 30px;
+  }
+
+  /* The first of them takes the buttons to the right edge. */
+  .toggle:first-of-type {
     margin-left: auto;
   }
 
-  .whole[aria-pressed="true"] {
+  .toggle[aria-pressed="true"] {
     border-color: var(--route);
     background: var(--chosen);
   }
@@ -458,9 +514,15 @@
     opacity: 0.6;
   }
 
-  .editor {
+  .editor,
+  .page {
     flex: 1;
     min-height: 0;
+  }
+
+  .page {
+    overflow: auto;
+    padding: 24px 30px 40px;
   }
 
   /* The old numbers would repeat the new ones, and there are no signs. */

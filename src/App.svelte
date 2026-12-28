@@ -475,7 +475,8 @@
     const files = listed.map((item) => item.file);
     const current = selected === "plan" ? undefined : selected;
     if (action === "review") {
-      // Only what is in the diff is reviewed.
+      // Only what is in the diff is reviewed, and the formatted page does not show it.
+      if (view && "isPreviewing" in view && view.isPreviewing()) return;
       if (!current || !files.includes(current)) return;
       mark(current, true);
     }
