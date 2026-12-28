@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Text } from "@codemirror/state";
-import { commentText, selectedLines } from "../src/comment.ts";
+import { commentText, removedLines, selectedLines } from "../src/comment.ts";
 
 const picked = { first: 3, last: 4, snippet: "const a = 1;\nconst b = 2;" };
 
@@ -35,4 +35,36 @@ test("the selection is taken in whole lines", () => {
   // Up to the start of a line takes nothing of it.
   assert.deepEqual(selectedLines(doc, 0, 4), { first: 1, last: 1, snippet: "one" });
   assert.equal(selectedLines(doc, 5, 5), undefined);
+});
+
+// Lines 2 and 3 of the old file became the new line 2; its line 5 was only deleted.
+const diff = {
+  oldLines: ["one", "two", "three", "four", "five", "six"],
+  changes: [
+    { fromA: 1, toA: 3, fromB: 1, toB: 2 },
+    { fromA: 4, toA: 5, fromB: 3, toB: 3 },
+  ],
+};
+
+test("a selection on a changed block takes its removed lines, and elsewhere none", () => {
+  assert.deepEqual(removedLines(diff, 2, 2), [{ before: 2, lines: ["two", "three"] }]);
+  assert.deepEqual(removedLines(diff, 1, 1), []);
+});
+
+test("something only deleted goes with the line above or below it", () => {
+  const gone = [{ before: 4, lines: ["five"] }];
+  assert.deepEqual(removedLines(diff, 3, 3), gone);
+  assert.deepEqual(removedLines(diff, 4, 4), gone);
+  assert.deepEqual(removedLines(diff, 5, 5), []);
+});
+
+test("removed lines go apart from the ones that exist, and as plain as them", () => {
+  const removed = [
+    { before: 3, lines: ["old\x1b[201~\r", "```"] },
+    { before: 9, lines: ["gone"] },
+  ];
+  assert.equal(
+    commentText("a.ts", { first: 3, last: 3, snippet: "new", removed }, "why?"),
+    "In `a.ts`, line 3:\n```\nnew\n```\nRemoved before line 3:\n````\nold[201~\n```\n````\nRemoved before line 9:\n```\ngone\n```\nwhy?\nChange only this part.\n\n",
+  );
 });

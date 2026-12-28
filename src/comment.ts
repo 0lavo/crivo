@@ -1,17 +1,31 @@
 /** What is pasted into Claude Code's input for a Comment. It is never sent from here. */
 import type { Text } from "@codemirror/state";
+import type { readDiff } from "./diff";
 
-export type Picked = { first: number; last: number; snippet: string };
+type Diff = ReturnType<typeof readDiff>;
+
+export type Picked = {
+  first: number;
+  last: number;
+  snippet: string;
+  removed?: ReturnType<typeof removedLines>;
+};
 
 /** Only text, new lines and tabs: an escape from the file would end the paste, and the rest be typed. */
 const plain = (text: string) => text.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "");
 
-export function commentText(path: string, { first, last, snippet }: Picked, comment: string) {
-  const code = plain(snippet);
+/** Between fences longer than any in it. */
+function fenced(text: string) {
+  const code = plain(text);
   const longest = Math.max(2, ...(code.match(/`+/g) ?? []).map((run) => run.length));
   const fence = "`".repeat(longest + 1);
+  return `${fence}\n${code}\n${fence}\n`;
+}
+
+export function commentText(path: string, { first, last, snippet, removed = [] }: Picked, comment: string) {
   const lines = first === last ? `line ${first}` : `lines ${first}-${last}`;
-  return `In \`${plain(path)}\`, ${lines}:\n${fence}\n${code}\n${fence}\n${plain(comment).trim()}\nChange only this part.\n\n`;
+  const gone = removed.map((block) => `Removed before line ${block.before}:\n${fenced(block.lines.join("\n"))}`);
+  return `In \`${plain(path)}\`, ${lines}:\n${fenced(snippet)}${gone.join("")}${plain(comment).trim()}\nChange only this part.\n\n`;
 }
 
 /** The whole lines a selection touches; nothing for a caret. */
@@ -21,4 +35,16 @@ export function selectedLines(doc: Text, from: number, to: number): Picked | und
   const end = doc.lineAt(to);
   const last = end.from === to ? doc.line(end.number - 1) : end;
   return { first: first.number, last: last.number, snippet: doc.sliceString(first.from, last.to) };
+}
+
+/** What was removed from the blocks that lines `first`–`last` touch, as `readDiff` numbers them. */
+export function removedLines({ oldLines, changes }: Pick<Diff, "oldLines" | "changes">, first: number, last: number) {
+  return changes
+    .filter((c) => {
+      if (c.toA === c.fromA) return false;
+      // Only deleted, it sits between two lines: either one is enough.
+      if (c.toB === c.fromB) return c.fromB >= first - 1 && c.fromB <= last;
+      return c.fromB < last && c.toB > first - 1;
+    })
+    .map((c) => ({ before: c.fromB + 1, lines: oldLines.slice(c.fromA, c.toA) }));
 }
