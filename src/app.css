@@ -204,7 +204,7 @@ button kbd {
 }
 
 /* With "Vim motions", the number of the line the keys are on. */
-.cm-editor .cm-lineNumbers .cm-activeLineGutter {
+.cm-editor .cm-gutter .cm-activeLineGutter {
   background: transparent;
 }
 

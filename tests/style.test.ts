@@ -19,3 +19,8 @@ test("Settings keeps to the type scale of the design", () => {
   const sizes = [...read("Settings.svelte").matchAll(/font-size: (\d+)px/g)].map((found) => Number(found[1]));
   assert.deepEqual(sizes.filter((size) => ![11, 13, 14, 15, 17, 26, 38].includes(size)), []);
 });
+
+// CodeMirror marks the caret's line in every margin, in its own light blue.
+test("no margin of the code keeps a colour of its own on the line of the caret", () => {
+  assert.match(read("app.css"), /^\.cm-editor \.cm-gutter \.cm-activeLineGutter \{\s+background: transparent;/m);
+});
