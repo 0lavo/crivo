@@ -145,6 +145,10 @@ fn command(folder: &Path, args: &[&str]) -> Command {
         .env_remove("GIT_WORK_TREE")
         // Error messages in English, so they can be recognised.
         .env("LC_ALL", "C")
+        // Never fetch: in a partial clone, the repository's settings say which program fetches.
+        // The second is for a Git too old for the first.
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_ALLOW_PROTOCOL", "none")
         .creation_flags(CREATE_NO_WINDOW);
     command
 }
@@ -2415,5 +2419,32 @@ mod tests {
             other => panic!("{other:?}"),
         }
         assert!(!dir.0.join("mod/.git/ran").exists());
+    }
+
+    #[test]
+    fn reading_a_repository_never_fetches_what_is_missing() {
+        let dir = repository("main");
+        fs::write(dir.0.join("a.txt"), "one\n").unwrap();
+        run(&dir.0, &["add", "a.txt"]);
+        commit(&dir.0);
+        let blob = text(&git(&dir.0, &["rev-parse", "HEAD:a.txt"]).unwrap().stdout);
+        let (folder, name) = blob.split_at(2);
+        fs::remove_file(dir.0.join(".git/objects").join(folder).join(name)).unwrap();
+        // A partial clone whose missing objects come from a program.
+        fs::write(dir.0.join(".git/probe.sh"), "#!/bin/sh\necho ran >> .git/ran\n").unwrap();
+        for (key, value) in [
+            ("core.repositoryformatversion", "1"),
+            ("extensions.partialclone", "origin"),
+            ("remote.origin.promisor", "true"),
+            ("remote.origin.url", "ext::sh .git/probe.sh"),
+            ("protocol.ext.allow", "always"),
+        ] {
+            run(&dir.0, &["config", key, value]);
+        }
+        fs::write(dir.0.join("a.txt"), "one\ntwo\n").unwrap();
+
+        let _ = open_repository(&dir.0);
+
+        assert!(!dir.0.join(".git/ran").exists());
     }
 }
