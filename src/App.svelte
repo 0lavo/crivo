@@ -400,7 +400,13 @@
     const resized = () => (smallWindow = small.matches);
     small.addEventListener("change", resized);
     const dropping = getCurrentWebview().onDragDropEvent(({ payload }) => {
-      if (payload.type === "drop" && payload.paths.length) openFolder(payload.paths[0]);
+      if (payload.type !== "drop" || !payload.paths.length) return;
+      // Its position is in the screen's pixels, the page's are zoomed and scaled.
+      const { x, y } = payload.position;
+      // On a terminal it is for the program in it; anywhere else, a folder to open.
+      if (document.elementFromPoint(x / devicePixelRatio, y / devicePixelRatio)?.closest(".terminal")) {
+        (extra ? panes[extra.key] : agent)?.drop(payload.paths);
+      } else openFolder(payload.paths[0]);
     });
     const closing = getCurrentWindow().onCloseRequested(async (event) => {
       // Asked already: the answer to the question on screen is what counts.

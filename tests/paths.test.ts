@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findPaths, nameParts } from "../src/paths.ts";
+import { findPaths, nameParts, droppedText } from "../src/paths.ts";
 
 const root = "C:/dev/pantry";
 const changed = ["src/server.ts", "server.ts", "src/items/routes.ts"];
@@ -46,4 +46,11 @@ test("a long name can break after a folder, and never inside its extension", () 
   assert.deepEqual(nameParts("src/cart/cart.test.ts"), { folders: ["src/", "cart/"], stem: "cart.test", extension: ".ts" });
   assert.deepEqual(nameParts(".gitignore"), { folders: [], stem: ".gitignore", extension: "" });
   assert.deepEqual(nameParts("docs/LICENSE"), { folders: ["docs/"], stem: "LICENSE", extension: "" });
+});
+
+// As Windows Terminal writes them, which is what Claude Code and PowerShell read.
+test("what is dropped on a terminal is typed as paths, quoted where a space or a mark would split them", () => {
+  assert.equal(droppedText(["C:\\docs\\plan.md"]), "C:\\docs\\plan.md ");
+  assert.equal(droppedText(["C:\\Users\\x\\Downloads\\prompt(1).md"]), '"C:\\Users\\x\\Downloads\\prompt(1).md" ');
+  assert.equal(droppedText(["C:\\a b.txt", "C:\\ação\\c.ts"]), '"C:\\a b.txt" C:\\ação\\c.ts ');
 });

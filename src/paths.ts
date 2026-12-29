@@ -34,3 +34,7 @@ export function nameParts(path: string) {
   const dot = name.lastIndexOf(".") > 0 ? name.lastIndexOf(".") : name.length;
   return { folders: folders.map((folder) => `${folder}/`), stem: name.slice(0, dot), extension: name.slice(dot) };
 }
+
+/** What is typed into a terminal for the files dropped on it. A Windows name holds no quote of its own. */
+export const droppedText = (paths: string[]) =>
+  paths.map((path) => (/[\s()&;,'^$`{}]/.test(path) ? `"${path}" ` : `${path} `)).join("");
