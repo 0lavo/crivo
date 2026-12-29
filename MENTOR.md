@@ -11,17 +11,17 @@ Regras deste ficheiro (mandam sobre /retomar e /fechar):
 Ler e perceber, numa app desktop, as diffs do código que o Claude Code escreve. Detalhe em [docs/mvp.md](docs/mvp.md), [decisões](docs/adr/) e [glossário](GLOSSARY.md).
 
 ## Onde estamos
-Na main estão o novo design (#34 a #41), o plano automático ([#42](https://github.com/0lavo/crivo/issues/42)), o que a review deixou por corrigir ([#60](https://github.com/0lavo/crivo/issues/60)), as melhorias de arquitetura ([#43](https://github.com/0lavo/crivo/issues/43)), a aba "Code" com a vista do projeto e o comentar para o Claude Code ([#72](https://github.com/0lavo/crivo/issues/72)), o "Preview" do Markdown e o branco de luz com as Settings novas. Por último entraram, pedidos por voz e sem issue ([PR #86](https://github.com/0lavo/crivo/pull/86)): o comentário com caixa nova, sem a frase fixa e em qualquer texto aberto (código, "Preview", plano e relatórios), para o agente em uso; o índice de secções e o aspeto do GitHub no markdown, com o "Aa"; o nome da conversa no Claude Code principal, que se pode renomear; e os Vim motions, desligados por defeito. Verificador rápido e prova na app ou num backend falso; testei cópias, mas não li a diff, e o verificador completo não correu desde a `design-3`. Da fase 1 faltam as medições no portátil da [#4](https://github.com/0lavo/crivo/issues/4) e da [#6](https://github.com/0lavo/crivo/issues/6), em pausa por decisão minha. A cópia para uso diário é a `.crivo/design-7/crivo.exe`; a de `%LOCALAPPDATA%\Programs\Crivo\` continua a ser a `design-2`.
+Na main está tudo o que a app faz hoje (até ao [PR #86](https://github.com/0lavo/crivo/pull/86)) e mais três pedidos sem issue: largar um ficheiro num terminal escreve o caminho ([#88](https://github.com/0lavo/crivo/pull/88)), a margem do código já não fica azul na linha do cursor ([#87](https://github.com/0lavo/crivo/pull/87)) e os relatórios e o plano têm "Preview" para ler o Markdown como foi escrito ([#89](https://github.com/0lavo/crivo/pull/89)). A página do GitHub está preparada: README para quem usa, licença MIT, imagens e a release `v0.1.0` em rascunho. O repositório continua privado. Da fase 1 faltam as medições no portátil da [#4](https://github.com/0lavo/crivo/issues/4) e da [#6](https://github.com/0lavo/crivo/issues/6), em pausa por decisão minha. O verificador completo não correu desde a `design-3`.
 
 ## Próximo passo
-Usar a `design-7` nos meus projetos (Hermes incluído) e experimentar os comentários nos relatórios e no "Preview", o nome da conversa, o markdown com o "Aa", os Vim motions, o tema claro, o plano automático numa conversa nova e o piscar na barra quando o Claude Code pede uma permissão com o Crivo em segundo plano. Depois, correr o verificador completo sobre o que entrou desde a `design-3`, decidir o que está por confirmar (`.crivo/progresso.md` e `.crivo/progresso-34-38.md`) e os casos raros do PR #86, decidir se apago a branch `test/preview-checkboxes` (só lá ficam a conversa de um subagente e fechá-lo pelo menu) e rever o Caminho.
+Publicar: passar o repositório a público, publicar a release, pôr a `.github/social-preview.png` em Settings e testar o download num Windows limpo. Depois, correr o verificador completo sobre o que entrou desde a `design-3`, decidir o que está por confirmar (`.crivo/progresso.md` e `.crivo/progresso-34-38.md`) e os casos raros do PR #86, e rever o Caminho.
 
 ## Caminho
 - [ ] Fase 1: rever no Crivo as alterações de uma branch, com plano, ordem e marcas  ← atual
   - Marco: depois das marcas por ficheiro ([#9](https://github.com/0lavo/crivo/issues/9)), as issues seguintes são revistas no próprio Crivo
 - [ ] Fase 2: comentar para o Claude corrigir (feito: #76 e #77), ver por commit e rever um PR do GitHub
 - [ ] Fase 3: usar o Claude Code num terminal dentro do Crivo
-- [ ] Mais tarde: atualização automática, tarefas, plugins em falta, outros agentes, distribuição
+- [ ] Mais tarde: atualização automática, tarefas, plugins em falta, outros agentes, instalador e assinatura
 
 ## Bloqueios e dúvidas
 - A [#4](https://github.com/0lavo/crivo/issues/4) e a [#6](https://github.com/0lavo/crivo/issues/6) esperam pelas medições no portátil. Na primeira tentativa a #4 correu e a #6 não conseguiu ligar à app (causa por provar). O guião está em `.crivo/portatil-2/` no PC (não vai no Git; ver o `LEIA-ME.txt`), e a pasta tem de ser refeita com a app dessa altura. No PC: app vazia 71 a 72 MB privados; 100 ficheiros em 1,2 s e 100 a 102 MB; `mock_runtime.rs` em 19 a 20 ms; lockfile de 30 000 linhas acima de 500 ms no "show" (642 a 751 ms) e no "Whole file" (569 a 622 ms), a exceção do ADR 0005.
@@ -45,6 +45,7 @@ Usar a `design-7` nos meus projetos (Hermes incluído) e experimentar os coment�
 - 2026-12-28: "Preview" nos ficheiros Markdown e plano formatado, com o `markdown-it`; nada no ficheiro corre nem é carregado. Push, PR e merge a meu pedido, sem eu ter lido a diff.
 - 2026-12-28: branco de luz, Settings novas, escolhas em cápsula, sem som e mais espaço para a leitura; corrigidos o ponto revisto fora da linha e o foco que não se via no botão principal. Push, PR e merge a meu pedido, sem eu ter lido a diff.
 - 2026-12-28: comentários em qualquer texto, índice e aspeto do GitHub no markdown, nome da conversa e Vim motions (PR #86); o verificador rápido apanhou, e ficaram corrigidos, rascunhos apagados pelo Esc e um "b" que marcava blocos. Push, PR e merge a meu pedido, sem eu ter lido a diff.
+- 2026-12-29: correções do arrasto e da margem, "Preview" nos relatórios e no plano, e a página do GitHub (PRs #87 a #90). Feito, com merge e sem paragens para aprovação, a meu pedido; não li a diff e o verificador rápido só viu as duas correções.
 
 ## O que mudou no plano
 - 2026-12-23: a atualização automática saiu do MVP; fica um aviso com botão, para o ecrã não mudar durante a leitura.
@@ -65,3 +66,4 @@ Usar a `design-7` nos meus projetos (Hermes incluído) e experimentar os coment�
 - 2026-12-26: antes das decisões, dos PRs e do merge do novo design, uso o Crivo uns dias nos meus outros projetos.
 - 2026-12-26: a regra do plano deixa de ir para o `CLAUDE.md` global: é o Crivo que a dá ([ADR 0007](docs/adr/0007-agentes-pelos-hooks.md)).
 - 2026-12-27: depois de uma revisão de arquitetura, entram cinco melhorias (#43); só a #44 avança antes do merge da pilha.
+- 2026-12-29: a distribuição num `.zip`, sem instalador nem assinatura, entra no MVP: o repositório vai passar a público com a app para baixar.
