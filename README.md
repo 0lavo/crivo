@@ -40,7 +40,7 @@ Mark a file or a single block as reviewed. If the agent changes it later, the ma
 
 ### Ask for a fix where you see the problem
 
-Select some lines, press <kbd>C</kbd> and write what is wrong. Crivo pastes the file, the lines and your comment into the agent you are using, and you decide when to send it. It works on the plan and on reports too.
+Select some lines, press <kbd>C</kbd> and write what is wrong. Crivo pastes the file, the lines and your comment into the agent you are using, and leaves you there: press <kbd>Enter</kbd> to send it. It works on the plan and on reports too.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/readme/comment-dark.webp">
@@ -80,6 +80,7 @@ You need [Git](https://git-scm.com/downloads/win). [Claude Code](https://claude.
 | <kbd>B</kbd> | Mark only this block |
 | <kbd>C</kbd> | Comment on the selected lines |
 | <kbd>P</kbd> | Back to the plan |
+| <kbd>Alt+S</kbd> | Into the terminal, and out of it |
 | <kbd>?</kbd> | All the shortcuts |
 
 ## Good to know

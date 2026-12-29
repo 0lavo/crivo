@@ -23,6 +23,20 @@
   const id = $props.id();
   let note = $state<HTMLTextAreaElement>();
   let refused = $state(false);
+  /** Enter went down: it pastes once released, so that held down it cannot reach the agent. */
+  let entered = false;
+
+  /** Enter, in the box or on "Paste". */
+  function down(event: KeyboardEvent) {
+    event.preventDefault();
+    entered ||= !event.repeat;
+  }
+
+  function up(event: KeyboardEvent) {
+    if (event.key !== "Enter" || !entered) return;
+    entered = false;
+    send();
+  }
 
   export async function focus() {
     refused = false;
@@ -57,18 +71,21 @@
             event.preventDefault();
             event.stopPropagation();
             onclose();
-          } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
-            event.preventDefault();
-            send();
-          }
+          } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) down(event);
         }}
+        onkeyup={up}
       ></textarea>
       <div class="actions">
         <span role="status">
-          {blocked ?? (refused ? `${to} is not ready for it yet.` : "Enter pastes it; you send it.")}
+          {blocked ?? (refused ? `${to} is not ready for it yet.` : "Enter pastes it; Enter again sends it.")}
         </span>
         <button type="button" onclick={onclose}>Cancel</button>
-        <button class="primary" disabled={Boolean(blocked) || !draft.trim()}>Paste</button>
+        <button
+          class="primary"
+          disabled={Boolean(blocked) || !draft.trim()}
+          onkeydown={(event) => event.key === "Enter" && down(event)}
+          onkeyup={up}>Paste</button
+        >
       </div>
     </form>
   </div>

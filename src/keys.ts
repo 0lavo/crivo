@@ -54,7 +54,8 @@ export function shortcut(
   press: { key: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean; shiftKey?: boolean; repeat?: boolean },
   typing: boolean,
 ): Action | undefined {
-  if (press.key === "F6") return "switch";
+  // AltGr comes as Ctrl with Alt: it writes a letter.
+  if (press.altKey && !press.ctrlKey && !press.metaKey && press.key.toLowerCase() === "s") return "switch";
   if (press.ctrlKey && !press.altKey && !press.metaKey) {
     if (views[press.key]) return views[press.key];
     const key = press.key.toLowerCase();

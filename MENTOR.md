@@ -41,6 +41,7 @@ Testar o download da `v0.1.0` num Windows limpo (avisos do Windows e WebView2) e
 - 2026-12-28: comentários em qualquer texto, índice e aspeto do GitHub no markdown, nome da conversa e Vim motions (PR #86); o verificador rápido apanhou, e ficaram corrigidos, rascunhos apagados pelo Esc e um "b" que marcava blocos. Push, PR e merge a meu pedido, sem eu ter lido a diff.
 - 2026-12-29: correções do arrasto e da margem, "Preview" nos relatórios e no plano, página do GitHub (PRs #87 a #90) e publicação: repositório público e `v0.1.0`. Merge a meu pedido, sem eu ter lido a diff; o verificador rápido só viu as duas correções.
 - 2026-12-29: abrir uma pasta copiada com o `.git` corria programas das definições dela, o que afeta a `v0.1.0` (PR #93). Agora o Crivo pergunta primeiro, não vai buscar nada e não olha para dentro dos submódulos; o verificador rápido precisou de três rondas. No GitHub, secret scanning, push protection e alertas do Dependabot ligados.
+- 2026-12-29: `Alt+S` entra e sai do terminal (era o F6), e depois de um comentário o teclado fica no agente, onde outro Enter envia (PR #91).
 
 ## O que mudou no plano
 - 2026-12-23: a atualização automática saiu do MVP; fica um aviso com botão, para o ecrã não mudar durante a leitura.

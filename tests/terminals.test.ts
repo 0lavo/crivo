@@ -61,6 +61,6 @@ test("a Comment goes to the agent last on screen", () => {
   // A shell takes none, and a report is read for the agent already in use.
   assert.equal(talkingTo([codex, shell], termId(shell), codex.key), codex.key);
   assert.equal(talkingTo([codex, shell], "a1b2", codex.key), codex.key);
-  // Back on screen by whatever way: F6, or closing a shell.
+  // Back on screen by whatever way: Alt+S, or closing a shell.
   assert.equal(talkingTo([codex, shell], "main", codex.key), undefined);
 });
