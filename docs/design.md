@@ -10,7 +10,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - **Nada aberto:** o nome "crivo" em furos, "Read what your agent wrote.", "Open folder…" (Ctrl+O), que também se pode largar uma pasta na janela e, se houver, "Recent": os últimos 8 projetos, a última branch vista e há quanto tempo. Uma pasta que já não existe diz isso e pode sair da lista.
 - **Projeto aberto:** barra de título; lateral dos agentes; o terminal com o Claude Code à esquerda; as alterações à direita, numa folha com o canto de cima à esquerda arredondado. A folha tem o Diff map e o ficheiro aberto.
 
-- Uma pasta copiada com o `.git` pode mandar o Git correr programas. O `fsmonitor` e os hooks do repositório nunca correm, e o Crivo nunca vai buscar objetos em falta (clone parcial); com filtros próprios, no repositório ou num submódulo, o Crivo mostra-os e só lê depois de "Open anyway", que vale até fechar. Um `git clone` não traz nada disto.
+- Uma pasta copiada com o `.git` pode mandar o Git correr programas. O `fsmonitor` e os hooks do repositório nunca correm, e o Crivo nunca vai buscar objetos em falta (clone parcial); com filtros próprios (ou extensões do LFS), no repositório ou num submódulo, o Crivo mostra-os e só lê depois de "Open anyway", que vale até fechar. Um `git clone` não traz nada disto.
 
 ### Barra de título
 - É do Crivo, não do Windows, e tem 46 px. À esquerda o símbolo, o nome do repositório (abre outra pasta), a branch, "compared with <branch principal>" e um "×" que é o "Close project". Ao centro "Agent / Both / Code". À direita "Search" (ícone e texto), "Shortcuts" e "Settings" (só ícone, com o nome ao apontar) e os três botões da janela.

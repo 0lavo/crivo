@@ -134,9 +134,11 @@ fn command(folder: &Path, args: &[&str]) -> Command {
     command
         // Reading must never lock the index the agent is writing to.
         .arg("--no-optional-locks")
-        // Both can name a program in the repository's own settings, which a copied folder brings:
-        // reading would run it.
+        // All three can name a program in the repository's own settings, which a copied folder
+        // brings: reading would run it. The last is the one hook reading sets off, when a setting
+        // defines it rather than the hooks folder.
         .args(["-c", "core.fsmonitor=false", "-c", "core.hooksPath=NUL"])
+        .args(["-c", "hook.post-index-change.enabled=false"])
         .arg("-C")
         .arg(folder)
         .args(args)
@@ -692,7 +694,7 @@ fn piped(root: &Path, args: &[&str], input: String) -> Result<Vec<u8>, OpenError
 }
 
 /// Everything that a refresh could show differently, without reading what is in the files.
-// shortcut: eleven Git processes, about 0.4 s on the PC, off the interface thread. Ask one
+// shortcut: twelve Git processes, about 0.4 s on the PC, off the interface thread. Ask one
 // `git status` instead if the laptop feels it.
 pub fn state(folder: &Path) -> Result<State, OpenError> {
     let repository = read_repository(folder)?;
@@ -958,19 +960,36 @@ fn around(line: &[u8], at: usize) -> String {
 
 /// The filters in the repository's own settings, and in those of the repositories inside it:
 /// programs that Git runs to read their files.
-fn own_filters(root: &Path) -> Result<Vec<String>, OpenError> {
-    let filters = r"^filter\..*\.(clean|process)$";
-    let found = git(root, &["config", "--show-scope", "--get-regexp", filters])?;
+fn own_filters(root: &Path, seen: &mut Vec<String>) -> Result<Vec<String>, OpenError> {
+    // An empty `.git` in a folder leaves Git in the repository around it, seen already.
+    let settings = read(root, &["rev-parse", "--absolute-git-dir"])?;
+    if seen.contains(&settings) {
+        return Ok(Vec::new());
+    }
+    seen.push(settings);
+
+    // The `lfs` ones are what the LFS filter, a filter of the person's, runs on the way.
+    let filters = r"^(filter\..*\.(clean|process)|lfs\..*\.clean)$";
+    let found = git(
+        root,
+        &["config", "-z", "--show-scope", "--get-regexp", filters],
+    )?;
     // 1 is "none"; anything else must not pass for it.
     if !matches!(found.status.code(), Some(0 | 1)) {
         return Err(OpenError::Git(text(&found.stderr)));
     }
-    let mut own: Vec<String> = text(&found.stdout)
-        .lines()
-        .filter_map(|line| line.split_once('\t'))
-        .filter(|(scope, _)| matches!(*scope, "local" | "worktree"))
-        .map(|(_, filter)| filter.to_string())
-        .collect();
+    // A scope, then the key and the value, which can have line breaks of its own.
+    let listed = String::from_utf8_lossy(&found.stdout);
+    let mut fields = listed.split_terminator('\0');
+    let mut own = Vec::new();
+    while let (Some(scope), Some(setting)) = (fields.next(), fields.next()) {
+        if matches!(scope, "local" | "worktree") {
+            let (key, value) = setting.split_once('\n').unwrap_or((setting, ""));
+            // Shown whole, on one line.
+            let value = value.replace('\n', r"\n").replace('\r', r"\r");
+            own.push(format!("{key} {value}"));
+        }
+    }
     // Git looks for changes inside a submodule too, with the submodule's settings.
     let index = read(root, &["ls-files", "--stage", "-z"])?;
     for entry in index.split_terminator('\0') {
@@ -978,7 +997,7 @@ fn own_filters(root: &Path) -> Result<Vec<String>, OpenError> {
             continue;
         };
         if entry.starts_with("160000 ") && root.join(path).join(".git").exists() {
-            let inside = own_filters(&root.join(path))?;
+            let inside = own_filters(&root.join(path), seen)?;
             own.extend(inside.iter().map(|filter| format!("{path}: {filter}")));
         }
     }
@@ -988,7 +1007,7 @@ fn own_filters(root: &Path) -> Result<Vec<String>, OpenError> {
 /// A clone brings no filter of its own; a folder copied with its `.git` can. Those of the
 /// person's settings are theirs.
 fn ask_about_filters(root: &Path) -> Result<(), OpenError> {
-    let own = own_filters(root)?;
+    let own = own_filters(root, &mut Vec::new())?;
     if own.is_empty() {
         return Ok(());
     }
@@ -2450,5 +2469,93 @@ mod tests {
         let _ = open_repository(&dir.0);
 
         assert!(!dir.0.join(".git/ran").exists());
+    }
+
+    #[test]
+    fn reading_a_repository_never_runs_a_hook_from_its_settings() {
+        let dir = repository("main");
+        fs::write(dir.0.join("a.txt"), "one\n").unwrap();
+        run(&dir.0, &["add", "a.txt"]);
+        commit(&dir.0);
+        fs::write(
+            dir.0.join(".git/probe.sh"),
+            "#!/bin/sh\necho ran >> .git/ran\n",
+        )
+        .unwrap();
+        run(
+            &dir.0,
+            &["config", "hook.probe.command", "sh .git/probe.sh"],
+        );
+        run(&dir.0, &["config", "hook.probe.event", "post-index-change"]);
+        // Written again as it was: reading has the index to refresh, which is when the hook runs.
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        fs::write(dir.0.join("a.txt"), "one\n").unwrap();
+
+        open_repository(&dir.0).unwrap();
+
+        assert!(!dir.0.join(".git/ran").exists());
+    }
+
+    #[test]
+    fn a_program_the_lfs_filter_would_run_is_asked_about() {
+        // The filter is in the person's settings; which programs it chains, in the repository's.
+        let (dir, ran) = with_program("lfs.extension.probe.clean");
+        run(&dir.0, &["config", "lfs.extension.probe.smudge", "cat"]);
+        run(&dir.0, &["config", "lfs.extension.probe.priority", "0"]);
+        // git-lfs takes its settings whatever their case.
+        run(&dir.0, &["config", "lfs.Extension.other.clean", "other"]);
+        fs::write(dir.0.join(".git/info/attributes"), "* filter=lfs\n").unwrap();
+
+        match open_repository(&dir.0) {
+            Err(OpenError::OwnPrograms(asked)) => {
+                assert!(asked.contains("lfs.extension.probe.clean sh"), "{asked}");
+                assert!(asked.contains("lfs.Extension.other.clean other"), "{asked}");
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(!ran.exists());
+    }
+
+    #[test]
+    fn a_program_written_over_two_lines_is_shown_and_asked_about() {
+        let (dir, ran) = with_program("filter.probe.clean");
+        let set = |program: &str| run(&dir.0, &["config", "filter.probe.clean", program]);
+        set("\nsh .git/probe.sh first");
+
+        let asked = match open_repository(&dir.0) {
+            Err(OpenError::OwnPrograms(asked)) => asked,
+            other => panic!("{other:?}"),
+        };
+        assert!(
+            asked.contains(r"filter.probe.clean \nsh .git/probe.sh first"),
+            "{asked}"
+        );
+        assert!(!ran.exists());
+
+        trust(asked);
+        set("\nsh .git/probe.sh second");
+        assert!(matches!(
+            open_repository(&dir.0),
+            Err(OpenError::OwnPrograms(_))
+        ));
+    }
+
+    #[test]
+    fn a_submodule_with_an_empty_git_folder_does_not_loop() {
+        let dir = repository("main");
+        let head = text(&git(&dir.0, &["rev-parse", "HEAD"]).unwrap().stdout);
+        let gitlink = format!("160000,{head},mod");
+        run(&dir.0, &["update-index", "--add", "--cacheinfo", &gitlink]);
+        fs::create_dir_all(dir.0.join("mod/.git")).unwrap();
+
+        let (done, answered) = std::sync::mpsc::channel();
+        let root = dir.0.clone();
+        std::thread::spawn(move || done.send(open_repository(&root).is_ok()));
+
+        assert!(
+            answered
+                .recv_timeout(std::time::Duration::from_secs(10))
+                .is_ok()
+        );
     }
 }
