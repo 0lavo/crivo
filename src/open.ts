@@ -16,3 +16,22 @@ export async function openInstead<T>(
     return String(reason);
   }
 }
+
+/** How `git.rs` begins its question about a repository whose own settings run programs. */
+const OWN_PROGRAMS = "This repository's own Git settings run a program when it is read:";
+
+/** `read`; when that is its answer, asks, and reads again if the person said yes. */
+export async function askingToTrust<T>(
+  read: () => Promise<T>,
+  ask: (question: string) => Promise<boolean>,
+  trust: (asked: string) => Promise<unknown>,
+): Promise<T> {
+  try {
+    return await read();
+  } catch (reason) {
+    const asked = String(reason);
+    if (!asked.startsWith(OWN_PROGRAMS) || !(await ask(asked))) throw reason;
+    await trust(asked);
+    return read();
+  }
+}

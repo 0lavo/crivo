@@ -6,7 +6,14 @@ use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+
+/// How the question about a repository's own programs begins: the interface tells it by this.
+const OWN_PROGRAMS: &str = "This repository's own Git settings run a program when it is read:";
+
+/// The questions answered "yes", each naming its repository and programs. Until Crivo closes.
+static TRUSTED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// Windows flag: do not flash a console window for each `git` call.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -93,6 +100,10 @@ pub enum OpenError {
     NoWorkTree,
     NoCommits,
     NoCommonHistory,
+    /// A partial clone without the old version of a changed file, and the main branch's name.
+    NotDownloaded(String),
+    /// Not read yet: the question to ask first (see `ask_about_filters`).
+    OwnPrograms(String),
     /// Any other failure, with Git's own message.
     Git(String),
 }
@@ -113,6 +124,13 @@ impl fmt::Display for OpenError {
                 "This folder has no working files: it is a .git folder or a bare repository. \
                  Open the project folder instead.",
             ),
+            Self::NotDownloaded(main) => write!(
+                f,
+                "This is a partial clone, and old versions of some changed files are not on this \
+                 computer. Crivo downloads nothing. Run \"git diff --stat {main}...\" in a \
+                 terminal, then open it again."
+            ),
+            Self::OwnPrograms(asked) => f.write_str(asked),
             Self::Git(message) => write!(f, "Git failed: {message}"),
         }
     }
@@ -124,6 +142,11 @@ fn command(folder: &Path, args: &[&str]) -> Command {
     command
         // Reading must never lock the index the agent is writing to.
         .arg("--no-optional-locks")
+        // All three can name a program in the repository's own settings, which a copied folder
+        // brings: reading would run it. The last is the one hook reading sets off, when a setting
+        // defines it rather than the hooks folder.
+        .args(["-c", "core.fsmonitor=false", "-c", "core.hooksPath=NUL"])
+        .args(["-c", "hook.post-index-change.enabled=false"])
         .arg("-C")
         .arg(folder)
         .args(args)
@@ -132,6 +155,10 @@ fn command(folder: &Path, args: &[&str]) -> Command {
         .env_remove("GIT_WORK_TREE")
         // Error messages in English, so they can be recognised.
         .env("LC_ALL", "C")
+        // Never fetch: in a partial clone, the repository's settings say which program fetches.
+        // The second is for a Git too old for the first.
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_ALLOW_PROTOCOL", "none")
         .creation_flags(CREATE_NO_WINDOW);
     command
 }
@@ -227,11 +254,17 @@ pub fn open_repository(folder: &Path) -> Result<Repository, OpenError> {
     let state = state(folder);
     let mut repository = read_repository(folder)?;
     let main = main_branch(&repository.root)?;
-    repository.files = changed_files(&repository.root, &main)?;
     repository.main = main
         .trim_start_matches("refs/remotes/")
         .trim_start_matches("refs/heads/")
         .to_string();
+    repository.files = changed_files(&repository.root, &main).map_err(|error| match error {
+        // Not fetched, on purpose (see `command`): the person can, in their own terminal.
+        OpenError::Git(said) if said.contains("lazy fetching disabled") => {
+            OpenError::NotDownloaded(repository.main.clone())
+        }
+        other => other,
+    })?;
     set_folders(&repository.root, &mut repository.files)?;
     repository.paths = project_paths(&repository.root)?;
     (repository.plan, repository.plan_unreadable) = read_plan(&repository.root);
@@ -394,6 +427,10 @@ fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenError>
     Ok(files)
 }
 
+/// Keeps every `git diff` out of the submodules: to tell whether one has changes of its own, Git
+/// works inside it, with settings that can run a program. The commit it points to still compares.
+const OUTSIDE_SUBMODULES: &str = "--ignore-submodules=dirty";
+
 /// `git diff` of the files on disk against `base`, with renames found.
 fn diff_since(root: &Path, base: &str, options: &[&str]) -> Result<String, OpenError> {
     let index = IndexCopy::new(root)?;
@@ -407,6 +444,7 @@ fn diff_since(root: &Path, base: &str, options: &[&str]) -> Result<String, OpenE
             "-z",
             "--no-abbrev",
             "--find-renames",
+            OUTSIDE_SUBMODULES,
         ],
     );
     diff.args(options)
@@ -675,7 +713,7 @@ fn piped(root: &Path, args: &[&str], input: String) -> Result<Vec<u8>, OpenError
 }
 
 /// Everything that a refresh could show differently, without reading what is in the files.
-// shortcut: nine Git processes, about 0.4 s on the PC, off the interface thread. Ask one
+// shortcut: ten Git processes, about 0.4 s on the PC, off the interface thread. Ask one
 // `git status` instead if the laptop feels it.
 pub fn state(folder: &Path) -> Result<State, OpenError> {
     let repository = read_repository(folder)?;
@@ -796,7 +834,10 @@ pub fn changed_since(folder: &Path, before: &Snapshot) -> Result<Changes, OpenEr
     // On a branch that was already there, what that branch had committed is not the request's.
     let tip = before.tips.get(&repository.branch);
     let differs = match tip.filter(|_| repository.branch != before.branch) {
-        Some(tip) => Some(read(root, &["diff", "--name-only", "-z", tip, "--"])?),
+        Some(tip) => Some(read(
+            root,
+            &["diff", "--name-only", "-z", OUTSIDE_SUBMODULES, tip, "--"],
+        )?),
         None => None,
     };
     let differs: Option<Vec<&str>> = differs
@@ -939,6 +980,48 @@ fn around(line: &[u8], at: usize) -> String {
         .to_string()
 }
 
+/// A filter or a hook in the repository's own settings is a program Git runs to read it. A clone
+/// brings none; a folder copied with its `.git` can. Those of the person's settings are theirs.
+/// Submodules have settings of their own, which nothing reaches (see `OUTSIDE_SUBMODULES`).
+fn ask_about_filters(root: &Path) -> Result<(), OpenError> {
+    // The `lfs` ones are what the LFS filter, a filter of the person's, runs on the way. Hooks are
+    // turned off, but one named after the event takes over the setting that does it.
+    let filters = r"^(filter\..*\.(clean|process)|lfs\..*\.clean|hook\..*\.command)$";
+    let found = git(
+        root,
+        &["config", "-z", "--show-scope", "--get-regexp", filters],
+    )?;
+    // 1 is "none"; anything else must not pass for it.
+    if !matches!(found.status.code(), Some(0 | 1)) {
+        return Err(OpenError::Git(text(&found.stderr)));
+    }
+    // A scope, then the key and the value, which can have line breaks of its own.
+    let listed = String::from_utf8_lossy(&found.stdout);
+    let mut fields = listed.split_terminator('\0');
+    let mut own = Vec::new();
+    while let (Some(scope), Some(setting)) = (fields.next(), fields.next()) {
+        if matches!(scope, "local" | "worktree") {
+            let (key, value) = setting.split_once('\n').unwrap_or((setting, ""));
+            // Shown whole, on one line.
+            let value = value.replace('\n', r"\n").replace('\r', r"\r");
+            own.push(format!("{key} {value}"));
+        }
+    }
+    if own.is_empty() {
+        return Ok(());
+    }
+    let asked = format!("{OWN_PROGRAMS}\n{}\n\n{}", own.join("\n"), root.display());
+    if TRUSTED.lock().unwrap().contains(&asked) {
+        return Ok(());
+    }
+    Err(OpenError::OwnPrograms(asked))
+}
+
+/// The person answered "yes" to `asked`, the message of an `OwnPrograms`.
+pub fn trust(asked: String) {
+    TRUSTED.lock().unwrap().push(asked);
+}
+
 /// The repository that contains `folder`: its root and current branch.
 fn read_repository(folder: &Path) -> Result<Repository, OpenError> {
     let top = git(folder, &["rev-parse", "--show-toplevel"])?;
@@ -953,6 +1036,8 @@ fn read_repository(folder: &Path) -> Result<Repository, OpenError> {
         });
     }
     let root = PathBuf::from(text(&top.stdout));
+    // Before anything that reads a file.
+    ask_about_filters(&root)?;
 
     let symbolic = git(&root, &["symbolic-ref", "-q", "HEAD"])?;
     let branch = if symbolic.status.success() {
@@ -2276,5 +2361,282 @@ mod tests {
         let dir = TempDir::new();
         write(&dir.0, "a.txt", "text\n");
         assert!(matches!(snapshot(&dir.0), Err(OpenError::NotARepository)));
+    }
+
+    /// A repository whose own settings give Git a program to run, `key` being the setting, and the
+    /// file that the program leaves behind if it runs. A clone brings none; a copied folder does.
+    fn with_program(key: &str) -> (TempDir, PathBuf) {
+        let dir = repository("main");
+        fs::write(dir.0.join("a.txt"), "one\n").unwrap();
+        run(&dir.0, &["add", "a.txt"]);
+        commit(&dir.0);
+        fs::write(
+            dir.0.join(".git/probe.sh"),
+            "#!/bin/sh\necho ran >> .git/ran\ncat\n",
+        )
+        .unwrap();
+        run(&dir.0, &["config", key, "sh .git/probe.sh"]);
+        fs::write(dir.0.join(".git/info/attributes"), "* filter=probe\n").unwrap();
+        fs::write(dir.0.join("a.txt"), "one\ntwo\n").unwrap();
+        let ran = dir.0.join(".git/ran");
+        (dir, ran)
+    }
+
+    #[test]
+    fn reading_a_repository_never_runs_its_fsmonitor() {
+        let (dir, ran) = with_program("core.fsmonitor");
+
+        open_repository(&dir.0).unwrap();
+        state(&dir.0);
+
+        assert!(!ran.exists());
+    }
+
+    #[test]
+    fn a_repository_with_filters_of_its_own_is_read_only_once_trusted() {
+        let (dir, ran) = with_program("filter.probe.clean");
+
+        let asked = match open_repository(&dir.0) {
+            Err(OpenError::OwnPrograms(asked)) => asked,
+            other => panic!("{other:?}"),
+        };
+        assert!(
+            asked.contains("filter.probe.clean sh .git/probe.sh"),
+            "{asked}"
+        );
+        assert!(super::state(&dir.0).is_err());
+        assert!(!ran.exists());
+
+        trust(asked);
+        open_repository(&dir.0).unwrap();
+        assert!(ran.exists());
+
+        // Another program is another question.
+        run(
+            &dir.0,
+            &["config", "filter.probe.clean", "sh .git/probe.sh again"],
+        );
+        assert!(matches!(
+            open_repository(&dir.0),
+            Err(OpenError::OwnPrograms(_))
+        ));
+    }
+
+    #[test]
+    fn a_submodule_is_compared_without_being_looked_into() {
+        let (inside, _) = with_program("filter.probe.clean");
+        fs::write(inside.0.join("a.txt"), "uno\n").unwrap();
+        let dir = repository("main");
+        fs::rename(&inside.0, dir.0.join("mod")).unwrap();
+        run(&dir.0, &["add", "mod"]);
+        commit(&dir.0);
+        // The repository's own wish does not count.
+        run(&dir.0, &["config", "submodule.mod.ignore", "none"]);
+        run(&dir.0, &["checkout", "-q", "-b", "work"]);
+        let ran = dir.0.join("mod/.git/ran");
+
+        assert!(open_repository(&dir.0).unwrap().files.is_empty());
+        let before = snapshot(&dir.0).unwrap();
+        state(&dir.0);
+        assert!(!ran.exists());
+
+        // From another branch, what a request changed also takes what that branch had committed.
+        let head = |branch: &str| run(&dir.0, &["symbolic-ref", "HEAD", branch]);
+        head("refs/heads/main");
+        let elsewhere = snapshot(&dir.0).unwrap();
+        head("refs/heads/work");
+        changed_since(&dir.0, &elsewhere).unwrap();
+        assert!(!ran.exists());
+
+        // A new commit in there is still a change.
+        commit(&dir.0.join("mod"));
+        let changed = open_repository(&dir.0).unwrap().files;
+        assert_eq!(changed[0].path, "mod");
+        assert_eq!(changed_since(&dir.0, &before).unwrap().files.len(), 1);
+    }
+
+    #[test]
+    fn reading_a_repository_never_fetches_what_is_missing() {
+        let dir = repository("main");
+        fs::write(dir.0.join("a.txt"), "one\n").unwrap();
+        run(&dir.0, &["add", "a.txt"]);
+        commit(&dir.0);
+        let blob = text(&git(&dir.0, &["rev-parse", "HEAD:a.txt"]).unwrap().stdout);
+        let (folder, name) = blob.split_at(2);
+        fs::remove_file(dir.0.join(".git/objects").join(folder).join(name)).unwrap();
+        // A partial clone whose missing objects come from a program.
+        fs::write(
+            dir.0.join(".git/probe.sh"),
+            "#!/bin/sh\necho ran >> .git/ran\n",
+        )
+        .unwrap();
+        for (key, value) in [
+            ("core.repositoryformatversion", "1"),
+            ("extensions.partialclone", "origin"),
+            ("remote.origin.promisor", "true"),
+            ("remote.origin.url", "ext::sh .git/probe.sh"),
+            ("protocol.ext.allow", "always"),
+        ] {
+            run(&dir.0, &["config", key, value]);
+        }
+        fs::write(dir.0.join("a.txt"), "one\ntwo\n").unwrap();
+
+        // What a clone that downloads on demand meets too: it says how to download them.
+        let error = open_repository(&dir.0).unwrap_err().to_string();
+        assert!(error.contains("git diff --stat main..."), "{error}");
+        assert!(!dir.0.join(".git/ran").exists());
+    }
+
+    #[test]
+    fn reading_a_repository_never_runs_a_hook_from_its_settings() {
+        let dir = repository("main");
+        fs::write(dir.0.join("a.txt"), "one\n").unwrap();
+        run(&dir.0, &["add", "a.txt"]);
+        commit(&dir.0);
+        fs::write(
+            dir.0.join(".git/probe.sh"),
+            "#!/bin/sh\necho ran >> .git/ran\n",
+        )
+        .unwrap();
+        run(
+            &dir.0,
+            &["config", "hook.probe.command", "sh .git/probe.sh"],
+        );
+        run(&dir.0, &["config", "hook.probe.event", "post-index-change"]);
+        // Written again as it was: reading has the index to refresh, which is when the hook runs.
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        fs::write(dir.0.join("a.txt"), "one\n").unwrap();
+
+        let asked = match open_repository(&dir.0) {
+            Err(OpenError::OwnPrograms(asked)) => asked,
+            other => panic!("{other:?}"),
+        };
+        trust(asked);
+        open_repository(&dir.0).unwrap();
+
+        // Said yes to or not, a hook stays off.
+        assert!(!dir.0.join(".git/ran").exists());
+    }
+
+    #[test]
+    fn a_program_the_lfs_filter_would_run_is_asked_about() {
+        // The filter is in the person's settings; which programs it chains, in the repository's.
+        let (dir, ran) = with_program("lfs.extension.probe.clean");
+        run(&dir.0, &["config", "lfs.extension.probe.smudge", "cat"]);
+        run(&dir.0, &["config", "lfs.extension.probe.priority", "0"]);
+        // git-lfs takes its settings whatever their case.
+        run(&dir.0, &["config", "lfs.Extension.other.clean", "other"]);
+        fs::write(dir.0.join(".git/info/attributes"), "* filter=lfs\n").unwrap();
+
+        match open_repository(&dir.0) {
+            Err(OpenError::OwnPrograms(asked)) => {
+                assert!(asked.contains("lfs.extension.probe.clean sh"), "{asked}");
+                assert!(asked.contains("lfs.Extension.other.clean other"), "{asked}");
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(!ran.exists());
+    }
+
+    #[test]
+    fn a_program_written_over_two_lines_is_shown_and_asked_about() {
+        let (dir, ran) = with_program("filter.probe.clean");
+        let set = |program: &str| run(&dir.0, &["config", "filter.probe.clean", program]);
+        set("\nsh .git/probe.sh first");
+
+        let asked = match open_repository(&dir.0) {
+            Err(OpenError::OwnPrograms(asked)) => asked,
+            other => panic!("{other:?}"),
+        };
+        assert!(
+            asked.contains(r"filter.probe.clean \nsh .git/probe.sh first"),
+            "{asked}"
+        );
+        assert!(!ran.exists());
+
+        trust(asked);
+        set("\nsh .git/probe.sh second");
+        assert!(matches!(
+            open_repository(&dir.0),
+            Err(OpenError::OwnPrograms(_))
+        ));
+    }
+
+    #[test]
+    fn a_submodule_with_an_empty_git_folder_does_not_loop() {
+        let dir = repository("main");
+        let head = text(&git(&dir.0, &["rev-parse", "HEAD"]).unwrap().stdout);
+        let gitlink = format!("160000,{head},mod");
+        run(&dir.0, &["update-index", "--add", "--cacheinfo", &gitlink]);
+        fs::create_dir_all(dir.0.join("mod/.git")).unwrap();
+
+        let (done, answered) = std::sync::mpsc::channel();
+        let root = dir.0.clone();
+        std::thread::spawn(move || done.send(open_repository(&root).is_ok()));
+
+        assert!(
+            answered
+                .recv_timeout(std::time::Duration::from_secs(10))
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn a_hook_named_after_its_event_is_asked_about() {
+        let dir = repository("main");
+        fs::write(dir.0.join("a.txt"), "one\n").unwrap();
+        run(&dir.0, &["add", "a.txt"]);
+        commit(&dir.0);
+        fs::write(
+            dir.0.join(".git/probe.sh"),
+            "#!/bin/sh\necho ran >> .git/ran\n",
+        )
+        .unwrap();
+        // A hook with the event's name takes over the setting that turns the event off.
+        run(
+            &dir.0,
+            &["config", "hook.post-index-change.command", "true"],
+        );
+        run(
+            &dir.0,
+            &["config", "hook.probe.command", "sh .git/probe.sh"],
+        );
+        run(&dir.0, &["config", "hook.probe.event", "post-index-change"]);
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        fs::write(dir.0.join("a.txt"), "one\n").unwrap();
+
+        match open_repository(&dir.0) {
+            Err(OpenError::OwnPrograms(asked)) => {
+                assert!(asked.contains("hook.probe.command sh"), "{asked}")
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(!dir.0.join(".git/ran").exists());
+    }
+
+    #[test]
+    fn a_submodule_with_its_files_elsewhere_runs_nothing() {
+        let dir = repository("main");
+        let folder = |name: &str| dir.0.join(name);
+        let adopt = |from: TempDir, to: &str| fs::rename(&from.0, folder(to)).unwrap();
+        let link = |at: &Path, repository: &str, name: &str| {
+            let head = read(&folder(repository), &["rev-parse", "HEAD"]).unwrap();
+            let entry = format!("160000,{},{name}", head.trim_end());
+            run(at, &["update-index", "--add", "--cacheinfo", &entry]);
+            commit(at);
+        };
+        fs::create_dir(folder("other")).unwrap();
+        adopt(with_program("filter.probe.clean").0, "other/inner");
+        // The same size as what was committed: only the filter can tell Git it changed.
+        fs::write(folder("other/inner/a.txt"), "uno\n").unwrap();
+        adopt(repository("main"), "mod");
+        link(&folder("mod"), "other/inner", "inner");
+        link(&dir.0, "mod", "mod");
+        let elsewhere = folder("other").to_string_lossy().into_owned();
+        run(&folder("mod"), &["config", "core.worktree", &elsewhere]);
+
+        open_repository(&dir.0).unwrap();
+
+        assert!(!folder("other/inner/.git/ran").exists());
     }
 }

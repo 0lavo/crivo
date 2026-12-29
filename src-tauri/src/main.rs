@@ -9,6 +9,12 @@ use std::path::Path;
 
 use tauri::Manager;
 
+/// The person chose to open a repository whose own settings run programs.
+#[tauri::command]
+fn trust_repository(asked: String) {
+    git::trust(asked);
+}
+
 // `async` plus `spawn_blocking` keeps `git` off the interface thread.
 #[tauri::command]
 async fn open_repository(folder: String) -> Result<git::Repository, String> {
@@ -83,6 +89,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             open_repository,
+            trust_repository,
             repository_state,
             request_snapshot,
             request_changes,

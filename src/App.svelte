@@ -9,6 +9,7 @@
   import { claudeSession, pasteBlocked, shownAs } from "./claude";
   import { closingQuestion, type Leaving } from "./closing";
   import { confirm } from "./confirm";
+  import { askingToTrust } from "./open";
   import type { ChangedFile } from "./files";
   import { nameParts } from "./paths";
   import FileView from "./FileView.svelte";
@@ -35,7 +36,12 @@
   import Tree from "./Tree.svelte";
 
   const project = projectReading({
-    open: (folder) => invoke<Repository>("open_repository", { folder }),
+    open: (folder) =>
+      askingToTrust(
+        () => invoke<Repository>("open_repository", { folder }),
+        (asked) => ask(`${asked}\n\nOpen it only if you trust where it came from.`, "Open anyway"),
+        (asked) => invoke("trust_repository", { asked }),
+      ),
     state: (folder) => invoke<State>("repository_state", { folder }),
     read: (folder, path) => invoke<string | null>("read_file", { folder, path }),
     minimised: () => getCurrentWindow().isMinimized(),
@@ -1052,6 +1058,9 @@
   }
 
   dialog p {
+    /* A question can list what it is about, one to a line. */
+    white-space: pre-line;
+    overflow-wrap: anywhere;
     margin: 0 0 18px;
     font-size: 14px;
   }
