@@ -441,22 +441,9 @@
     color: var(--removed-sign);
   }
 
-  .toggle {
-    display: flex;
-    align-self: center;
-    align-items: center;
-    gap: 8px;
-    height: 30px;
-  }
-
   /* The first of them takes the buttons to the right edge. */
   .toggle:first-of-type {
     margin-left: auto;
-  }
-
-  .toggle[aria-pressed="true"] {
-    border-color: var(--route);
-    background: var(--chosen);
   }
 
   /* The largest text of the header: why the file changed comes before how. */

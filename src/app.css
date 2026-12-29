@@ -155,6 +155,28 @@ button.primary:focus-visible {
   color: var(--sheet);
 }
 
+/* In the header of what is read: "Preview", "Whole file". */
+button.toggle {
+  display: flex;
+  align-self: center;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+}
+
+button.toggle[aria-pressed="true"] {
+  border-color: var(--route);
+  background: var(--chosen);
+}
+
+/* Markdown as it was written, with "Preview" off. */
+.reading pre.raw {
+  margin: 0;
+  font: 13px/20px "IBM Plex Mono", monospace;
+  font-variant-ligatures: none;
+  white-space: pre-wrap;
+}
+
 /* A shortcut, drawn as its key. */
 kbd {
   display: inline-block;

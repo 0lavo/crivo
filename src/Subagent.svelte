@@ -1,6 +1,7 @@
 <script lang="ts">
   import { clock, type Agent } from "./agents";
   import type { Draft } from "./comment";
+  import Icon from "./Icon.svelte";
   import Look from "./Look.svelte";
   import Markdown from "./Markdown.svelte";
   import Quote from "./Quote.svelte";
@@ -20,6 +21,7 @@
 
   let content = $state<HTMLElement>();
   let quote = $state<Quote>();
+  let formatted = $state(true);
 
   /** Opens the box on the selected text; `false` if there is none. */
   export function comment() {
@@ -44,7 +46,12 @@
   <header>
     <h2>{agent.name}</h2>
     <span>{working ? `Working, ${took}` : `Finished in ${took}`}</span>
-    {#if agent.report}<Look />{/if}
+    {#if agent.report}
+      {#if formatted}<Look />{/if}
+      <button class="toggle" aria-pressed={formatted} onclick={() => (formatted = !formatted)}
+        ><Icon name="file" />Preview</button
+      >
+    {/if}
   </header>
   {#if content}
     {#key agent.id}
@@ -67,7 +74,9 @@
     {#if agent.report}
       <h3>Report</h3>
       <!-- Nothing an agent writes runs or loads: see markdown.ts. -->
-      <div class="report"><Markdown text={agent.report} /></div>
+      <div class="report">
+        {#if formatted}<Markdown text={agent.report} />{:else}<pre class="raw">{agent.report}</pre>{/if}
+      </div>
     {:else if !working}
       <p class="none">It handed over no report.</p>
     {/if}
