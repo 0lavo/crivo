@@ -100,6 +100,8 @@ pub enum OpenError {
     NoWorkTree,
     NoCommits,
     NoCommonHistory,
+    /// A partial clone without the old version of a changed file, and the main branch's name.
+    NotDownloaded(String),
     /// Not read yet: the question to ask first (see `ask_about_filters`).
     OwnPrograms(String),
     /// Any other failure, with Git's own message.
@@ -121,6 +123,12 @@ impl fmt::Display for OpenError {
             Self::NoWorkTree => f.write_str(
                 "This folder has no working files: it is a .git folder or a bare repository. \
                  Open the project folder instead.",
+            ),
+            Self::NotDownloaded(main) => write!(
+                f,
+                "This is a partial clone, and old versions of some changed files are not on this \
+                 computer. Crivo downloads nothing. Run \"git diff --stat {main}...\" in a \
+                 terminal, then open it again."
             ),
             Self::OwnPrograms(asked) => f.write_str(asked),
             Self::Git(message) => write!(f, "Git failed: {message}"),
@@ -246,11 +254,17 @@ pub fn open_repository(folder: &Path) -> Result<Repository, OpenError> {
     let state = state(folder);
     let mut repository = read_repository(folder)?;
     let main = main_branch(&repository.root)?;
-    repository.files = changed_files(&repository.root, &main)?;
     repository.main = main
         .trim_start_matches("refs/remotes/")
         .trim_start_matches("refs/heads/")
         .to_string();
+    repository.files = changed_files(&repository.root, &main).map_err(|error| match error {
+        // Not fetched, on purpose (see `command`): the person can, in their own terminal.
+        OpenError::Git(said) if said.contains("lazy fetching disabled") => {
+            OpenError::NotDownloaded(repository.main.clone())
+        }
+        other => other,
+    })?;
     set_folders(&repository.root, &mut repository.files)?;
     repository.paths = project_paths(&repository.root)?;
     (repository.plan, repository.plan_unreadable) = read_plan(&repository.root);
@@ -2426,6 +2440,14 @@ mod tests {
         state(&dir.0);
         assert!(!ran.exists());
 
+        // From another branch, what a request changed also takes what that branch had committed.
+        let head = |branch: &str| run(&dir.0, &["symbolic-ref", "HEAD", branch]);
+        head("refs/heads/main");
+        let elsewhere = snapshot(&dir.0).unwrap();
+        head("refs/heads/work");
+        changed_since(&dir.0, &elsewhere).unwrap();
+        assert!(!ran.exists());
+
         // A new commit in there is still a change.
         commit(&dir.0.join("mod"));
         let changed = open_repository(&dir.0).unwrap().files;
@@ -2459,8 +2481,9 @@ mod tests {
         }
         fs::write(dir.0.join("a.txt"), "one\ntwo\n").unwrap();
 
-        let _ = open_repository(&dir.0);
-
+        // What a clone that downloads on demand meets too: it says how to download them.
+        let error = open_repository(&dir.0).unwrap_err().to_string();
+        assert!(error.contains("git diff --stat main..."), "{error}");
         assert!(!dir.0.join(".git/ran").exists());
     }
 
