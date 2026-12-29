@@ -596,6 +596,9 @@ export function showDiff(
 
   /** Brings the removed line of the cursor to the screen and draws it. */
   function showRemoved() {
+    // Or C would still comment what was selected in the file.
+    const { main } = view.state.selection;
+    if (!main.empty) view.dispatch({ selection: { anchor: main.head } });
     const show = () => {
       if (red) removedLine(red.at)?.scrollIntoView({ block: "nearest" });
       arriving = false;
@@ -607,6 +610,9 @@ export function showDiff(
     drawn(show);
   }
 
+  /** Where CodeMirror counts the column it keeps from, in pixels: the padding of a line. */
+  const indent = () => parseFloat(getComputedStyle(view.contentDOM.querySelector(".cm-line")!).paddingLeft);
+
   /** One row up or down, from the editor's cursor or from a place on a removed line. */
   function vertical(spot: SelectionRange | number, down: boolean): SelectionRange | number {
     const all = shown();
@@ -615,9 +621,14 @@ export function showDiff(
       const line = view.state.doc.lineAt(spot.head);
       // A wrapped line takes the cursor through its own rows first.
       if (line.number <= count && view.moveToLineBoundary(spot, down).head === (down ? line.to : line.from)) {
-        const next = motion(all.text, all.at(line.number, spot.head - line.from), way);
+        // The column it was keeping, which this line may be too short for.
+        const column =
+          spot.goalColumn === undefined
+            ? spot.head - line.from
+            : Math.max(0, Math.round((spot.goalColumn - indent()) / view.defaultCharacterWidth));
+        const next = motion(all.text, all.at(line.number, 0), way, { goal: column });
         if (all.place(next).block !== undefined) {
-          goal = spot.head - line.from;
+          goal = column;
           return next;
         }
       }
@@ -625,7 +636,9 @@ export function showDiff(
     }
     const next = motion(all.text, spot, way, { goal });
     const { line, column, block } = all.place(next);
-    return block === undefined ? EditorSelection.cursor(view.state.doc.line(line).from + column) : next;
+    if (block !== undefined) return next;
+    const kept = indent() + goal! * view.defaultCharacterWidth;
+    return EditorSelection.cursor(view.state.doc.line(line).from + column, undefined, undefined, kept);
   }
 
   /** Half a screen, in rows. */
