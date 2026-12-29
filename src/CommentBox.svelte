@@ -23,6 +23,8 @@
   const id = $props.id();
   let note = $state<HTMLTextAreaElement>();
   let refused = $state(false);
+  /** Enter went down in the box: it sends once released, so that held down it cannot reach the agent. */
+  let entered = false;
 
   export async function focus() {
     refused = false;
@@ -59,13 +61,18 @@
             onclose();
           } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
             event.preventDefault();
-            send();
+            entered ||= !event.repeat;
           }
+        }}
+        onkeyup={(event) => {
+          if (event.key !== "Enter" || !entered) return;
+          entered = false;
+          send();
         }}
       ></textarea>
       <div class="actions">
         <span role="status">
-          {blocked ?? (refused ? `${to} is not ready for it yet.` : "Enter pastes it; you send it.")}
+          {blocked ?? (refused ? `${to} is not ready for it yet.` : "Enter pastes it; Enter again sends it.")}
         </span>
         <button type="button" onclick={onclose}>Cancel</button>
         <button class="primary" disabled={Boolean(blocked) || !draft.trim()}>Paste</button>

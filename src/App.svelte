@@ -200,7 +200,7 @@
     target ? (target.open ? undefined : `${target.name} is not running.`) : pasteBlocked(main, Boolean(started)),
   );
   let report = $state<Subagent>();
-  // Whatever put it on screen: a pick, F6 or a terminal closed.
+  // Whatever put it on screen: a pick, Alt+S or a terminal closed.
   $effect(() => {
     const next = chosen;
     talking = talkingTo(extras, next, untrack(() => talking));
@@ -211,13 +211,15 @@
       side === "report" ? report : view,
     );
 
-  /** Into that agent's input, on screen to be read and sent; the focus stays where it was. */
+  /** Into that agent's input, with the keyboard there: Enter sends it. */
   function comment(text: string) {
     const pane = target ? panes[target.key] : agent;
     if (blocked || !pane?.paste(text)) return false;
     claude.leave(chosen);
     chosen = target ? termId(target) : "main";
     if (shown === "changes") show("both");
+    // After the box closes, which gives the focus back to what was read.
+    tick().then(focusTerminal);
     return true;
   }
   /** The keyboard to the terminal on screen. */
@@ -355,7 +357,7 @@
     return () => clearInterval(ticking);
   });
 
-  /** F6: out of the terminal to the changes, or back into it. */
+  /** Alt+S: out of the terminal to the changes, or back into it. */
   async function leave(inTerminal: boolean) {
     if (inTerminal ? shown === "agent" : shown === "changes") show("both");
     if (!inTerminal && subagent) {
@@ -665,7 +667,7 @@
       <dd>Open folder</dd>
       <dt><kbd>Ctrl+1 2 3</kbd></dt>
       <dd>Agent, both, code</dd>
-      <dt><kbd>F6</kbd></dt>
+      <dt><kbd>Alt+S</kbd></dt>
       <dd>Leave the terminal, or go back to it</dd>
       <dt><kbd>Shift+Enter</kbd></dt>
       <dd>In the terminal, a new line</dd>
