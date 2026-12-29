@@ -21,14 +21,14 @@ You did not write this code. Your job is to try to prove that the issue is **not
 
 ## Processes
 
-A probe with an unbounded loop once froze the computer, and `timeout` did not stop it. These hold for every test, probe and experiment:
+The computer once froze, probably (not proven) because of a probe with an unbounded loop, which `timeout` did not stop. These hold for every test, probe and experiment:
 
 - Every test process has a time limit and is closed at the end, even when the test fails.
 - Every test process also ends by itself (`ping -n 10`, `Start-Sleep 30`), without depending on the timeout of whoever started it.
-- No loop without a maximum number of launches.
-- At most 5 test processes alive at once, all counted, terminals and shells included. The app counts as one; its WebView2 helpers and Windows' console hosts are not counted. Run `cargo test` with `export RUST_TEST_THREADS=1`.
-- Count them before and after each test. If one is left, stop, close only what you started, by its id, and say so.
-- One heavy thing at a time: build, memory measurement or verifier.
+- No loop without a limit: a maximum number of rounds inside the loop itself, not a `timeout` around it.
+- Count the test processes before and after each test. If one is left, stop, close only what you started, by its id, and say so.
+- One heavy thing at a time: a test run, a build or a memory measurement, verifiers included.
+- Whoever starts a verifier runs no tests and no builds while it works. Two verifiers never run them at the same time.
 - Before each heavy thing, check the free memory. Under 3 GB, do not start it, and say so.
 - Before running a probe, read it and confirm that it follows all of the above.
 
