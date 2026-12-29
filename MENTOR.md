@@ -11,10 +11,10 @@ Regras deste ficheiro (mandam sobre /retomar e /fechar):
 Ler e perceber, numa app desktop, as diffs do código que o Claude Code escreve. Detalhe em [docs/mvp.md](docs/mvp.md), [decisões](docs/adr/) e [glossário](GLOSSARY.md).
 
 ## Onde estamos
-Na main está tudo o que a app faz hoje (até ao [PR #86](https://github.com/0lavo/crivo/pull/86)) e mais três pedidos sem issue: largar um ficheiro num terminal escreve o caminho ([#88](https://github.com/0lavo/crivo/pull/88)), a margem do código já não fica azul na linha do cursor ([#87](https://github.com/0lavo/crivo/pull/87)) e os relatórios e o plano têm "Preview" para ler o Markdown como foi escrito ([#89](https://github.com/0lavo/crivo/pull/89)). O Crivo está publicado: o [repositório](https://github.com/0lavo/crivo) é público, com README, licença MIT, imagem de partilha e a release [`v0.1.0`](https://github.com/0lavo/crivo/releases/tag/v0.1.0) para baixar. A correção de segurança ([#93](https://github.com/0lavo/crivo/pull/93)) está na main e falta publicá-la. Da fase 1 faltam as medições no portátil da [#4](https://github.com/0lavo/crivo/issues/4) e da [#6](https://github.com/0lavo/crivo/issues/6), em pausa por decisão minha. O verificador completo não correu desde a `design-3`. A cópia para uso diário é a `.crivo/design-8/crivo.exe`, com o que saiu na `v0.1.0`.
+Na main está tudo o que a app faz hoje, até ao [PR #94](https://github.com/0lavo/crivo/pull/94): `Alt+S` para o terminal ([#91](https://github.com/0lavo/crivo/pull/91)), os Vim motions também nas linhas apagadas ([#92](https://github.com/0lavo/crivo/pull/92)) e a correção de segurança de abrir pastas copiadas com o `.git` ([#93](https://github.com/0lavo/crivo/pull/93)). O Crivo está publicado: o [repositório](https://github.com/0lavo/crivo) é público, e a release [`v0.1.1`](https://github.com/0lavo/crivo/releases/tag/v0.1.1) substitui a `v0.1.0`, que tem a falha. Da fase 1 faltam as medições no portátil da [#4](https://github.com/0lavo/crivo/issues/4) e da [#6](https://github.com/0lavo/crivo/issues/6), em pausa por decisão minha. O verificador completo não correu desde a `design-3`. A cópia para uso diário é a da `v0.1.1`.
 
 ## Próximo passo
-Testar o download da `v0.1.0` num Windows limpo (avisos do Windows e WebView2) e usar a `design-8` nos meus projetos. Depois, correr o verificador completo sobre o que entrou desde a `design-3`, decidir o que está por confirmar (`.crivo/progresso.md` e `.crivo/progresso-34-38.md`) e os casos raros do PR #86, e rever o Caminho.
+Pôr a `v0.1.1` no lugar da minha cópia e testar o download num Windows limpo (avisos do Windows e WebView2). Depois, correr o verificador completo sobre o que entrou desde a `design-3`, decidir o que está por confirmar (`.crivo/progresso.md` e `.crivo/progresso-34-38.md`), os casos raros do PR #86 e o que a review dos PRs #92 e #93 deixou (coluna com tabs, `C` sobre linhas apagadas, dois comandos que dão a mesma pergunta), e rever o Caminho.
 
 ## Caminho
 - [ ] Fase 1: rever no Crivo as alterações de uma branch, com plano, ordem e marcas  ← atual
@@ -43,6 +43,7 @@ Testar o download da `v0.1.0` num Windows limpo (avisos do Windows e WebView2) e
 - 2026-12-29: abrir uma pasta copiada com o `.git` corria programas das definições dela, o que afeta a `v0.1.0` (PR #93). Agora o Crivo pergunta primeiro, não vai buscar nada e não olha para dentro dos submódulos; o verificador rápido precisou de três rondas. No GitHub, secret scanning, push protection e alertas do Dependabot ligados.
 - 2026-12-29: `Alt+S` entra e sai do terminal (era o F6), e depois de um comentário o teclado fica no agente, onde outro Enter envia (PR #91).
 - 2026-12-29: com os Vim motions, o cursor anda, seleciona e copia também nas linhas apagadas (PR #92).
+- 2026-12-29: `v0.1.1` publicada, com os PRs #91 a #93; merge e release a meu pedido.
 
 ## O que mudou no plano
 - 2026-12-23: a atualização automática saiu do MVP; fica um aviso com botão, para o ecrã não mudar durante a leitura.
