@@ -560,6 +560,8 @@ export function showDiff(
   function paintRemoved() {
     const caret = new Highlight();
     const selected = new Highlight();
+    // Or the selection would paint over it.
+    caret.priority = 1;
     view.contentDOM.querySelector(".cm-vim-empty")?.classList.remove("cm-vim-empty");
     if (red) {
       const { text, place } = shown();
