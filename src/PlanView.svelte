@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
   import Markdown from "./Markdown.svelte";
   import Look from "./Look.svelte";
   import Quote from "./Quote.svelte";
@@ -15,6 +16,8 @@
   let { sections, ...comments }: Props = $props();
   let content = $state<HTMLElement>();
   let quote = $state<Quote>();
+  let formatted = $state(true);
+  const written = $derived(sections.map(({ title, body }) => `## ${title}\n\n${body}`).join("\n\n"));
 
   export function comment() {
     return quote?.comment() ?? false;
@@ -34,16 +37,26 @@
 </script>
 
 <section aria-label="Plan">
-  <header><h2>Plan</h2><Look /></header>
+  <header>
+    <h2>Plan</h2>
+    {#if formatted}<Look />{/if}
+    <button class="toggle" aria-pressed={formatted} onclick={() => (formatted = !formatted)}
+      ><Icon name="file" />Preview</button
+    >
+  </header>
   {#if content}
     <Quote bind:this={quote} page={content} source="the plan" name="quote:plan" {...comments} />
   {/if}
   <div class="body reading" bind:this={content} tabindex="-1">
     <div class="column">
-      {#each sections as { title, body }}
-        <h3>{title}</h3>
-        <Markdown text={body} />
-      {/each}
+      {#if formatted}
+        {#each sections as { title, body }}
+          <h3>{title}</h3>
+          <Markdown text={body} />
+        {/each}
+      {:else}
+        <pre class="raw">{written}</pre>
+      {/if}
     </div>
   </div>
 </section>
@@ -58,13 +71,13 @@
 
   header {
     display: flex;
-    justify-content: space-between;
+    gap: 8px;
     padding: 8px 12px;
     border-bottom: 1px solid var(--separator);
   }
 
   h2 {
-    margin: 0;
+    margin: 0 auto 0 0;
     font-size: 14px;
     font-weight: normal;
     line-height: 24px;
