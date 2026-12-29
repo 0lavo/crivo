@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findPaths, nameParts } from "../src/paths.ts";
+import { findPaths, nameParts, droppedText } from "../src/paths.ts";
 
 const root = "C:/dev/pantry";
 const changed = ["src/server.ts", "server.ts", "src/items/routes.ts"];
@@ -46,4 +46,19 @@ test("a long name can break after a folder, and never inside its extension", () 
   assert.deepEqual(nameParts("src/cart/cart.test.ts"), { folders: ["src/", "cart/"], stem: "cart.test", extension: ".ts" });
   assert.deepEqual(nameParts(".gitignore"), { folders: [], stem: ".gitignore", extension: "" });
   assert.deepEqual(nameParts("docs/LICENSE"), { folders: ["docs/"], stem: "LICENSE", extension: "" });
+});
+
+// As Windows Terminal writes them, which is what Claude Code and PowerShell read.
+test("what is dropped on a terminal is typed as paths, quoted where a space or a mark would split them", () => {
+  assert.equal(droppedText(["C:\\docs\\plan.md"]), "C:\\docs\\plan.md ");
+  assert.equal(droppedText(["C:\\Users\\x\\Downloads\\prompt(1).md"]), '"C:\\Users\\x\\Downloads\\prompt(1).md" ');
+  assert.equal(droppedText(["C:\\a b.txt", "C:\\ação\\c.ts"]), '"C:\\a b.txt" C:\\ação\\c.ts ');
+});
+
+// PowerShell runs `$(…)` between double quotes, and takes the curly ones for quotes too.
+test("a name that PowerShell would read as a command is typed between single quotes", () => {
+  assert.equal(droppedText(["C:\\x\\a$(calc).txt"]), "'C:\\x\\a$(calc).txt' ");
+  assert.equal(droppedText(["C:\\x\\a`b's.txt"]), "'C:\\x\\a`b''s.txt' ");
+  assert.equal(droppedText(["C:\\x\\a\u201d;calc;\u2019.txt"]), "'C:\\x\\a\u201d;calc;\u2019\u2019.txt' ");
+  assert.equal(droppedText(["C:\\x\\a#b.txt"]), '"C:\\x\\a#b.txt" ');
 });

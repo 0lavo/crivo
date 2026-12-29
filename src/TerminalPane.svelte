@@ -9,7 +9,7 @@
   import { forCrivo } from "./keys";
   import { ignoreLinks } from "./links";
   import { busy as active } from "./idle";
-  import { findPaths } from "./paths";
+  import { droppedText, findPaths } from "./paths";
   import type { Program } from "./terminals";
 
   type Props = {
@@ -62,6 +62,13 @@
     if (session === undefined || !terminal?.modes.bracketedPasteMode) return false;
     terminal.paste(text);
     return true;
+  }
+
+  /** Files dropped on it: their paths, typed where the program's cursor is. */
+  export function drop(paths: string[]) {
+    if (session === undefined || !terminal) return;
+    terminal.paste(droppedText(paths));
+    terminal.focus();
   }
 
   /** Whether a shell has a command running: its own, such as `Start-Sleep`, or a program. */
