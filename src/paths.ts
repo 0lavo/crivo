@@ -35,6 +35,14 @@ export function nameParts(path: string) {
   return { folders: folders.map((folder) => `${folder}/`), stem: name.slice(0, dot), extension: name.slice(dot) };
 }
 
-/** What is typed into a terminal for the files dropped on it. A Windows name holds no quote of its own. */
-export const droppedText = (paths: string[]) =>
-  paths.map((path) => (/[\s()&;,'^$`{}]/.test(path) ? `"${path}" ` : `${path} `)).join("");
+/** What is typed into a terminal for the files dropped on it. */
+export const droppedText = (paths: string[]) => paths.map((path) => `${quoted(path)} `).join("");
+
+/**
+ * Between double quotes, as Windows writes them, unless PowerShell would run or end something in
+ * there: then between single ones, where only a quote of that kind, straight or curly, is doubled.
+ */
+function quoted(path: string) {
+  if (/^[\p{L}\p{N}_\\:.-]+$/u.test(path)) return path;
+  return /[$`\u201c-\u201e]/.test(path) ? `'${path.replace(/['\u2018-\u201b]/g, "$&$&")}'` : `"${path}"`;
+}

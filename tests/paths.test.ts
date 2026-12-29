@@ -54,3 +54,11 @@ test("what is dropped on a terminal is typed as paths, quoted where a space or a
   assert.equal(droppedText(["C:\\Users\\x\\Downloads\\prompt(1).md"]), '"C:\\Users\\x\\Downloads\\prompt(1).md" ');
   assert.equal(droppedText(["C:\\a b.txt", "C:\\ação\\c.ts"]), '"C:\\a b.txt" C:\\ação\\c.ts ');
 });
+
+// PowerShell runs `$(…)` between double quotes, and takes the curly ones for quotes too.
+test("a name that PowerShell would read as a command is typed between single quotes", () => {
+  assert.equal(droppedText(["C:\\x\\a$(calc).txt"]), "'C:\\x\\a$(calc).txt' ");
+  assert.equal(droppedText(["C:\\x\\a`b's.txt"]), "'C:\\x\\a`b''s.txt' ");
+  assert.equal(droppedText(["C:\\x\\a\u201d;calc;\u2019.txt"]), "'C:\\x\\a\u201d;calc;\u2019\u2019.txt' ");
+  assert.equal(droppedText(["C:\\x\\a#b.txt"]), '"C:\\x\\a#b.txt" ');
+});
