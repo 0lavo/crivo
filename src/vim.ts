@@ -1,4 +1,6 @@
 /** Vim motions, for reading: nothing here changes text. Off unless chosen in "Settings". */
+import { Text } from "@codemirror/state";
+
 export type Motion =
   | "left" | "right" | "down" | "up" | "nextWord" | "lastWord" | "wordEnd" | "lineStart" | "lineText" | "lineEnd"
   | "top" | "bottom" | "halfDown" | "halfUp" | "nextParagraph" | "lastParagraph";
@@ -66,4 +68,94 @@ export function word(text: string, at: number, motion: "nextWord" | "lastWord" |
   if (motion === "lastWord") return words.findLast((found) => found.index < at)?.index ?? 0;
   const found = words.find((found) => found.index + found[0].length - 1 > at);
   return found ? found.index + found[0].length - 1 : text.length;
+}
+
+type Goal = { count?: number; /** The column going up and down aims for. */ goal?: number };
+
+/** Where `move` takes `at` in `doc`, its lines after `last` left out. */
+export function motion(doc: Text, at: number, move: Motion, { count, goal, last = doc.lines }: Goal & { last?: number } = {}) {
+  const times = count ?? 1;
+  const line = doc.lineAt(at);
+  const numbered = (number: number) => doc.line(Math.max(1, Math.min(number, last)));
+  if (move === "down" || move === "up") {
+    const to = numbered(line.number + (move === "down" ? times : -times));
+    return to.from + Math.min(goal ?? at - line.from, to.length);
+  }
+  if (move === "left") return Math.max(line.from, at - times);
+  if (move === "right") return Math.min(line.to, at + times);
+  if (move === "lineStart") return line.from;
+  if (move === "lineText") return line.from + line.text.length - line.text.trimStart().length;
+  if (move === "lineEnd") return line.to;
+  if (move === "top") return numbered(times).from;
+  if (move === "bottom") return numbered(last).from;
+  if (move === "nextWord" || move === "lastWord" || move === "wordEnd") {
+    const text = doc.toString();
+    let to = at;
+    for (let i = 0; i < times; i++) to = word(text, to, move);
+    return to;
+  }
+  // By paragraph: to the next or last blank line.
+  const by = move === "nextParagraph" ? 1 : -1;
+  let number = line.number;
+  for (let i = 0; i < times; i++) {
+    do number += by;
+    while (number > 1 && number < last && doc.line(number).text.trim());
+  }
+  return numbered(number).from;
+}
+
+/**
+ * The lines as the diff view draws them, each block's removed ones above it, so that the motions
+ * read those too. `lines` are the file's now, `old` those it had.
+ */
+export function shownLines(lines: string[], old: string[], changes: { fromA: number; toA: number; fromB: number }[]) {
+  // Removed: `line` is its old number, and `block` which change took it out.
+  const rows: { line: number; block?: number }[] = [];
+  /** The row of each line of the file. */
+  const own: number[] = [];
+  const upTo = (end: number) => {
+    while (own.length < end) own.push(rows.push({ line: own.length + 1 }) - 1);
+  };
+  changes.forEach(({ fromA, toA, fromB }, block) => {
+    upTo(fromB);
+    for (let line = fromA; line < toA; line++) rows.push({ line: line + 1, block });
+  });
+  upTo(lines.length);
+  const drawn = rows.map(({ line, block }) => (block === undefined ? lines : old)[line - 1]);
+  const text = Text.of(drawn.length ? drawn : [""]);
+  /** Where column `column` of line `line` of the file is, or of its last one. */
+  const at = (line: number, column: number) => {
+    if (!own.length) return 0;
+    const found = text.line(own[Math.max(0, Math.min(line, own.length) - 1)] + 1);
+    return found.from + Math.min(column, found.length);
+  };
+  /** Where the removed lines of change `index` start and end. */
+  const block = (index: number) => {
+    const first = rows.findIndex((row) => row.block === index);
+    const final = rows.findLastIndex((row) => row.block === index);
+    return { from: text.line(first + 1).from, to: text.line(final + 1).to };
+  };
+  return {
+    text,
+    at,
+    block,
+    place(offset: number) {
+      const found = text.lineAt(offset);
+      // No rows at all: an empty file that stayed empty.
+      const row: (typeof rows)[number] = rows[found.number - 1] ?? { line: 1 };
+      return { ...row, column: offset - found.from };
+    },
+    /** With `held`, a change, the motion stays among its removed lines. */
+    go(from: number, move: Motion, { block: held, ...to }: Goal & { block?: number } = {}) {
+      // "42G" is line 42 of the file, whatever is drawn above it.
+      const next = move === "top" && to.count ? at(to.count, 0) : motion(text, from, move, to);
+      if (held === undefined) return next;
+      const ends = block(held);
+      if (next >= ends.from && next <= ends.to) return next;
+      if (move !== "down" && move !== "up") return Math.max(ends.from, Math.min(next, ends.to));
+      // Up and down keep their column on the line where they stop.
+      const line = text.lineAt(move === "down" ? ends.to : ends.from);
+      return line.from + Math.min(to.goal ?? from - text.lineAt(from).from, line.length);
+    },
+  };
 }

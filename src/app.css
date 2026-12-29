@@ -234,3 +234,31 @@ button kbd {
   background: var(--text);
   color: var(--background);
 }
+
+/* On a removed line the cursor is drawn: these lines are not text the editor's own can be in. */
+[data-vim] ::highlight(vim-caret) {
+  background-color: var(--text);
+  color: var(--background);
+}
+
+[data-vim] ::highlight(vim-picked) {
+  background-color: var(--selected);
+}
+
+[data-vim] .cm-deletedLine.cm-vim-empty::before {
+  content: "";
+  display: inline-block;
+  width: 1ch;
+  height: 1em;
+  vertical-align: text-bottom;
+  background: var(--text);
+}
+
+[data-vim] [data-red] .cm-content {
+  caret-color: transparent;
+}
+
+[data-vim] [data-red] .cm-editor.cm-focused .cm-lineNumbers .cm-activeLineGutter {
+  background: transparent;
+  color: inherit;
+}

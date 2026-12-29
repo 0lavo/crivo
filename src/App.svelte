@@ -501,7 +501,9 @@
     if (event.defaultPrevented && event.target.closest('[role="tree"]')) return true;
     const page = event.target.closest<HTMLElement>(".reading");
     if (!page && !event.target.closest(".cm-content")) return false;
-    const done = vimKey(typed, event.key, event.ctrlKey);
+    // On the US International keyboard "^" waits for a letter to put it on.
+    const key = event.key === "Dead" && event.shiftKey && event.code === "Digit6" ? "^" : event.key;
+    const done = vimKey(typed, key, event.ctrlKey);
     typed = done?.keys ?? none;
     if (!done) return false;
     // Half typed: a count, or the first of two keys.
