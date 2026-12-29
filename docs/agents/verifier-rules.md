@@ -26,6 +26,7 @@ The computer once froze, probably (not proven) because of a probe with an unboun
 - Every test process has a time limit and is closed at the end, even when the test fails.
 - Every test process also ends by itself (`ping -n 10`, `Start-Sleep 30`), without depending on the timeout of whoever started it.
 - No loop without a limit: a maximum number of rounds inside the loop itself, not a `timeout` around it.
+- A probe keeps at most 5 processes alive at once, terminals and shells included. This does not apply to the project's own test suite, which runs with 4 threads.
 - Count the test processes before and after each test. If one is left, stop, close only what you started, by its id, and say so.
 - One heavy thing at a time: a test run, a build or a memory measurement, verifiers included.
 - Whoever starts a verifier runs no tests and no builds while it works. Two verifiers never run them at the same time.
