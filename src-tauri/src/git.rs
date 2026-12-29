@@ -2431,7 +2431,11 @@ mod tests {
         let (folder, name) = blob.split_at(2);
         fs::remove_file(dir.0.join(".git/objects").join(folder).join(name)).unwrap();
         // A partial clone whose missing objects come from a program.
-        fs::write(dir.0.join(".git/probe.sh"), "#!/bin/sh\necho ran >> .git/ran\n").unwrap();
+        fs::write(
+            dir.0.join(".git/probe.sh"),
+            "#!/bin/sh\necho ran >> .git/ran\n",
+        )
+        .unwrap();
         for (key, value) in [
             ("core.repositoryformatversion", "1"),
             ("extensions.partialclone", "origin"),
