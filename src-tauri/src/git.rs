@@ -694,7 +694,7 @@ fn piped(root: &Path, args: &[&str], input: String) -> Result<Vec<u8>, OpenError
 }
 
 /// Everything that a refresh could show differently, without reading what is in the files.
-// shortcut: twelve Git processes, about 0.4 s on the PC, off the interface thread. Ask one
+// shortcut: eleven Git processes, about 0.4 s on the PC, off the interface thread. Ask one
 // `git status` instead if the laptop feels it.
 pub fn state(folder: &Path) -> Result<State, OpenError> {
     let repository = read_repository(folder)?;
@@ -958,18 +958,22 @@ fn around(line: &[u8], at: usize) -> String {
         .to_string()
 }
 
-/// The filters in the repository's own settings, and in those of the repositories inside it:
+/// The filters and hooks in the repository's own settings, and in those of the repositories inside it:
 /// programs that Git runs to read their files.
-fn own_filters(root: &Path, seen: &mut Vec<String>) -> Result<Vec<String>, OpenError> {
-    // An empty `.git` in a folder leaves Git in the repository around it, seen already.
-    let settings = read(root, &["rev-parse", "--absolute-git-dir"])?;
-    if seen.contains(&settings) {
+fn own_filters(root: &Path, seen: &mut Vec<PathBuf>) -> Result<Vec<String>, OpenError> {
+    // Folders, not Git folders: two can share one and still hold different repositories. And an
+    // empty `.git` leaves Git in the repository around it, which lists that same folder as "./".
+    let folder = root
+        .canonicalize()
+        .map_err(|error| OpenError::Git(error.to_string()))?;
+    if seen.contains(&folder) {
         return Ok(Vec::new());
     }
-    seen.push(settings);
+    seen.push(folder);
 
-    // The `lfs` ones are what the LFS filter, a filter of the person's, runs on the way.
-    let filters = r"^(filter\..*\.(clean|process)|lfs\..*\.clean)$";
+    // The `lfs` ones are what the LFS filter, a filter of the person's, runs on the way. Hooks are
+    // turned off, but one named after the event takes over the setting that does it.
+    let filters = r"^(filter\..*\.(clean|process)|lfs\..*\.clean|hook\..*\.command)$";
     let found = git(
         root,
         &["config", "-z", "--show-scope", "--get-regexp", filters],
@@ -2491,8 +2495,14 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(1100));
         fs::write(dir.0.join("a.txt"), "one\n").unwrap();
 
+        let asked = match open_repository(&dir.0) {
+            Err(OpenError::OwnPrograms(asked)) => asked,
+            other => panic!("{other:?}"),
+        };
+        trust(asked);
         open_repository(&dir.0).unwrap();
 
+        // Said yes to or not, a hook stays off.
         assert!(!dir.0.join(".git/ran").exists());
     }
 
@@ -2557,5 +2567,60 @@ mod tests {
                 .recv_timeout(std::time::Duration::from_secs(10))
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn a_submodule_sharing_the_git_folder_around_it_hides_nothing() {
+        let (inside, _) = with_program("filter.probe.clean");
+        let dir = repository("main");
+        let head = text(&git(&dir.0, &["rev-parse", "HEAD"]).unwrap().stdout);
+        let gitlink = format!("160000,{head},mod");
+        run(&dir.0, &["update-index", "--add", "--cacheinfo", &gitlink]);
+        commit(&dir.0);
+        fs::create_dir(dir.0.join("mod")).unwrap();
+        fs::write(dir.0.join("mod/.git"), "gitdir: ../.git\n").unwrap();
+        // Seen from `mod`, the same index has a repository at `mod/mod`.
+        fs::rename(&inside.0, dir.0.join("mod/mod")).unwrap();
+
+        match open_repository(&dir.0) {
+            Err(OpenError::OwnPrograms(asked)) => {
+                assert!(asked.contains("filter.probe.clean"), "{asked}")
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(!dir.0.join("mod/mod/.git/ran").exists());
+    }
+
+    #[test]
+    fn a_hook_named_after_its_event_is_asked_about() {
+        let dir = repository("main");
+        fs::write(dir.0.join("a.txt"), "one\n").unwrap();
+        run(&dir.0, &["add", "a.txt"]);
+        commit(&dir.0);
+        fs::write(
+            dir.0.join(".git/probe.sh"),
+            "#!/bin/sh\necho ran >> .git/ran\n",
+        )
+        .unwrap();
+        // A hook with the event's name takes over the setting that turns the event off.
+        run(
+            &dir.0,
+            &["config", "hook.post-index-change.command", "true"],
+        );
+        run(
+            &dir.0,
+            &["config", "hook.probe.command", "sh .git/probe.sh"],
+        );
+        run(&dir.0, &["config", "hook.probe.event", "post-index-change"]);
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        fs::write(dir.0.join("a.txt"), "one\n").unwrap();
+
+        match open_repository(&dir.0) {
+            Err(OpenError::OwnPrograms(asked)) => {
+                assert!(asked.contains("hook.probe.command sh"), "{asked}")
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(!dir.0.join(".git/ran").exists());
     }
 }
