@@ -18,7 +18,7 @@ Cada PR de uma issue inclui a atualização do `MENTOR.md` (onde estamos, próxi
 
 ## Língua
 
-Em inglês: interface, código, comentários, README, commits, issues e PRs. Também em inglês: os ficheiros de `.claude/agents/` e os `docs/agents/verifier-*.md`. Em português: `CLAUDE.md`, `MENTOR.md`, `GLOSSARY.md`, o MVP, os ADRs, o resto de `docs/agents/`, os relatórios dos verificadores e as conversas.
+Em inglês: interface, código, comentários, README, commits, issues e PRs. Também em inglês: o `docs/development.md`, os ficheiros de `.claude/agents/` e os `docs/agents/verifier-*.md`. Em português: `CLAUDE.md`, `MENTOR.md`, `GLOSSARY.md`, o MVP, os ADRs, o resto de `docs/agents/`, os relatórios dos verificadores e as conversas.
 
 ## Rust
 
@@ -53,6 +53,7 @@ Para ti e para o verificador completo, sempre:
 - Prints e gravações só da janela do Crivo.
 - Grava só quando uma print não chegar, por exemplo para ver o ecrã a saltar no scroll.
 - Apaga tudo assim que acabares a verificação; nada fica no repositório nem no computador.
+- Exceção: as imagens do README, em `.github/`, ficam no repositório.
 
 ## Skills
 

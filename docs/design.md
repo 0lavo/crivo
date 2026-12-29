@@ -143,6 +143,7 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 - Um resultado num ficheiro alterado abre a sua diff nessa linha. Num que não mudou, abre só para leitura, com uma só coluna de números, sem marca de revisto e sem contar no "4 of 12".
 
 ### Marca
+- O nome em furos e as prints do README estão em `.github/readme/` (claro e escuro), e a imagem de partilha em `.github/social-preview.png`. Refazem-se quando o aspeto da app mudar, com um projeto inventado e nada de pessoal à vista.
 - Sem o logótipo da Anthropic ou do Claude e sem parecer um produto deles ([ADR 0003](adr/0003-so-dependencias-que-permitam-distribuir.md)).
 
 ### Aspeto

@@ -1,31 +1,99 @@
-# Crivo
+<div align="center">
 
-Read and understand the diffs of the code an agent writes, in a desktop app. Windows only for now.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/crivo-dark.svg">
+  <img src=".github/readme/crivo-light.svg" alt="crivo" width="420">
+</picture>
 
-Markdown files can be read formatted, with "Preview"; nothing in them runs or loads anything.
+# Read what your agent wrote.
 
-With [Claude Code](https://claude.com/claude-code) installed, it runs in a terminal beside the diffs. Without it, the diffs work the same. Its subagents and their reports show in a sidebar, told by Claude Code's hooks: they stay on your computer, and your settings are not touched.
+Crivo is a Windows app that shows the changes your coding agent made,<br>in the order to read them, with the reason for each file.
 
-## Setup
+**[Download for Windows](https://github.com/0lavo/crivo/releases/latest)** · [Getting started](#getting-started) · [Shortcuts](#shortcuts)
 
-1. [Node.js](https://nodejs.org) 22.18 or later and [Git](https://git-scm.com/downloads/win).
-2. [Build Tools for Visual Studio](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with the "Desktop development with C++" workload (MSVC and the Windows SDK).
-3. Rust: run `rustup-init.exe` from [rustup.rs](https://rustup.rs) with the default options (`stable-x86_64-pc-windows-msvc`). Open a new terminal and check with `cargo --version`.
-4. [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/): already part of Windows 11 and of an updated Windows 10.
+</div>
 
-## Commands
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/hero-dark.webp">
+  <img src=".github/readme/hero-light.webp" alt="Crivo with Claude Code on the left, the Diff map in the middle and the open file on the right">
+</picture>
 
-```sh
-npm install           # once, and after dependencies change
-npm run tauri dev     # run the app, reloading on changes
-npm run check         # type check, tests and lint
-npm run tauri build   # release build: src-tauri/target/release/crivo.exe
-```
+An agent can change ten files in a minute. A plain diff lists them alphabetically and does not say why. Crivo starts with the plan, then takes you through one file at a time.
 
-## Memory
+### Start with the plan
 
-`scripts/measure-memory.ps1` starts the release build, adds up the memory of the app and its WebView2 processes, and closes it. On a computer without the build tools, copy `crivo.exe` and the script over:
+Claude Code writes what you asked for, what it will do and a map of the files. Crivo asks it for them, so there is nothing to set up in your project.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File measure-memory.ps1 -Exe .\crivo.exe
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/plan-dark.webp">
+  <img src=".github/readme/plan-light.webp" alt="The plan, beside the list of files in reading order">
+</picture>
+
+### Know what is left to read
+
+Mark a file or a single block as reviewed. If the agent changes it later, the mark goes away, and only that part is left to read again.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/marks-dark.webp">
+  <img src=".github/readme/marks-light.webp" alt="A file with one of its two blocks marked as reviewed">
+</picture>
+
+### Ask for a fix where you see the problem
+
+Select some lines, press <kbd>C</kbd> and write what is wrong. Crivo pastes the file, the lines and your comment into the agent you are using, and you decide when to send it. It works on the plan and on reports too.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/comment-dark.webp">
+  <img src=".github/readme/comment-light.webp" alt="A comment being written about two lines of a file">
+</picture>
+
+### Keep the agent beside the code
+
+Claude Code runs in a real terminal next to its changes. Its subagents have their own place, and each report stays there until you read it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/agent-dark.webp">
+  <img src=".github/readme/agent-light.webp" alt="The report of a subagent and the steps it took">
+</picture>
+
+## Install
+
+1. Download `Crivo.zip` from the [latest release](https://github.com/0lavo/crivo/releases/latest) and unzip it.
+2. Open `crivo.exe`. There is no installer.
+
+The app is not signed, so Windows warns you the first time. Choose **More info**, then **Run anyway**, only if you downloaded it from this page. With Smart App Control on, Windows may block it.
+
+You need [Git](https://git-scm.com/downloads/win). [Claude Code](https://claude.com/claude-code) is optional: without it, Crivo still shows your changes, but with no plan.
+
+## Getting started
+
+1. Open a folder that has a Git repository.
+2. Ask Claude Code for a change in the terminal on the left.
+3. Read the plan, then press <kbd>R</kbd> after each file.
+
+## Shortcuts
+
+| Key | What it does |
+| --- | --- |
+| <kbd>J</kbd> <kbd>K</kbd> | Next and previous file |
+| <kbd>R</kbd> | Mark reviewed and go to the next one |
+| <kbd>B</kbd> | Mark only this block |
+| <kbd>C</kbd> | Comment on the selected lines |
+| <kbd>P</kbd> | Back to the plan |
+| <kbd>?</kbd> | All the shortcuts |
+
+## Good to know
+
+- Windows only, for now.
+- The plan and the reports are shown formatted, and a Markdown file can be, with "Preview". Nothing in them runs.
+- If you use Vim, turn on its motions in Settings.
+- You read in Crivo, and the agent writes. Crivo has no code editor.
+- What it learns from Claude Code stays on your computer, and your Claude Code settings are not touched.
+
+## Build it yourself
+
+Crivo is made with Tauri, Rust and Svelte. The steps are in [docs/development.md](docs/development.md).
+
+## License
+
+[MIT](LICENSE). Crivo runs Claude Code but is an independent project, not made or endorsed by Anthropic.

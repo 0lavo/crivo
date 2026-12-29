@@ -35,6 +35,7 @@ O MVP é a Fase 1 (ler as alterações). A Fase 3 (o agente dentro do Crivo) pas
 - Ctrl+F no ficheiro e Ctrl+Shift+F no repositório.
 - Lockfiles, binários e ficheiros com mais de 1000 linhas alteradas começam fechados.
 - Tema claro e escuro.
+- Distribuição num `.zip` com o `crivo.exe`, sem instalador e sem assinatura, com os avisos de licença, numa release do GitHub.
 - O Plano e o Mapa da diff em `.crivo/revisao.md`, em qualquer projeto: um por repositório, com o nome da branch no topo. Fica fora do Git por um `.crivo/.gitignore` próprio, sem tocar no `.gitignore` do projeto. O Plano é escrito na aprovação e o mapa no fim.
 - "Plano automático", ligado por defeito: o Crivo dá a regra ao Claude principal ao abrir, só nessa sessão, e, se um pedido mudar ficheiros e acabar sem o plano em ordem, pede-o uma vez. Não há nada para instalar nem para escrever no `CLAUDE.md` ([ADR 0007](adr/0007-agentes-pelos-hooks.md)). Decisão minha, a 2026-12-26: a solução é igual para mim e para quem baixar a app.
 
@@ -64,7 +65,7 @@ Os motivos do que foi rejeitado nos ecrãs estão no [design.md](design.md).
 
 - **Fase 3 (agora, antes da 2):** o terminal com o Claude Code e a lateral dos agentes.
 - **Fase 2:** comentários para o Agente corrigir, depois alterações por commit, depois rever um PR do GitHub.
-- **Mais tarde:** atualização automática, gestão de tarefas, plugins em falta, estado dos outros agentes e distribuição.
+- **Mais tarde:** atualização automática, gestão de tarefas, plugins em falta, e estado dos outros agentes.
 
 ## Riscos
 
