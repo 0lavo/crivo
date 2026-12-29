@@ -4,7 +4,7 @@ import { selectAll, standardKeymap } from "@codemirror/commands";
 import { HighlightStyle, LanguageDescription, syntaxHighlighting } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { Change, Chunk, getChunks, uncollapseUnchanged, unifiedMergeView } from "@codemirror/merge";
-import { Compartment, EditorSelection, EditorState, StateEffect, Text, type Extension } from "@codemirror/state";
+import { Compartment, EditorSelection, EditorState, SelectionRange, StateEffect, Text, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, gutter, GutterMarker, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { onScreen } from "./blocks";
@@ -12,7 +12,7 @@ import { removedLines, selectedLines, type Picked } from "./comment";
 import type { readDiff } from "./diff";
 import { editorDocs } from "./editor-docs";
 import { positions, type Match } from "./find";
-import { word, type Command } from "./vim";
+import { motion, shownLines, type Command, type Motion } from "./vim";
 
 type Diff = ReturnType<typeof readDiff>;
 
@@ -423,6 +423,7 @@ export function showDiff(
     }
     CSS.highlights.set("found", found);
     CSS.highlights.set("found-current", current);
+    paintRemoved();
   }
   const repaint = () => {
     cancelAnimationFrame(painting);
@@ -515,6 +516,7 @@ export function showDiff(
   /** Opens on a line of the new file, with the caret there and `text` lit. */
   function reveal(number: number, text: string) {
     const line = view.state.doc.line(Math.max(1, Math.min(number, view.state.doc.lines)));
+    red = undefined;
     const first = positions(line.text, text)[0];
     sought = text;
     reached = first && { removed: false, line: line.number, from: first[0], to: first[1] };
@@ -529,10 +531,154 @@ export function showDiff(
   // Vim's "v" and "V": the end that stays and the one that moves.
   let visual: { lines: boolean; anchor: number; head: number } | undefined;
 
+  // The removed lines are drawn, not text of the editor's. Vim walks them as `shown()` numbers
+  // them, and on one of them its cursor is drawn here; `anchor` is the other end of a selection.
+  let red: { at: number; anchor?: number; lines?: boolean } | undefined;
+  /** The column that going up and down through removed lines aims for. */
+  let goal: number | undefined;
+  /** Its line is being brought to the screen. */
+  let arriving = false;
+  /** The file's own lines: the hidden last one is not among them. */
+  const count = phantom ? current.lines - 1 : current.lines;
+  let lines: ReturnType<typeof shownLines> | undefined;
+  const shown = () => (lines ??= shownLines(current.toJSON().slice(0, count), original.toJSON(), diff.changes));
+
+  /** The drawn line of the removed one at `offset`, if it is near the screen. */
+  function removedLine(offset: number) {
+    const { line, block } = shown().place(offset);
+    if (block === undefined) return;
+    return chunkAt(starts[block])?.querySelectorAll(".cm-deletedLine")[line - 1 - diff.changes[block].fromA];
+  }
+
+  /** What is selected among removed lines: whole lines for "V". */
+  function picked({ at, anchor = at, lines: whole }: NonNullable<typeof red>) {
+    const [from, to] = [Math.min(at, anchor), Math.max(at, anchor)];
+    const { text } = shown();
+    return whole ? { from: text.lineAt(from).from, to: text.lineAt(to).to } : { from, to };
+  }
+
+  function paintRemoved() {
+    const caret = new Highlight();
+    const selected = new Highlight();
+    view.contentDOM.querySelector(".cm-vim-empty")?.classList.remove("cm-vim-empty");
+    if (red) {
+      const { text, place } = shown();
+      const element = removedLine(red.at);
+      const length = element?.textContent!.length;
+      // At the end of a line it stays on the last character, as Vim's does.
+      const column = Math.min(place(red.at).column, (length ?? 0) - 1);
+      const range = length ? stretch(element!, column, column + 1) : undefined;
+      if (range) caret.add(range);
+      else element?.classList.add("cm-vim-empty");
+      if (red.anchor !== undefined) {
+        const { from, to } = picked(red);
+        for (let number = text.lineAt(from).number; number <= text.lineAt(to).number; number++) {
+          const line = text.line(number);
+          const drawn = removedLine(line.from);
+          const part = drawn && stretch(drawn, Math.max(from, line.from) - line.from, Math.min(to, line.to) - line.from);
+          if (part) selected.add(part);
+        }
+      }
+    }
+    parent.toggleAttribute("data-red", Boolean(red));
+    CSS.highlights.set("vim-caret", caret);
+    CSS.highlights.set("vim-picked", selected);
+  }
+
+  /** Brings the removed line of the cursor to the screen and draws it. */
+  function showRemoved() {
+    const show = () => {
+      if (red) removedLine(red.at)?.scrollIntoView({ block: "nearest" });
+      arriving = false;
+      paint();
+    };
+    if (removedLine(red!.at)) return show();
+    arriving = true;
+    view.dispatch({ effects: EditorView.scrollIntoView(starts[shown().place(red!.at).block!], { yMargin: 72 }) });
+    drawn(show);
+  }
+
+  /** One row up or down, from the editor's cursor or from a place on a removed line. */
+  function vertical(spot: SelectionRange | number, down: boolean): SelectionRange | number {
+    const all = shown();
+    const way = down ? "down" : "up";
+    if (typeof spot !== "number") {
+      const line = view.state.doc.lineAt(spot.head);
+      // A wrapped line takes the cursor through its own rows first.
+      if (line.number <= count && view.moveToLineBoundary(spot, down).head === (down ? line.to : line.from)) {
+        const next = motion(all.text, all.at(line.number, spot.head - line.from), way);
+        if (all.place(next).block !== undefined) {
+          goal = spot.head - line.from;
+          return next;
+        }
+      }
+      return view.moveVertically(spot, down);
+    }
+    const next = motion(all.text, spot, way, { goal });
+    const { line, column, block } = all.place(next);
+    return block === undefined ? EditorSelection.cursor(view.state.doc.line(line).from + column) : next;
+  }
+
+  /** Half a screen, in rows. */
+  const half = () => Math.max(1, Math.floor(view.scrollDOM.clientHeight / view.defaultLineHeight / 2));
+
+  /** A motion without a selection, or with one among removed lines: these are read too. */
+  function walk(move: Motion, times: number | undefined, head: number) {
+    const { doc, selection } = view.state;
+    const all = shown();
+    const line = doc.lineAt(head);
+    const here = red?.at ?? all.at(line.number, head - line.from);
+    // A deleted file has no lines of its own: the cursor starts on a removed one.
+    let spot: SelectionRange | number =
+      red || all.place(here).block !== undefined
+        ? here
+        : EditorSelection.cursor(head, undefined, undefined, selection.main.goalColumn);
+    const way = move === "down" || move === "halfDown" ? 1 : move === "up" || move === "halfUp" ? -1 : 0;
+    if (way) {
+      if (typeof spot === "number") goal ??= all.place(spot).column;
+      const rows = move === "down" || move === "up" ? (times ?? 1) : half();
+      for (let i = 0; i < rows; i++) spot = vertical(spot, way > 0);
+    } else {
+      goal = undefined;
+      spot = all.go(here, move, { count: times });
+    }
+    if (red?.anchor !== undefined) {
+      // A selection begun on a removed line stays in its block.
+      const { from, to } = all.block(all.place(red.at).block!);
+      if (typeof spot !== "number" || (way && (spot < from || spot > to))) spot = red.at;
+      red.at = Math.max(from, Math.min(spot, to));
+      return showRemoved();
+    }
+    if (typeof spot === "number") {
+      const { line, column, block } = all.place(spot);
+      if (block !== undefined) {
+        red = { at: spot };
+        return showRemoved();
+      }
+      spot = EditorSelection.cursor(view.state.doc.line(line).from + column);
+    }
+    red = undefined;
+    // A jump may land under a fold: it opens.
+    const jumped = !way && !["left", "right", "lineStart", "lineText", "lineEnd"].includes(move);
+    view.dispatch({
+      selection: EditorSelection.create([spot]),
+      effects: [
+        ...(jumped ? [uncollapseUnchanged.of(view.lineBlockAt(spot.head).from)] : []),
+        EditorView.scrollIntoView(spot.head, { yMargin: 72 }),
+      ],
+    });
+    paint();
+  }
+
   /** A command of Vim's on the code; `false` if there was nothing for it to do. */
   function vim(command: Command) {
     const { doc, selection } = view.state;
-    const last = doc.line(phantom ? Math.max(1, doc.lines - 1) : doc.lines);
+    // Scrolled away from a removed line: as in the file, it goes on from what is on screen.
+    if (red && red.anchor === undefined && !arriving) {
+      const box = removedLine(red.at)?.getBoundingClientRect();
+      const area = view.scrollDOM.getBoundingClientRect();
+      if (!box || box.bottom < area.top || box.top > area.bottom) red = undefined;
+    }
     let head = visual?.head ?? selection.main.head;
     const select = (anchor: number, to: number, effects: StateEffect<unknown>[] = []) => {
       let range = EditorSelection.range(anchor, to);
@@ -543,7 +689,12 @@ export function showDiff(
       view.dispatch({ selection: range, effects: [...effects, EditorView.scrollIntoView(to, { yMargin: 72 })] });
     };
     if ("select" in command) {
-      if (command.select === "none") {
+      if (red) {
+        if (command.select === "none" && red.anchor === undefined) return false;
+        if (command.select === "none") red.anchor = undefined;
+        else red = { at: red.at, anchor: red.anchor ?? red.at, lines: command.select === "lines" };
+        paint();
+      } else if (command.select === "none") {
         if (!visual && selection.main.empty) return false;
         visual = undefined;
         view.dispatch({ selection: { anchor: head } });
@@ -555,64 +706,51 @@ export function showDiff(
       return true;
     }
     if (!("move" in command)) {
-      if (command.run !== "copy" || selection.main.empty) return false;
+      if (command.run !== "copy") return false;
+      if (red) {
+        if (red.anchor === undefined) return false;
+        const { from, to } = picked(red);
+        navigator.clipboard.writeText(shown().text.sliceString(from, to));
+        red = { at: from };
+        paint();
+        return true;
+      }
+      if (selection.main.empty) return false;
       navigator.clipboard.writeText(view.state.sliceDoc(selection.main.from, selection.main.to));
       visual = undefined;
       view.dispatch({ selection: { anchor: selection.main.from } });
       return true;
     }
+    const { move } = command;
     // Scrolled away from the caret: it goes on from what is on screen.
     const seen = view.coordsAtPos(head);
     const area = view.scrollDOM.getBoundingClientRect();
-    if (!visual && (!seen || seen.bottom < area.top || seen.top > area.bottom)) {
+    if (!red && !visual && (!seen || seen.bottom < area.top || seen.top > area.bottom)) {
       head = view.lineBlockAtHeight(view.scrollDOM.scrollTop - view.documentPadding.top + 4).from;
     }
-    const { move } = command;
+    // A selection of the file's lines goes past the removed ones: they are not in it.
+    if (!visual) {
+      walk(move, command.count, head);
+      return true;
+    }
+    const last = doc.line(Math.max(1, count));
     const times = command.count ?? 1;
     const line = doc.lineAt(head);
-    const numbered = (number: number) => doc.line(Math.max(1, Math.min(number, last.number))).from;
-    let to = head;
-    // A jump may land under a fold: it opens.
-    let jumped = false;
-    if (visual?.lines && (move === "down" || move === "up")) {
+    let to: number;
+    if (visual.lines && (move === "down" || move === "up")) {
       // By the file's lines: a row down inside a wrapped one would select nothing more.
-      to = numbered(line.number + (move === "down" ? times : -times));
+      to = motion(doc, head, move, { count: times, last: last.number });
     } else if (move === "down" || move === "up" || move === "halfDown" || move === "halfUp") {
-      const half = Math.max(1, Math.floor(view.scrollDOM.clientHeight / view.defaultLineHeight / 2));
       let range = EditorSelection.cursor(head, undefined, undefined, selection.main.goalColumn);
-      for (let i = 0; i < (move.startsWith("half") ? half : times); i++) {
+      for (let i = 0; i < (move.startsWith("half") ? half() : times); i++) {
         range = view.moveVertically(range, move === "down" || move === "halfDown");
       }
-      // The goal column is kept while going up and down.
-      if (!visual) {
-        view.dispatch({ selection: EditorSelection.create([range]), effects: EditorView.scrollIntoView(range.head, { yMargin: 72 }) });
-        return true;
-      }
       to = range.head;
-    } else if (move === "left") to = Math.max(line.from, head - times);
-    else if (move === "right") to = Math.min(line.to, head + times);
-    else if (move === "lineStart") to = line.from;
-    else if (move === "lineText") to = line.from + line.text.length - line.text.trimStart().length;
-    else if (move === "lineEnd") to = line.to;
-    else {
-      jumped = true;
-      if (move === "top") to = numbered(command.count ?? 1);
-      else if (move === "bottom") to = last.from;
-      else if (move === "nextWord" || move === "lastWord" || move === "wordEnd") {
-        const text = doc.toString();
-        for (let i = 0; i < times; i++) to = word(text, to, move);
-      } else {
-        const by = move === "nextParagraph" ? 1 : -1;
-        let number = line.number;
-        for (let i = 0; i < times; i++) {
-          do number += by;
-          while (number > 1 && number < last.number && doc.line(number).text.trim());
-        }
-        to = numbered(number);
-      }
-    }
-    if (visual) visual.head = to;
-    select(visual?.anchor ?? to, to, jumped ? [uncollapseUnchanged.of(view.lineBlockAt(to).from)] : []);
+    } else to = motion(doc, head, move, { count: command.count, last: last.number });
+    visual.head = to;
+    // A jump may land under a fold: it opens.
+    const jumped = !["down", "up", "halfDown", "halfUp", "left", "right"].includes(move) && to !== line.from;
+    select(visual.anchor, to, jumped ? [uncollapseUnchanged.of(view.lineBlockAt(to).from)] : []);
     return true;
   }
 
@@ -628,13 +766,16 @@ export function showDiff(
       selecting,
       EditorView.updateListener.of((update) => {
         if (update.selectionSet) {
-          if (update.transactions.some((t) => t.isUserEvent("select"))) visual = undefined;
+          if (update.transactions.some((t) => t.isUserEvent("select"))) {
+            visual = undefined;
+            red = undefined;
+          }
           const { from, to } = update.state.selection.main;
           const picked = selectedLines(update.state.doc, from, to);
           start.onselect?.(picked && { ...picked, removed: removedLines(diff, picked.first, picked.last) });
         }
         follow();
-        if (sought) repaint();
+        if (sought || red) repaint();
       }),
       // The editor moves the caret itself: the browser stops short next to a folded bar.
       keymap.of(standardKeymap),
@@ -703,7 +844,7 @@ export function showDiff(
 
   view.scrollDOM.addEventListener("scroll", () => {
     follow();
-    if (sought) repaint();
+    if (sought || red) repaint();
   });
   // Removed lines are laid out late, and wrap anew with another width: the editor has to measure
   // them again, or the margin below them drifts.
@@ -776,6 +917,7 @@ export function showDiff(
       view.dispatch({ effects: merged.reconfigure(merge()) });
     },
     selectAll() {
+      red = undefined;
       view.focus();
       selectAll(view);
     },
@@ -788,6 +930,8 @@ export function showDiff(
       resized.disconnect();
       CSS.highlights.delete("found");
       CSS.highlights.delete("found-current");
+      CSS.highlights.delete("vim-caret");
+      CSS.highlights.delete("vim-picked");
       view.destroy();
     },
   };

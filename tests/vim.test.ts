@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { none, vimKey, word, type Command, type Keys, scroll } from "../src/vim.ts";
+import { none, scroll, shownLines, vimKey, word, type Command, type Keys } from "../src/vim.ts";
 
 /** The commands of the keys, one after the other; "-" for a key that is not Vim's. */
 function typed(...keys: string[]) {
@@ -72,4 +72,49 @@ test("on a page a motion is Vim's even when nothing scrolls: \"b\" must not mark
   scroll({ move: "top" }, page);
   assert.equal(page.scrollTop, 0);
   assert.equal(scroll({ select: "lines" }, page), false);
+});
+
+// Lines "a" to "e" on screen; "old one" and "old two" were removed above "c", "old end" at the end.
+const diffed = () =>
+  shownLines(["a", "b b", "c", "", "e"], ["a", "b b", "old one", "old two", "c", "", "e", "old end"], [
+    { fromA: 2, toA: 4, fromB: 2 },
+    { fromA: 7, toA: 8, fromB: 5 },
+  ]);
+
+/** Where each motion lands, one after the other, as "new 3:0" or "old 4:2" (line and column). */
+function walk(shown: ReturnType<typeof diffed>, line: number, ...moves: [Parameters<ReturnType<typeof diffed>["go"]>[1], number?][]) {
+  let at = shown.at(line, 0);
+  return moves.map(([move, count]) => {
+    at = shown.go(at, move, { count });
+    const { line, column, block } = shown.place(at);
+    return `${block === undefined ? "new" : "old"} ${line}:${column}`;
+  });
+}
+
+test("j and k go through the removed lines, into them and out of them", () => {
+  assert.deepEqual(walk(diffed(), 2, ["down"], ["down"], ["down"], ["up"]), ["old 3:0", "old 4:0", "new 3:0", "old 4:0"]);
+  assert.deepEqual(walk(diffed(), 1, ["down", 3]), ["old 4:0"]);
+  // The ones removed at the end of the file.
+  assert.deepEqual(walk(diffed(), 5, ["down"], ["down"]), ["old 8:0", "old 8:0"]);
+});
+
+test("every other motion also reads the removed lines", () => {
+  assert.deepEqual(walk(diffed(), 2, ["down"], ["nextWord"], ["lineEnd"], ["lineStart"], ["right", 2]), [
+    "old 3:0", "old 3:4", "old 3:7", "old 3:0", "old 3:2",
+  ]);
+  assert.deepEqual(walk(diffed(), 3, ["lastWord"]), ["old 4:4"]);
+  assert.deepEqual(walk(diffed(), 1, ["bottom"], ["top"]), ["old 8:0", "new 1:0"]);
+  // "4G" is line 4 of the file as it is now, whatever was removed above it.
+  assert.deepEqual(walk(diffed(), 1, ["top", 4], ["lastParagraph"]), ["new 4:0", "new 1:0"]);
+});
+
+test("a deleted file is all removed lines", () => {
+  const gone = shownLines([], ["x", "y"], [{ fromA: 0, toA: 2, fromB: 0 }]);
+  assert.deepEqual(gone.place(gone.go(0, "down")), { line: 2, column: 0, block: 0 });
+});
+
+test("a selection begun on removed lines is held between the ends of their block", () => {
+  const shown = diffed();
+  const { from, to } = shown.block(0);
+  assert.equal(shown.text.sliceString(from, to), "old one\nold two");
 });
