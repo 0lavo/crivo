@@ -18,6 +18,17 @@ npm run check         # type check, tests and lint
 npm run tauri build   # release build: src-tauri/target/release/crivo.exe
 ```
 
+## Release
+
+The build of a release leaves your folders out of the executable and needs no Visual C++ runtime:
+
+```powershell
+$env:RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=~ --remap-path-prefix=$PWD=crivo -C target-feature=+crt-static -C link-arg=/PDBALTPATH:crivo.pdb"
+npm run tauri build
+```
+
+The `.zip` carries `crivo.exe`, `LICENSE` and `THIRD-PARTY-NOTICES.txt`, the licences of everything inside the executable.
+
 ## Memory
 
 `scripts/measure-memory.ps1` starts the release build, adds up the memory of the app and its WebView2 processes, and closes it. On a computer without the build tools, copy `crivo.exe` and the script over:
