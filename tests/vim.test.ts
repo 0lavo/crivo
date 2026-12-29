@@ -118,3 +118,17 @@ test("a selection begun on removed lines is held between the ends of their block
   const { from, to } = shown.block(0);
   assert.equal(shown.text.sliceString(from, to), "old one\nold two");
 });
+
+test("held in a block, a motion that would leave it stops at its first or last line", () => {
+  const shown = diffed();
+  const inside = (line: number, column: number, move: "down" | "up" | "bottom", count?: number) => {
+    const from = shown.text.line(line).from + column;
+    const { line: old, column: at } = shown.place(shown.go(from, move, { count, block: 0 }));
+    return `${old}:${at}`;
+  };
+  // Rows 3 and 4 of what is drawn are the removed lines 3 and 4.
+  assert.equal(inside(3, 2, "down", 9), "4:2");
+  assert.equal(inside(4, 2, "up", 9), "3:2");
+  assert.equal(inside(4, 2, "down"), "4:2");
+  assert.equal(inside(3, 0, "bottom"), "4:7");
+});

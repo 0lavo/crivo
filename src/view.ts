@@ -516,7 +516,7 @@ export function showDiff(
   /** Opens on a line of the new file, with the caret there and `text` lit. */
   function reveal(number: number, text: string) {
     const line = view.state.doc.line(Math.max(1, Math.min(number, view.state.doc.lines)));
-    red = undefined;
+    leaveRemoved();
     const first = positions(line.text, text)[0];
     sought = text;
     reached = first && { removed: false, line: line.number, from: first[0], to: first[1] };
@@ -585,6 +585,13 @@ export function showDiff(
     CSS.highlights.set("vim-picked", selected);
   }
 
+  /** The cursor is no longer on a removed line: what was drawn there goes. */
+  function leaveRemoved() {
+    if (!red) return;
+    red = undefined;
+    repaint();
+  }
+
   /** Brings the removed line of the cursor to the screen and draws it. */
   function showRemoved() {
     const show = () => {
@@ -634,21 +641,19 @@ export function showDiff(
         ? here
         : EditorSelection.cursor(head, undefined, undefined, selection.main.goalColumn);
     const way = move === "down" || move === "halfDown" ? 1 : move === "up" || move === "halfUp" ? -1 : 0;
-    if (way) {
-      if (typeof spot === "number") goal ??= all.place(spot).column;
-      const rows = move === "down" || move === "up" ? (times ?? 1) : half();
-      for (let i = 0; i < rows; i++) spot = vertical(spot, way > 0);
-    } else {
-      goal = undefined;
-      spot = all.go(here, move, { count: times });
-    }
+    const rows = move === "down" || move === "up" ? (times ?? 1) : half();
+    if (way && typeof spot === "number") goal ??= all.place(spot).column;
+    if (!way) goal = undefined;
+    // A selection begun on a removed line stays in its block.
     if (red?.anchor !== undefined) {
-      // A selection begun on a removed line stays in its block.
-      const { from, to } = all.block(all.place(red.at).block!);
-      if (typeof spot !== "number" || (way && (spot < from || spot > to))) spot = red.at;
-      red.at = Math.max(from, Math.min(spot, to));
+      const { block } = all.place(red.at);
+      red.at = way
+        ? all.go(red.at, way > 0 ? "down" : "up", { count: rows, goal, block })
+        : all.go(red.at, move, { count: times, block });
       return showRemoved();
     }
+    if (way) for (let i = 0; i < rows; i++) spot = vertical(spot, way > 0);
+    else spot = all.go(here, move, { count: times });
     if (typeof spot === "number") {
       const { line, column, block } = all.place(spot);
       if (block !== undefined) {
@@ -677,7 +682,7 @@ export function showDiff(
     if (red && red.anchor === undefined && !arriving) {
       const box = removedLine(red.at)?.getBoundingClientRect();
       const area = view.scrollDOM.getBoundingClientRect();
-      if (!box || box.bottom < area.top || box.top > area.bottom) red = undefined;
+      if (!box || box.bottom < area.top || box.top > area.bottom) leaveRemoved();
     }
     let head = visual?.head ?? selection.main.head;
     const select = (anchor: number, to: number, effects: StateEffect<unknown>[] = []) => {
@@ -768,7 +773,7 @@ export function showDiff(
         if (update.selectionSet) {
           if (update.transactions.some((t) => t.isUserEvent("select"))) {
             visual = undefined;
-            red = undefined;
+            leaveRemoved();
           }
           const { from, to } = update.state.selection.main;
           const picked = selectedLines(update.state.doc, from, to);
@@ -917,7 +922,7 @@ export function showDiff(
       view.dispatch({ effects: merged.reconfigure(merge()) });
     },
     selectAll() {
-      red = undefined;
+      leaveRemoved();
       view.focus();
       selectAll(view);
     },

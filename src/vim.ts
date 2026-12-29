@@ -129,24 +129,33 @@ export function shownLines(lines: string[], old: string[], changes: { fromA: num
     const found = text.line(own[Math.max(0, Math.min(line, own.length) - 1)] + 1);
     return found.from + Math.min(column, found.length);
   };
+  /** Where the removed lines of change `index` start and end. */
+  const block = (index: number) => {
+    const first = rows.findIndex((row) => row.block === index);
+    const final = rows.findLastIndex((row) => row.block === index);
+    return { from: text.line(first + 1).from, to: text.line(final + 1).to };
+  };
   return {
     text,
     at,
-    /** Where the removed lines of change `index` start and end. */
-    block(index: number) {
-      const first = rows.findIndex((row) => row.block === index);
-      const final = rows.findLastIndex((row) => row.block === index);
-      return { from: text.line(first + 1).from, to: text.line(final + 1).to };
-    },
+    block,
     place(offset: number) {
       const found = text.lineAt(offset);
       // No rows at all: an empty file that stayed empty.
       const row: (typeof rows)[number] = rows[found.number - 1] ?? { line: 1 };
       return { ...row, column: offset - found.from };
     },
-    go(from: number, move: Motion, to: Goal = {}) {
+    /** With `held`, a change, the motion stays among its removed lines. */
+    go(from: number, move: Motion, { block: held, ...to }: Goal & { block?: number } = {}) {
       // "42G" is line 42 of the file, whatever is drawn above it.
-      return move === "top" && to.count ? at(to.count, 0) : motion(text, from, move, to);
+      const next = move === "top" && to.count ? at(to.count, 0) : motion(text, from, move, to);
+      if (held === undefined) return next;
+      const ends = block(held);
+      if (next >= ends.from && next <= ends.to) return next;
+      if (move !== "down" && move !== "up") return Math.max(ends.from, Math.min(next, ends.to));
+      // Up and down keep their column on the line where they stop.
+      const line = text.lineAt(move === "down" ? ends.to : ends.from);
+      return line.from + Math.min(to.goal ?? from - text.lineAt(from).from, line.length);
     },
   };
 }
