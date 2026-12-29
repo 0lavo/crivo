@@ -6,7 +6,14 @@ use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+
+/// How the question about a repository's own programs begins: the interface tells it by this.
+const OWN_PROGRAMS: &str = "This repository's own Git settings run a program when it is read:";
+
+/// The questions answered "yes", each naming its repository and programs. Until Crivo closes.
+static TRUSTED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// Windows flag: do not flash a console window for each `git` call.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -93,6 +100,8 @@ pub enum OpenError {
     NoWorkTree,
     NoCommits,
     NoCommonHistory,
+    /// Not read yet: the question to ask first (see `ask_about_filters`).
+    OwnPrograms(String),
     /// Any other failure, with Git's own message.
     Git(String),
 }
@@ -113,6 +122,7 @@ impl fmt::Display for OpenError {
                 "This folder has no working files: it is a .git folder or a bare repository. \
                  Open the project folder instead.",
             ),
+            Self::OwnPrograms(asked) => f.write_str(asked),
             Self::Git(message) => write!(f, "Git failed: {message}"),
         }
     }
@@ -124,6 +134,9 @@ fn command(folder: &Path, args: &[&str]) -> Command {
     command
         // Reading must never lock the index the agent is writing to.
         .arg("--no-optional-locks")
+        // Both can name a program in the repository's own settings, which a copied folder brings:
+        // reading would run it.
+        .args(["-c", "core.fsmonitor=false", "-c", "core.hooksPath=NUL"])
         .arg("-C")
         .arg(folder)
         .args(args)
@@ -675,7 +688,7 @@ fn piped(root: &Path, args: &[&str], input: String) -> Result<Vec<u8>, OpenError
 }
 
 /// Everything that a refresh could show differently, without reading what is in the files.
-// shortcut: nine Git processes, about 0.4 s on the PC, off the interface thread. Ask one
+// shortcut: eleven Git processes, about 0.4 s on the PC, off the interface thread. Ask one
 // `git status` instead if the laptop feels it.
 pub fn state(folder: &Path) -> Result<State, OpenError> {
     let repository = read_repository(folder)?;
@@ -939,6 +952,54 @@ fn around(line: &[u8], at: usize) -> String {
         .to_string()
 }
 
+/// The filters in the repository's own settings, and in those of the repositories inside it:
+/// programs that Git runs to read their files.
+fn own_filters(root: &Path) -> Result<Vec<String>, OpenError> {
+    let filters = r"^filter\..*\.(clean|process)$";
+    let found = git(root, &["config", "--show-scope", "--get-regexp", filters])?;
+    // 1 is "none"; anything else must not pass for it.
+    if !matches!(found.status.code(), Some(0 | 1)) {
+        return Err(OpenError::Git(text(&found.stderr)));
+    }
+    let mut own: Vec<String> = text(&found.stdout)
+        .lines()
+        .filter_map(|line| line.split_once('\t'))
+        .filter(|(scope, _)| matches!(*scope, "local" | "worktree"))
+        .map(|(_, filter)| filter.to_string())
+        .collect();
+    // Git looks for changes inside a submodule too, with the submodule's settings.
+    let index = read(root, &["ls-files", "--stage", "-z"])?;
+    for entry in index.split_terminator('\0') {
+        let Some((_, path)) = entry.split_once('\t') else {
+            continue;
+        };
+        if entry.starts_with("160000 ") && root.join(path).join(".git").exists() {
+            let inside = own_filters(&root.join(path))?;
+            own.extend(inside.iter().map(|filter| format!("{path}: {filter}")));
+        }
+    }
+    Ok(own)
+}
+
+/// A clone brings no filter of its own; a folder copied with its `.git` can. Those of the
+/// person's settings are theirs.
+fn ask_about_filters(root: &Path) -> Result<(), OpenError> {
+    let own = own_filters(root)?;
+    if own.is_empty() {
+        return Ok(());
+    }
+    let asked = format!("{OWN_PROGRAMS}\n{}\n\n{}", own.join("\n"), root.display());
+    if TRUSTED.lock().unwrap().contains(&asked) {
+        return Ok(());
+    }
+    Err(OpenError::OwnPrograms(asked))
+}
+
+/// The person answered "yes" to `asked`, the message of an `OwnPrograms`.
+pub fn trust(asked: String) {
+    TRUSTED.lock().unwrap().push(asked);
+}
+
 /// The repository that contains `folder`: its root and current branch.
 fn read_repository(folder: &Path) -> Result<Repository, OpenError> {
     let top = git(folder, &["rev-parse", "--show-toplevel"])?;
@@ -953,6 +1014,8 @@ fn read_repository(folder: &Path) -> Result<Repository, OpenError> {
         });
     }
     let root = PathBuf::from(text(&top.stdout));
+    // Before anything that reads a file.
+    ask_about_filters(&root)?;
 
     let symbolic = git(&root, &["symbolic-ref", "-q", "HEAD"])?;
     let branch = if symbolic.status.success() {
@@ -2276,5 +2339,81 @@ mod tests {
         let dir = TempDir::new();
         write(&dir.0, "a.txt", "text\n");
         assert!(matches!(snapshot(&dir.0), Err(OpenError::NotARepository)));
+    }
+
+    /// A repository whose own settings give Git a program to run, `key` being the setting, and the
+    /// file that the program leaves behind if it runs. A clone brings none; a copied folder does.
+    fn with_program(key: &str) -> (TempDir, PathBuf) {
+        let dir = repository("main");
+        fs::write(dir.0.join("a.txt"), "one\n").unwrap();
+        run(&dir.0, &["add", "a.txt"]);
+        commit(&dir.0);
+        fs::write(
+            dir.0.join(".git/probe.sh"),
+            "#!/bin/sh\necho ran >> .git/ran\ncat\n",
+        )
+        .unwrap();
+        run(&dir.0, &["config", key, "sh .git/probe.sh"]);
+        fs::write(dir.0.join(".git/info/attributes"), "* filter=probe\n").unwrap();
+        fs::write(dir.0.join("a.txt"), "one\ntwo\n").unwrap();
+        let ran = dir.0.join(".git/ran");
+        (dir, ran)
+    }
+
+    #[test]
+    fn reading_a_repository_never_runs_its_fsmonitor() {
+        let (dir, ran) = with_program("core.fsmonitor");
+
+        open_repository(&dir.0).unwrap();
+        state(&dir.0);
+
+        assert!(!ran.exists());
+    }
+
+    #[test]
+    fn a_repository_with_filters_of_its_own_is_read_only_once_trusted() {
+        let (dir, ran) = with_program("filter.probe.clean");
+
+        let asked = match open_repository(&dir.0) {
+            Err(OpenError::OwnPrograms(asked)) => asked,
+            other => panic!("{other:?}"),
+        };
+        assert!(
+            asked.contains("filter.probe.clean sh .git/probe.sh"),
+            "{asked}"
+        );
+        assert!(super::state(&dir.0).is_err());
+        assert!(!ran.exists());
+
+        trust(asked);
+        open_repository(&dir.0).unwrap();
+        assert!(ran.exists());
+
+        // Another program is another question.
+        run(
+            &dir.0,
+            &["config", "filter.probe.clean", "sh .git/probe.sh again"],
+        );
+        assert!(matches!(
+            open_repository(&dir.0),
+            Err(OpenError::OwnPrograms(_))
+        ));
+    }
+
+    #[test]
+    fn the_filters_of_a_submodule_are_asked_about_too() {
+        let (inside, _) = with_program("filter.probe.clean");
+        let dir = repository("main");
+        fs::rename(&inside.0, dir.0.join("mod")).unwrap();
+        run(&dir.0, &["add", "mod"]);
+        commit(&dir.0);
+
+        match open_repository(&dir.0) {
+            Err(OpenError::OwnPrograms(asked)) => {
+                assert!(asked.contains("mod: filter.probe.clean"), "{asked}")
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(!dir.0.join("mod/.git/ran").exists());
     }
 }
