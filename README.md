@@ -88,6 +88,7 @@ You need [Git](https://git-scm.com/downloads/win). [Claude Code](https://claude.
 - The plan and the reports are shown formatted, and a Markdown file can be, with "Preview". Nothing in them runs.
 - If you use Vim, turn on its motions in Settings.
 - A folder copied with its `.git` can carry settings that make Git run a program. Crivo asks before reading one.
+- Crivo does not look inside submodules: one shows when it points to another commit, not when it only has uncommitted changes.
 - You read in Crivo, and the agent writes. Crivo has no code editor.
 - What it learns from Claude Code stays on your computer, and your Claude Code settings are not touched.
 

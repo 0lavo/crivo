@@ -413,6 +413,10 @@ fn changed_files(root: &Path, main: &str) -> Result<Vec<ChangedFile>, OpenError>
     Ok(files)
 }
 
+/// Keeps every `git diff` out of the submodules: to tell whether one has changes of its own, Git
+/// works inside it, with settings that can run a program. The commit it points to still compares.
+const OUTSIDE_SUBMODULES: &str = "--ignore-submodules=dirty";
+
 /// `git diff` of the files on disk against `base`, with renames found.
 fn diff_since(root: &Path, base: &str, options: &[&str]) -> Result<String, OpenError> {
     let index = IndexCopy::new(root)?;
@@ -426,6 +430,7 @@ fn diff_since(root: &Path, base: &str, options: &[&str]) -> Result<String, OpenE
             "-z",
             "--no-abbrev",
             "--find-renames",
+            OUTSIDE_SUBMODULES,
         ],
     );
     diff.args(options)
@@ -694,7 +699,7 @@ fn piped(root: &Path, args: &[&str], input: String) -> Result<Vec<u8>, OpenError
 }
 
 /// Everything that a refresh could show differently, without reading what is in the files.
-// shortcut: eleven Git processes, about 0.4 s on the PC, off the interface thread. Ask one
+// shortcut: ten Git processes, about 0.4 s on the PC, off the interface thread. Ask one
 // `git status` instead if the laptop feels it.
 pub fn state(folder: &Path) -> Result<State, OpenError> {
     let repository = read_repository(folder)?;
@@ -815,7 +820,10 @@ pub fn changed_since(folder: &Path, before: &Snapshot) -> Result<Changes, OpenEr
     // On a branch that was already there, what that branch had committed is not the request's.
     let tip = before.tips.get(&repository.branch);
     let differs = match tip.filter(|_| repository.branch != before.branch) {
-        Some(tip) => Some(read(root, &["diff", "--name-only", "-z", tip, "--"])?),
+        Some(tip) => Some(read(
+            root,
+            &["diff", "--name-only", "-z", OUTSIDE_SUBMODULES, tip, "--"],
+        )?),
         None => None,
     };
     let differs: Option<Vec<&str>> = differs
@@ -958,19 +966,10 @@ fn around(line: &[u8], at: usize) -> String {
         .to_string()
 }
 
-/// The filters and hooks in the repository's own settings, and in those of the repositories inside it:
-/// programs that Git runs to read their files.
-fn own_filters(root: &Path, seen: &mut Vec<PathBuf>) -> Result<Vec<String>, OpenError> {
-    // Folders, not Git folders: two can share one and still hold different repositories. And an
-    // empty `.git` leaves Git in the repository around it, which lists that same folder as "./".
-    let folder = root
-        .canonicalize()
-        .map_err(|error| OpenError::Git(error.to_string()))?;
-    if seen.contains(&folder) {
-        return Ok(Vec::new());
-    }
-    seen.push(folder);
-
+/// A filter or a hook in the repository's own settings is a program Git runs to read it. A clone
+/// brings none; a folder copied with its `.git` can. Those of the person's settings are theirs.
+/// Submodules have settings of their own, which nothing reaches (see `OUTSIDE_SUBMODULES`).
+fn ask_about_filters(root: &Path) -> Result<(), OpenError> {
     // The `lfs` ones are what the LFS filter, a filter of the person's, runs on the way. Hooks are
     // turned off, but one named after the event takes over the setting that does it.
     let filters = r"^(filter\..*\.(clean|process)|lfs\..*\.clean|hook\..*\.command)$";
@@ -994,24 +993,6 @@ fn own_filters(root: &Path, seen: &mut Vec<PathBuf>) -> Result<Vec<String>, Open
             own.push(format!("{key} {value}"));
         }
     }
-    // Git looks for changes inside a submodule too, with the submodule's settings.
-    let index = read(root, &["ls-files", "--stage", "-z"])?;
-    for entry in index.split_terminator('\0') {
-        let Some((_, path)) = entry.split_once('\t') else {
-            continue;
-        };
-        if entry.starts_with("160000 ") && root.join(path).join(".git").exists() {
-            let inside = own_filters(&root.join(path), seen)?;
-            own.extend(inside.iter().map(|filter| format!("{path}: {filter}")));
-        }
-    }
-    Ok(own)
-}
-
-/// A clone brings no filter of its own; a folder copied with its `.git` can. Those of the
-/// person's settings are theirs.
-fn ask_about_filters(root: &Path) -> Result<(), OpenError> {
-    let own = own_filters(root, &mut Vec::new())?;
     if own.is_empty() {
         return Ok(());
     }
@@ -2428,20 +2409,28 @@ mod tests {
     }
 
     #[test]
-    fn the_filters_of_a_submodule_are_asked_about_too() {
+    fn a_submodule_is_compared_without_being_looked_into() {
         let (inside, _) = with_program("filter.probe.clean");
+        fs::write(inside.0.join("a.txt"), "uno\n").unwrap();
         let dir = repository("main");
         fs::rename(&inside.0, dir.0.join("mod")).unwrap();
         run(&dir.0, &["add", "mod"]);
         commit(&dir.0);
+        // The repository's own wish does not count.
+        run(&dir.0, &["config", "submodule.mod.ignore", "none"]);
+        run(&dir.0, &["checkout", "-q", "-b", "work"]);
+        let ran = dir.0.join("mod/.git/ran");
 
-        match open_repository(&dir.0) {
-            Err(OpenError::OwnPrograms(asked)) => {
-                assert!(asked.contains("mod: filter.probe.clean"), "{asked}")
-            }
-            other => panic!("{other:?}"),
-        }
-        assert!(!dir.0.join("mod/.git/ran").exists());
+        assert!(open_repository(&dir.0).unwrap().files.is_empty());
+        let before = snapshot(&dir.0).unwrap();
+        state(&dir.0);
+        assert!(!ran.exists());
+
+        // A new commit in there is still a change.
+        commit(&dir.0.join("mod"));
+        let changed = open_repository(&dir.0).unwrap().files;
+        assert_eq!(changed[0].path, "mod");
+        assert_eq!(changed_since(&dir.0, &before).unwrap().files.len(), 1);
     }
 
     #[test]
@@ -2570,28 +2559,6 @@ mod tests {
     }
 
     #[test]
-    fn a_submodule_sharing_the_git_folder_around_it_hides_nothing() {
-        let (inside, _) = with_program("filter.probe.clean");
-        let dir = repository("main");
-        let head = text(&git(&dir.0, &["rev-parse", "HEAD"]).unwrap().stdout);
-        let gitlink = format!("160000,{head},mod");
-        run(&dir.0, &["update-index", "--add", "--cacheinfo", &gitlink]);
-        commit(&dir.0);
-        fs::create_dir(dir.0.join("mod")).unwrap();
-        fs::write(dir.0.join("mod/.git"), "gitdir: ../.git\n").unwrap();
-        // Seen from `mod`, the same index has a repository at `mod/mod`.
-        fs::rename(&inside.0, dir.0.join("mod/mod")).unwrap();
-
-        match open_repository(&dir.0) {
-            Err(OpenError::OwnPrograms(asked)) => {
-                assert!(asked.contains("filter.probe.clean"), "{asked}")
-            }
-            other => panic!("{other:?}"),
-        }
-        assert!(!dir.0.join("mod/mod/.git/ran").exists());
-    }
-
-    #[test]
     fn a_hook_named_after_its_event_is_asked_about() {
         let dir = repository("main");
         fs::write(dir.0.join("a.txt"), "one\n").unwrap();
@@ -2622,5 +2589,31 @@ mod tests {
             other => panic!("{other:?}"),
         }
         assert!(!dir.0.join(".git/ran").exists());
+    }
+
+    #[test]
+    fn a_submodule_with_its_files_elsewhere_runs_nothing() {
+        let dir = repository("main");
+        let folder = |name: &str| dir.0.join(name);
+        let adopt = |from: TempDir, to: &str| fs::rename(&from.0, folder(to)).unwrap();
+        let link = |at: &Path, repository: &str, name: &str| {
+            let head = read(&folder(repository), &["rev-parse", "HEAD"]).unwrap();
+            let entry = format!("160000,{},{name}", head.trim_end());
+            run(at, &["update-index", "--add", "--cacheinfo", &entry]);
+            commit(at);
+        };
+        fs::create_dir(folder("other")).unwrap();
+        adopt(with_program("filter.probe.clean").0, "other/inner");
+        // The same size as what was committed: only the filter can tell Git it changed.
+        fs::write(folder("other/inner/a.txt"), "uno\n").unwrap();
+        adopt(repository("main"), "mod");
+        link(&folder("mod"), "other/inner", "inner");
+        link(&dir.0, "mod", "mod");
+        let elsewhere = folder("other").to_string_lossy().into_owned();
+        run(&folder("mod"), &["config", "core.worktree", &elsewhere]);
+
+        open_repository(&dir.0).unwrap();
+
+        assert!(!folder("other/inner/.git/ran").exists());
     }
 }
