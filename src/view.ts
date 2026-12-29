@@ -543,11 +543,14 @@ export function showDiff(
   let lines: ReturnType<typeof shownLines> | undefined;
   const shown = () => (lines ??= shownLines(current.toJSON().slice(0, count), original.toJSON(), diff.changes));
 
-  /** The drawn line of the removed one at `offset`, if it is near the screen. */
-  function removedLine(offset: number) {
+  /** The drawn lines of change `block`, if it is near the screen. */
+  const drawnLines = (block: number) => chunkAt(starts[block])?.querySelectorAll(".cm-deletedLine");
+
+  /** The drawn line of the removed one at `offset`, among those of its block. */
+  function removedLine(offset: number, among?: ReturnType<typeof drawnLines>) {
     const { line, block } = shown().place(offset);
     if (block === undefined) return;
-    return chunkAt(starts[block])?.querySelectorAll(".cm-deletedLine")[line - 1 - diff.changes[block].fromA];
+    return (among ?? drawnLines(block))?.[line - 1 - diff.changes[block].fromA];
   }
 
   /** What is selected among removed lines: whole lines for "V". */
@@ -574,9 +577,11 @@ export function showDiff(
       else element?.classList.add("cm-vim-empty");
       if (red.anchor !== undefined) {
         const { from, to } = picked(red);
+        // A selection stays in its block: its lines are looked up once, not once for each.
+        const among = drawnLines(place(red.at).block!);
         for (let number = text.lineAt(from).number; number <= text.lineAt(to).number; number++) {
           const line = text.line(number);
-          const drawn = removedLine(line.from);
+          const drawn = removedLine(line.from, among);
           const part = drawn && stretch(drawn, Math.max(from, line.from) - line.from, Math.min(to, line.to) - line.from);
           if (part) selected.add(part);
         }
