@@ -11,10 +11,10 @@ Regras deste ficheiro (mandam sobre /retomar e /fechar):
 Ler e perceber, numa app desktop, as diffs do código que o Claude Code escreve. Detalhe em [docs/mvp.md](docs/mvp.md), [decisões](docs/adr/) e [glossário](GLOSSARY.md).
 
 ## Onde estamos
-Na main está tudo o que a app faz hoje (até ao [PR #86](https://github.com/0lavo/crivo/pull/86)) e mais três pedidos sem issue: largar um ficheiro num terminal escreve o caminho ([#88](https://github.com/0lavo/crivo/pull/88)), a margem do código já não fica azul na linha do cursor ([#87](https://github.com/0lavo/crivo/pull/87)) e os relatórios e o plano têm "Preview" para ler o Markdown como foi escrito ([#89](https://github.com/0lavo/crivo/pull/89)). A página do GitHub está preparada: README para quem usa, licença MIT, imagens e a release `v0.1.0` em rascunho. O repositório continua privado. Da fase 1 faltam as medições no portátil da [#4](https://github.com/0lavo/crivo/issues/4) e da [#6](https://github.com/0lavo/crivo/issues/6), em pausa por decisão minha. O verificador completo não correu desde a `design-3`.
+Na main está tudo o que a app faz hoje (até ao [PR #86](https://github.com/0lavo/crivo/pull/86)) e mais três pedidos sem issue: largar um ficheiro num terminal escreve o caminho ([#88](https://github.com/0lavo/crivo/pull/88)), a margem do código já não fica azul na linha do cursor ([#87](https://github.com/0lavo/crivo/pull/87)) e os relatórios e o plano têm "Preview" para ler o Markdown como foi escrito ([#89](https://github.com/0lavo/crivo/pull/89)). O Crivo está publicado: o [repositório](https://github.com/0lavo/crivo) é público, com README, licença MIT, imagem de partilha e a release [`v0.1.0`](https://github.com/0lavo/crivo/releases/tag/v0.1.0) para baixar. A correção de segurança ([#93](https://github.com/0lavo/crivo/pull/93)) está na main e falta publicá-la. Da fase 1 faltam as medições no portátil da [#4](https://github.com/0lavo/crivo/issues/4) e da [#6](https://github.com/0lavo/crivo/issues/6), em pausa por decisão minha. O verificador completo não correu desde a `design-3`. A cópia para uso diário é a `.crivo/design-8/crivo.exe`, com o que saiu na `v0.1.0`.
 
 ## Próximo passo
-Publicar: passar o repositório a público, publicar a release, pôr a `.github/social-preview.png` em Settings e testar o download num Windows limpo. Depois, correr o verificador completo sobre o que entrou desde a `design-3`, decidir o que está por confirmar (`.crivo/progresso.md` e `.crivo/progresso-34-38.md`) e os casos raros do PR #86, e rever o Caminho.
+Testar o download da `v0.1.0` num Windows limpo (avisos do Windows e WebView2) e usar a `design-8` nos meus projetos. Depois, correr o verificador completo sobre o que entrou desde a `design-3`, decidir o que está por confirmar (`.crivo/progresso.md` e `.crivo/progresso-34-38.md`) e os casos raros do PR #86, e rever o Caminho.
 
 ## Caminho
 - [ ] Fase 1: rever no Crivo as alterações de uma branch, com plano, ordem e marcas  ← atual
@@ -30,12 +30,6 @@ Publicar: passar o repositório a público, publicar a release, pôr a `.github/
 - [#72](https://github.com/0lavo/crivo/issues/72): casos raros por decidir (em `.crivo/progresso.md`). O comentário a meio que se perdia ficou corrigido no PR #83.
 
 ## O que já fizemos
-- 2026-12-27: #42 provada na app e revista pelo verificador rápido; corrigidos três erros em que um pedido era perdido ou o plano era pedido duas vezes.
-- 2026-12-27: #44, um só sítio para o que o Git diz que mudou; a lista e o plano automático passam a concordar, e um plano que não se lê já não é pedido ao Claude.
-- 2026-12-27: #34 a #42 e #44 integradas na main (PRs #51 a #59), com a review feita pelo Claude a meu pedido.
-- 2026-12-27: #60, corrigido o que a review deixou (pastas que se podem ignorar, "Refresh" só por ignorados, aviso ao fechar, terminal aberto a partir de "Changes", testes Rust um de cada vez).
-- 2026-12-27: #45, abrir, atualizar e fechar um projeto saíram da página para `src/reading.ts`, com testes.
-- 2026-12-27: #46, escolher, marcar e ignorar passaram para o mesmo módulo.
 - 2026-12-27: #47, a sessão do Claude Code num só módulo (`src/claude.ts`); corrigido o reinício durante uma comparação, que deixava a sessão nova em "Working".
 - 2026-12-27: #48, a diff responde em linhas; as chaves das marcas ficaram iguais, fixas num teste.
 - 2026-12-27: #49, uma sessão de terminal abre-se sem o Tauri, e os testes arrancam-na como a app.
@@ -45,7 +39,8 @@ Publicar: passar o repositório a público, publicar a release, pôr a `.github/
 - 2026-12-28: "Preview" nos ficheiros Markdown e plano formatado, com o `markdown-it`; nada no ficheiro corre nem é carregado. Push, PR e merge a meu pedido, sem eu ter lido a diff.
 - 2026-12-28: branco de luz, Settings novas, escolhas em cápsula, sem som e mais espaço para a leitura; corrigidos o ponto revisto fora da linha e o foco que não se via no botão principal. Push, PR e merge a meu pedido, sem eu ter lido a diff.
 - 2026-12-28: comentários em qualquer texto, índice e aspeto do GitHub no markdown, nome da conversa e Vim motions (PR #86); o verificador rápido apanhou, e ficaram corrigidos, rascunhos apagados pelo Esc e um "b" que marcava blocos. Push, PR e merge a meu pedido, sem eu ter lido a diff.
-- 2026-12-29: correções do arrasto e da margem, "Preview" nos relatórios e no plano, e a página do GitHub (PRs #87 a #90). Feito, com merge e sem paragens para aprovação, a meu pedido; não li a diff e o verificador rápido só viu as duas correções.
+- 2026-12-29: correções do arrasto e da margem, "Preview" nos relatórios e no plano, página do GitHub (PRs #87 a #90) e publicação: repositório público e `v0.1.0`. Merge a meu pedido, sem eu ter lido a diff; o verificador rápido só viu as duas correções.
+- 2026-12-29: abrir uma pasta copiada com o `.git` corria programas das definições dela, o que afeta a `v0.1.0` (PR #93). Agora o Crivo pergunta primeiro, não vai buscar nada e não olha para dentro dos submódulos; o verificador rápido precisou de três rondas. No GitHub, secret scanning, push protection e alertas do Dependabot ligados.
 
 ## O que mudou no plano
 - 2026-12-23: a atualização automática saiu do MVP; fica um aviso com botão, para o ecrã não mudar durante a leitura.
