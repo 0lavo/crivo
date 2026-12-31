@@ -34,6 +34,7 @@
   import { none, scroll, vimKey, type Command } from "./vim";
   import Icon from "./Icon.svelte";
   import Tree from "./Tree.svelte";
+  import type { Entry } from "./tree";
 
   const project = projectReading({
     open: (folder) =>
@@ -44,6 +45,7 @@
       ),
     state: (folder) => invoke<State>("repository_state", { folder }),
     read: (folder, path) => invoke<string | null>("read_file", { folder, path }),
+    list: (folder, path) => invoke<Entry[]>("list_folder", { folder, path }),
     minimised: () => getCurrentWindow().isMinimized(),
     store: localStorage,
     now: () => Date.now(),
@@ -858,7 +860,8 @@
         {#key repository.root}
           <div hidden={side !== "project"}>
             <Tree
-              paths={repository.paths}
+              folders={reading.folders}
+              onexpand={project.listFolder}
               changed={new Map(split.shown.map((file) => [file.path, file.status]))}
               selected={selected && selected !== "plan" ? selected.path : undefined}
               onopen={project.openPath}

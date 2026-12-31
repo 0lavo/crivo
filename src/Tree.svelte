@@ -1,34 +1,41 @@
 <!-- The project view. One row is reached by Tab; the arrows go from there. -->
 <script lang="ts">
   import { tick } from "svelte";
-  import { move, rows } from "./tree";
+  import { move, rows, type Entry } from "./tree";
 
   let {
-    paths,
+    folders,
     changed,
     selected,
     onopen,
+    onexpand,
   }: {
-    paths: string[];
+    /** What was read from disk, by folder. */
+    folders: Map<string, Entry[]>;
     /** The status of each changed file, by path. */
     changed: Map<string, string>;
     /** The path of the open file. */
     selected?: string;
     onopen: (path: string) => void;
+    /** A folder that is being opened, to be read. */
+    onexpand: (path: string) => void;
   } = $props();
 
   // `raw`: replaced, never changed.
   let open = $state.raw(new Set<string>());
   let at = $state("");
   let box: HTMLElement;
-  const list = $derived(rows(paths, open, changed));
+  const list = $derived(rows(folders, open, changed));
   const reached = $derived(
     list.some((row) => row.path === at) ? at : (list.find((row) => row.path === selected) ?? list[0])?.path,
   );
 
   function toggle(path: string) {
     const next = new Set(open);
-    if (!next.delete(path)) next.add(path);
+    if (!next.delete(path)) {
+      next.add(path);
+      onexpand(path);
+    }
     open = next;
   }
 
@@ -53,13 +60,17 @@
       aria-level={row.depth + 1}
       aria-expanded={row.folder ? row.open : undefined}
       aria-selected={row.path === selected}
+      aria-disabled={row.outside || undefined}
+      class={{ gitignored: row.gitignored }}
       tabindex={row.path === reached ? 0 : -1}
       style:padding-left="{12 + row.depth * 14}px"
       onfocus={() => (at = row.path)}
-      onclick={() => (row.folder ? toggle(row.path) : onopen(row.path))}
+      onclick={() => (row.folder ? toggle(row.path) : !row.outside && onopen(row.path))}
       onkeydown={(event) => keys(event, row.path)}
     >
       <span class="turn" aria-hidden="true">{row.folder ? (row.open ? "▾" : "▸") : ""}</span>{row.name}
+      {#if row.outside}<span class="status">link outside</span>{/if}
+      {#if row.gitignored}<span class="unseen">gitignored</span>{/if}
       {#if row.change}
         <!-- The dot says it to the eye; the word, to a screen reader, and to both unless it only changed. -->
         <span class="dot" aria-hidden="true"></span><span class={["status", row.change === "changed" && "unseen"]}>{row.change}</span>
@@ -87,6 +98,10 @@
 
   button[aria-selected="true"] {
     background: var(--open-file);
+  }
+
+  .gitignored {
+    color: var(--secondary);
   }
 
   .turn {

@@ -58,8 +58,16 @@ Um ficheiro que o Git ainda não segue e que o utilizador tirou da lista, só no
 _Avoid_: excluído, escondido
 
 **Vista do projeto** (*Project*):
-A árvore com as pastas e os ficheiros do repositório, incluindo os que não mudaram, sem o que o `.gitignore` exclui. Só se lê.
+A árvore com todas as pastas e ficheiros que estão na pasta do repositório, menos o `.git`. É onde se criam, mudam o nome, movem e apagam.
 _Avoid_: Files (é o título da lista quando não há Mapa da diff), explorador
+
+**Excluído pelo Git** (*Gitignored*):
+Um ficheiro ou pasta que o `.gitignore` deixa de fora. Aparece a cinzento na Vista do projeto e não entra na review. Não é o mesmo que Ignorado.
+_Avoid_: ignorado (é o que se tira da lista no Crivo)
+
+**Seguir** (*Follow*):
+Ligado pelo utilizador, o Crivo abre cada ficheiro que o Claude principal ou um Subagente acaba de editar e mostra o que mudou.
+_Avoid_: ao vivo, modo automático
 
 **Comentário** (*Comment*):
 O que o utilizador escreve sobre umas linhas de código para pedir uma mudança ao Claude principal. Fica na caixa do Claude Code até o utilizador o enviar; o Crivo não o guarda.

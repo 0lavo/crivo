@@ -1,6 +1,6 @@
 //! Everything Crivo asks Git.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::os::windows::process::CommandExt;
@@ -30,8 +30,6 @@ pub struct Repository {
     pub main: String,
     /// Everything that changed since the branch left the main branch.
     pub files: Vec<ChangedFile>,
-    /// Every file of the project view: what Git follows and what is new, as they are on disk.
-    pub paths: Vec<String>,
     /// What the Agent wrote in `.crivo/revisao.md`, if the file is there.
     pub plan: Option<String>,
     pub plan_unreadable: bool,
@@ -266,36 +264,9 @@ pub fn open_repository(folder: &Path) -> Result<Repository, OpenError> {
         other => other,
     })?;
     set_folders(&repository.root, &mut repository.files)?;
-    repository.paths = project_paths(&repository.root)?;
     (repository.plan, repository.plan_unreadable) = read_plan(&repository.root);
     repository.state = state?;
     Ok(repository)
-}
-
-/// What the project view lists: not what `.gitignore` excludes, nor what was deleted.
-fn project_paths(root: &Path) -> Result<Vec<String>, OpenError> {
-    let split = |list: &str| -> BTreeSet<String> {
-        // A repository inside this one is listed as a folder, with a slash at the end: not a file.
-        let paths = list
-            .split_terminator('\0')
-            .filter(|path| !path.ends_with('/'));
-        paths.map(String::from).collect()
-    };
-    let listed = read(
-        root,
-        &[
-            "ls-files",
-            "-z",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-        ],
-    )?;
-    let deleted = read(root, &["ls-files", "-z", "--deleted"])?;
-    Ok(split(&listed)
-        .difference(&split(&deleted))
-        .cloned()
-        .collect())
 }
 
 /// Gives each untracked file the folders it can be ignored with.
@@ -524,6 +495,79 @@ fn set_versions(root: &Path, files: &mut [ChangedFile]) -> Result<(), OpenError>
         // Git stops at the first file it cannot read, such as one another program holds: that one
         // keeps the id the diff gave it, and the others are asked for again.
         next += hashed + 1;
+    }
+    Ok(())
+}
+
+/// One thing in a folder of the project view.
+#[derive(Debug, serde::Serialize)]
+pub struct Entry {
+    pub name: String,
+    pub folder: bool,
+    /// What `.gitignore`, or Git's other exclude files, leave out.
+    pub gitignored: bool,
+    /// A link that leads outside the repository: listed, never entered or opened.
+    pub outside: bool,
+}
+
+/// What one folder of `root` has on disk. `folder` is "" for the root itself, or ends in "/".
+pub fn list_folder(root: &Path, folder: &str) -> Result<Vec<Entry>, String> {
+    let failed = |error: std::io::Error| error.to_string();
+    let real_root = root.canonicalize().map_err(failed)?;
+    let real = root.join(folder).canonicalize().map_err(failed)?;
+    if !of_the_project(&real_root, &real) {
+        return Err(format!("{folder} is not part of the project."));
+    }
+    let mut entries = Vec::new();
+    for found in std::fs::read_dir(&real).map_err(failed)? {
+        let found = found.map_err(failed)?;
+        let name = found.file_name().to_string_lossy().into_owned();
+        if name.eq_ignore_ascii_case(".git") {
+            continue;
+        }
+        let kind = found.file_type().map_err(failed)?;
+        // A junction counts as a link too.
+        let (folder, outside) = if kind.is_symlink() {
+            match found.path().canonicalize() {
+                Ok(target) => (target.is_dir(), !of_the_project(&real_root, &target)),
+                // It leads nowhere.
+                Err(_) => (false, false),
+            }
+        } else {
+            (kind.is_dir(), false)
+        };
+        entries.push(Entry {
+            name,
+            folder,
+            gitignored: false,
+            outside,
+        });
+    }
+    entries.sort_by(|a, b| a.name.cmp(&b.name));
+    mark_gitignored(root, folder, &mut entries).map_err(|error| error.to_string())?;
+    Ok(entries)
+}
+
+/// Whether `real` is in the repository and not in a `.git` folder. Both are canonical paths: `..`,
+/// junctions and short names are all followed by then.
+fn of_the_project(real_root: &Path, real: &Path) -> bool {
+    real.strip_prefix(real_root)
+        .is_ok_and(|rest| rest.iter().all(|name| !name.eq_ignore_ascii_case(".git")))
+}
+
+/// Asks Git which of them it excludes. Behind a link, or in a submodule, it answers with an error
+/// and nothing is marked.
+fn mark_gitignored(root: &Path, folder: &str, entries: &mut [Entry]) -> Result<(), OpenError> {
+    if entries.is_empty() {
+        return Ok(());
+    }
+    let path = |entry: &Entry| format!("{folder}{}", entry.name);
+    let asked = entries.iter().map(|entry| path(entry) + "\0").collect();
+    let said = piped(root, &["check-ignore", "-z", "--stdin"], asked)?;
+    let said = String::from_utf8_lossy(&said);
+    let gitignored: HashSet<&str> = said.split_terminator('\0').collect();
+    for entry in entries {
+        entry.gitignored = gitignored.contains(path(entry).as_str());
     }
     Ok(())
 }
@@ -1059,7 +1103,6 @@ fn read_repository(folder: &Path) -> Result<Repository, OpenError> {
         branch,
         main: String::new(),
         files: Vec::new(),
-        paths: Vec::new(),
         plan: None,
         plan_unreadable: false,
         state: State::default(),
@@ -1227,22 +1270,77 @@ mod tests {
         assert_eq!(main_branch(&dir.0).unwrap(), "refs/heads/main");
     }
 
+    /// What `list_folder` says of each entry: "name/" for a folder.
+    fn entries(root: &Path, folder: &str) -> Vec<String> {
+        list_folder(root, folder)
+            .unwrap()
+            .iter()
+            .map(|entry| {
+                let slash = if entry.folder { "/" } else { "" };
+                let ignored = if entry.gitignored { " ignored" } else { "" };
+                let outside = if entry.outside { " outside" } else { "" };
+                format!("{}{slash}{ignored}{outside}", entry.name)
+            })
+            .collect()
+    }
+
     #[test]
-    fn open_repository_lists_the_files_of_the_project_view() {
-        let dir = branched(&["kept.txt", "gone.txt", "src/deep/old.rs"]);
+    fn a_folder_lists_all_that_is_on_disk_but_the_git_folder() {
+        let dir = branched(&["kept.txt", "gone.txt", "src/old.rs"]);
         write(&dir.0, ".gitignore", "node_modules/\n.env\n");
         write(&dir.0, ".env", "secret\n");
         write(&dir.0, "node_modules/pkg/index.js", "\n");
-        write(&dir.0, "src/new.rs", "\n");
-        // A repository inside this one is not a file of it.
+        fs::create_dir(dir.0.join("empty")).unwrap();
+        fs::remove_file(dir.0.join("gone.txt")).unwrap();
         run(&dir.0, &["init", "-q", "inner"]);
         write(&dir.0, "inner/file.txt", "\n");
-        fs::remove_file(dir.0.join("gone.txt")).unwrap();
 
         assert_eq!(
-            open_repository(&dir.0).unwrap().paths,
-            [".gitignore", "kept.txt", "src/deep/old.rs", "src/new.rs"]
+            entries(&dir.0, ""),
+            [
+                ".env ignored",
+                ".gitignore",
+                "empty/",
+                "inner/",
+                "kept.txt",
+                "node_modules/ ignored",
+                "src/"
+            ]
         );
+        assert_eq!(entries(&dir.0, "node_modules/pkg/"), ["index.js ignored"]);
+        assert_eq!(entries(&dir.0, "inner/"), ["file.txt"]);
+    }
+
+    /// A junction needs no privileges, unlike a symbolic link.
+    fn junction(folder: &Path, name: &str, target: &Path) {
+        let status = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J", name])
+            .arg(target)
+            .current_dir(folder)
+            .output()
+            .unwrap()
+            .status;
+        assert!(status.success());
+    }
+
+    #[test]
+    fn nothing_outside_the_repository_or_in_the_git_folder_is_listed() {
+        let outside = TempDir::new();
+        write(&outside.0, "secret.txt", "secret\n");
+        let dir = branched(&["src/a.rs"]);
+        junction(&dir.0, "door", &outside.0);
+        junction(&dir.0, "back", &dir.0.join("src"));
+        junction(&dir.0, "gitdoor", &dir.0.join(".git"));
+
+        assert_eq!(
+            entries(&dir.0, ""),
+            ["back/", "door/ outside", "gitdoor/ outside", "src/"]
+        );
+        assert_eq!(entries(&dir.0, "back/"), ["a.rs"]);
+        let absolute = format!("{}/", outside.0.display());
+        for folder in ["door/", "../", ".git/", ".GIT/refs/", "gitdoor/", &absolute] {
+            assert!(list_folder(&dir.0, folder).is_err(), "{folder} was listed");
+        }
     }
 
     #[test]

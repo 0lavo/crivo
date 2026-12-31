@@ -11,31 +11,27 @@ Regras deste ficheiro (mandam sobre /retomar e /fechar):
 Ler e perceber, numa app desktop, as diffs do código que o Claude Code escreve. Detalhe em [docs/mvp.md](docs/mvp.md), [decisões](docs/adr/) e [glossário](GLOSSARY.md).
 
 ## Onde estamos
-Na main está tudo o que a app faz hoje, até ao [PR #94](https://github.com/0lavo/crivo/pull/94): `Alt+S` para o terminal ([#91](https://github.com/0lavo/crivo/pull/91)), os Vim motions também nas linhas apagadas ([#92](https://github.com/0lavo/crivo/pull/92)) e a correção de segurança de abrir pastas copiadas com o `.git` ([#93](https://github.com/0lavo/crivo/pull/93)). O Crivo está publicado: o [repositório](https://github.com/0lavo/crivo) é público, e a release [`v0.1.1`](https://github.com/0lavo/crivo/releases/tag/v0.1.1) substitui a `v0.1.0`, que tem a falha. Da fase 1 faltam as medições no portátil da [#4](https://github.com/0lavo/crivo/issues/4) e da [#6](https://github.com/0lavo/crivo/issues/6), em pausa por decisão minha. O verificador completo não correu desde a `design-3`. A cópia para uso diário é a da `v0.1.1`.
+Na main está tudo o que a app faz hoje, até ao [PR #103](https://github.com/0lavo/crivo/pull/103): a vista "Project" com o projeto inteiro, lido do disco ([#97](https://github.com/0lavo/crivo/issues/97)), `Alt+S` para o terminal ([#91](https://github.com/0lavo/crivo/pull/91)), os Vim motions também nas linhas apagadas ([#92](https://github.com/0lavo/crivo/pull/92)) e a correção de segurança de abrir pastas copiadas com o `.git` ([#93](https://github.com/0lavo/crivo/pull/93)). O Crivo está publicado: o [repositório](https://github.com/0lavo/crivo) é público, e a release [`v0.1.1`](https://github.com/0lavo/crivo/releases/tag/v0.1.1) substitui a `v0.1.0`, que tem a falha; a #97 ainda não está em nenhuma release. Da fase 1 faltam as medições no portátil da [#4](https://github.com/0lavo/crivo/issues/4) e da [#6](https://github.com/0lavo/crivo/issues/6), em pausa por decisão minha. O verificador completo não correu desde a `design-3`. Os testes Rust correm com 4 threads e o `npm run check` leva menos de 1 min. A minha cópia instalada ainda é a `v0.1.0`; a `v0.1.1` está em `.crivo/v0.1.1/crivo.exe`.
 
 ## Próximo passo
-Pôr a `v0.1.1` no lugar da minha cópia e testar o download num Windows limpo (avisos do Windows e WebView2). Depois, correr o verificador completo sobre o que entrou desde a `design-3`, decidir o que está por confirmar (`.crivo/progresso.md` e `.crivo/progresso-34-38.md`), os casos raros do PR #86 e o que a review dos PRs #92 e #93 deixou (coluna com tabs, `C` sobre linhas apagadas, dois comandos que dão a mesma pergunta), e rever o Caminho.
+A [#98](https://github.com/0lavo/crivo/issues/98): editar e gravar um ficheiro. À parte, continua por fazer: pôr a `.crivo/v0.1.1/crivo.exe` no lugar da instalada, que tem a falha, e testar o download num Windows limpo (avisos do Windows e WebView2); apagar ou não o `Crivo.zip` da release `v0.1.0`; voltar ou não a escrever nas regras dos verificadores que a app conta como 1 processo, sem o WebView2 nem o `conhost`; correr o verificador completo sobre o que entrou desde a `design-3`, incluindo a #97; decidir o que está por confirmar (`.crivo/progresso.md` e `.crivo/progresso-34-38.md`), os casos raros do PR #86 e o que a review dos PRs #92 e #93 deixou (coluna com tabs, `C` sobre linhas apagadas, dois comandos que dão a mesma pergunta); e rever o Caminho.
 
 ## Caminho
 - [ ] Fase 1: rever no Crivo as alterações de uma branch, com plano, ordem e marcas  ← atual
   - Marco: depois das marcas por ficheiro ([#9](https://github.com/0lavo/crivo/issues/9)), as issues seguintes são revistas no próprio Crivo
+- [ ] Editar ficheiros e seguir o agente ([#96](https://github.com/0lavo/crivo/issues/96)): feita a #97; faltam as #98 a #102
 - [ ] Fase 2: comentar para o Claude corrigir (feito: #76 e #77), ver por commit e rever um PR do GitHub
 - [ ] Fase 3: usar o Claude Code num terminal dentro do Crivo
-- [ ] Mais tarde: atualização automática, tarefas, plugins em falta, outros agentes, instalador e assinatura
+- [ ] Mais tarde: pesquisa geral no centro do ecrã (`Ctrl+Space`), atualização automática, tarefas, plugins em falta, outros agentes, instalador e assinatura
 
 ## Bloqueios e dúvidas
 - A [#4](https://github.com/0lavo/crivo/issues/4) e a [#6](https://github.com/0lavo/crivo/issues/6) esperam pelas medições no portátil. Na primeira tentativa a #4 correu e a #6 não conseguiu ligar à app (causa por provar). O guião está em `.crivo/portatil-2/` no PC (não vai no Git; ver o `LEIA-ME.txt`), e a pasta tem de ser refeita com a app dessa altura. No PC: app vazia 71 a 72 MB privados; 100 ficheiros em 1,2 s e 100 a 102 MB; `mock_runtime.rs` em 19 a 20 ms; lockfile de 30 000 linhas acima de 500 ms no "show" (642 a 751 ms) e no "Whole file" (569 a 622 ms), a exceção do ADR 0005.
 - [#10](https://github.com/0lavo/crivo/issues/10): cada verificação de alterações, em 100 ficheiros, demora 416 ms no PC, lança 28 processos e gasta 8,4% de um núcleo, a cada 5 s. Se no portátil passar de 15% de um núcleo ou de 1 s, o intervalo passa de 5 para 10 s.
 - [#13](https://github.com/0lavo/crivo/issues/13): três casos raros apontados pelo verificador completo, por decidir (descritos no [PR #33](https://github.com/0lavo/crivo/pull/33)).
 - [#72](https://github.com/0lavo/crivo/issues/72): casos raros por decidir (em `.crivo/progresso.md`). O comentário a meio que se perdia ficou corrigido no PR #83.
+- O `.zip` da release é feito à mão, e o `THIRD-PARTY-NOTICES.txt` não está no repositório (na `v0.1.1` veio da `v0.1.0`, com as mesmas dependências). Antes da próxima release, falta um script.
 
 ## O que já fizemos
-- 2026-12-27: #47, a sessão do Claude Code num só módulo (`src/claude.ts`); corrigido o reinício durante uma comparação, que deixava a sessão nova em "Working".
-- 2026-12-27: #48, a diff responde em linhas; as chaves das marcas ficaram iguais, fixas num teste.
-- 2026-12-27: #49, uma sessão de terminal abre-se sem o Tauri, e os testes arrancam-na como a app.
-- 2026-12-27: botões, regras de desktop, zona dos relatórios, ecrã inteiro do Claude Code e janela de Settings (PRs #67 a #71), com push, PR e merge a meu pedido.
-- 2026-12-28: #73 a #77 na main (PRs #78 a #82): atualizar ao voltar ao código, aba "Code" com o projeto, marcas na árvore e comentários para o Claude Code. Merge a meu pedido.
-- 2026-12-28: #43 fechada, quatro casos raros corrigidos e uma cópia nova (`design-4`). Merge a meu pedido, sem eu ter lido a diff.
 - 2026-12-28: "Preview" nos ficheiros Markdown e plano formatado, com o `markdown-it`; nada no ficheiro corre nem é carregado. Push, PR e merge a meu pedido, sem eu ter lido a diff.
 - 2026-12-28: branco de luz, Settings novas, escolhas em cápsula, sem som e mais espaço para a leitura; corrigidos o ponto revisto fora da linha e o foco que não se via no botão principal. Push, PR e merge a meu pedido, sem eu ter lido a diff.
 - 2026-12-28: comentários em qualquer texto, índice e aspeto do GitHub no markdown, nome da conversa e Vim motions (PR #86); o verificador rápido apanhou, e ficaram corrigidos, rascunhos apagados pelo Esc e um "b" que marcava blocos. Push, PR e merge a meu pedido, sem eu ter lido a diff.
@@ -44,6 +40,8 @@ Pôr a `v0.1.1` no lugar da minha cópia e testar o download num Windows limpo (
 - 2026-12-29: `Alt+S` entra e sai do terminal (era o F6), e depois de um comentário o teclado fica no agente, onde outro Enter envia (PR #91).
 - 2026-12-29: com os Vim motions, o cursor anda, seleciona e copia também nas linhas apagadas (PR #92).
 - 2026-12-29: `v0.1.1` publicada, com os PRs #91 a #93; merge e release a meu pedido.
+- 2026-12-29: testes Rust com 4 threads (de 105 para 30 s) e o máximo de 5 processos só para as sondas dos verificadores (PR #95). Merge a meu pedido.
+- 2026-12-31: a vista "Project" mostra o projeto inteiro (PR #103); o verificador rápido não deu FAIL. Push e PR a meu pedido.
 
 ## O que mudou no plano
 - 2026-12-23: a atualização automática saiu do MVP; fica um aviso com botão, para o ecrã não mudar durante a leitura.
@@ -65,3 +63,4 @@ Pôr a `v0.1.1` no lugar da minha cópia e testar o download num Windows limpo (
 - 2026-12-26: a regra do plano deixa de ir para o `CLAUDE.md` global: é o Crivo que a dá ([ADR 0007](docs/adr/0007-agentes-pelos-hooks.md)).
 - 2026-12-27: depois de uma revisão de arquitetura, entram cinco melhorias (#43); só a #44 avança antes do merge da pilha.
 - 2026-12-29: a distribuição num `.zip`, sem instalador nem assinatura, entra no MVP: o repositório vai passar a público com a app para baixar.
+- 2026-12-31: editar ficheiros, que a spec #72 deixou de fora, e seguir o agente ao vivo entram (#96) à frente da fase 2.

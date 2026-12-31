@@ -1,52 +1,46 @@
-/** The project view: the folders and files of a list of paths, as rows from top to bottom. */
+/** The project view: the folders that were read, as rows from top to bottom. */
 
-export type Row = {
-  path: string;
+/** One thing in a folder, as it is on disk. */
+export type Entry = {
   name: string;
-  depth: number;
   folder: boolean;
+  gitignored: boolean;
+  /** A link that leads outside the repository: listed, never entered or opened. */
+  outside: boolean;
+};
+
+export type Row = Entry & {
+  path: string;
+  depth: number;
   open: boolean;
   /** Of a changed file, its status; of a folder that holds one, "changed". */
   change?: string;
 };
 
-type Folder = { folders: Map<string, Folder>; files: string[] };
+const byName = (a: Entry, b: Entry) => Number(b.folder) - Number(a.folder) || a.name.localeCompare(b.name, "en");
 
-const byName = (a: string, b: string) => a.localeCompare(b, "en");
-
-/** The rows on screen with these folders open; a folder's path ends in "/". */
-export function rows(paths: string[], open: Set<string>, changed = new Map<string, string>()): Row[] {
-  const root: Folder = { folders: new Map(), files: [] };
-  for (const path of paths) {
-    const names = path.split("/");
-    const file = names.pop()!;
-    let folder = root;
-    for (const name of names) {
-      let inside = folder.folders.get(name);
-      if (!inside) folder.folders.set(name, (inside = { folders: new Map(), files: [] }));
-      folder = inside;
-    }
-    folder.files.push(file);
-  }
-  // Only of what is in the tree: a deleted file marks nothing.
+/** The rows on screen with these folders open; a folder's path ends in "/", and the root's is "". */
+export function rows(folders: Map<string, Entry[]>, open: Set<string>, changed = new Map<string, string>()): Row[] {
   const marked = new Set<string>();
-  for (const path of paths) {
-    if (!changed.has(path)) continue;
+  for (const [path, status] of changed) {
+    // A deleted file is not in the tree: it marks nothing.
+    if (status === "deleted") continue;
     for (let at = path.indexOf("/"); at >= 0; at = path.indexOf("/", at + 1)) marked.add(path.slice(0, at + 1));
   }
   const found: Row[] = [];
-  const walk = (folder: Folder, at: string, depth: number) => {
-    for (const name of [...folder.folders.keys()].sort(byName)) {
-      const path = `${at}${name}/`;
-      const change = marked.has(path) ? "changed" : undefined;
-      found.push({ path, name, depth, folder: true, open: open.has(path), change });
-      if (open.has(path)) walk(folder.folders.get(name)!, path, depth + 1);
-    }
-    for (const name of folder.files.sort(byName)) {
-      found.push({ path: at + name, name, depth, folder: false, open: false, change: changed.get(at + name) });
+  const walk = (at: string, depth: number, within: boolean) => {
+    for (const entry of (folders.get(at) ?? []).toSorted(byName)) {
+      const folder = entry.folder && !entry.outside;
+      const path = `${at}${entry.name}${folder ? "/" : ""}`;
+      // Git is not asked about everything inside: what a gitignored folder holds is gitignored too.
+      const gitignored = within || entry.gitignored;
+      const expanded = folder && open.has(path);
+      const change = folder ? (marked.has(path) ? "changed" : undefined) : changed.get(path);
+      found.push({ ...entry, folder, gitignored, path, depth, open: expanded, change });
+      if (expanded) walk(path, depth + 1, gitignored);
     }
   };
-  walk(root, "", 0);
+  walk("", 0, false);
   return found;
 }
 

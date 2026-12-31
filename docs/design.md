@@ -63,9 +63,9 @@ O protótipo aprovado está em `.crivo/prototipo/` (não vai no Git).
 
 ### Vista do projeto
 - A coluna da esquerda tem duas vistas, "Diff map" (ou "Files", sem mapa) e "Project". Com alterações abre a primeira; sem elas, a segunda ([#74](https://github.com/0lavo/crivo/issues/74)).
-- "Project" é a árvore de pastas do que o Git segue mais os ficheiros novos, sem o que o `.gitignore` exclui nem o que foi apagado. As pastas vêm primeiro e começam fechadas.
+- "Project" é a árvore do que está na pasta do repositório, lido do disco, menos o `.git` ([#97](https://github.com/0lavo/crivo/issues/97)). As pastas vêm primeiro, começam fechadas e só são lidas ao abrir; voltam a ser lidas no "Refresh" e ao passar para o "Project". O que o `.gitignore` exclui está a cinzento. Uma ligação que leva para fora do repositório diz "link outside" e não abre.
 - Um ficheiro alterado tem um ponto, e "new" ou "renamed" em texto neutro; uma pasta com algum também tem o ponto. Os apagados só estão no Diff map, e J, K e N só percorrem o Diff map ([#75](https://github.com/0lavo/crivo/issues/75)).
-- Um repositório que o Git não segue, dentro deste, não aparece na árvore.
+- Num submódulo, ou atrás de uma ligação, o Git não diz o que exclui: nada fica a cinzento.
 - Um ficheiro abre só para leitura, sem marca de revisto e sem contar no "4 of 12"; um alterado abre a sua diff.
 - Pelo teclado: o Tab chega a uma linha; cima e baixo, Home e End movem; direita abre a pasta ou entra nela; esquerda fecha-a ou volta à pasta; Enter abre.
 - Com a folha abaixo de 880 px, "Diff map" encolhe para os pontos e os dois botões da coluna ficam só com o ícone; "Project" guarda largura para os nomes.
