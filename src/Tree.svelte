@@ -69,11 +69,8 @@
       onkeydown={(event) => keys(event, row.path)}
     >
       <span class="turn" aria-hidden="true">{row.folder ? (row.open ? "▾" : "▸") : ""}</span>{row.name}
-      {#if row.outside}
-        <span class="status">link outside</span>
-      {:else if row.gitignored}
-        <span class="unseen">gitignored</span>
-      {/if}
+      {#if row.outside}<span class="status">link outside</span>{/if}
+      {#if row.gitignored}<span class="unseen">gitignored</span>{/if}
       {#if row.change}
         <!-- The dot says it to the eye; the word, to a screen reader, and to both unless it only changed. -->
         <span class="dot" aria-hidden="true"></span><span class={["status", row.change === "changed" && "unseen"]}>{row.change}</span>
