@@ -65,6 +65,13 @@ async fn read_file(folder: String, path: String) -> Result<Option<String>, Strin
         .map_err(|error| error.to_string())?
 }
 
+#[tauri::command]
+async fn list_folder(folder: String, path: String) -> Result<Vec<git::Entry>, String> {
+    tauri::async_runtime::spawn_blocking(move || git::list_folder(Path::new(&folder), &path))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
 /// Which of these folders are still there.
 #[tauri::command]
 async fn existing_folders(folders: Vec<String>) -> Vec<bool> {
@@ -95,6 +102,7 @@ fn main() {
             request_changes,
             search,
             read_file,
+            list_folder,
             existing_folders,
             terminal::terminal_start,
             terminal::terminal_write,

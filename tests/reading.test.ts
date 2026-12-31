@@ -20,16 +20,21 @@ const repository = (files = [file("a.ts"), file("b.ts")], extra: Partial<Reposit
   branch: "feat/x",
   main: "main",
   files,
-  paths: ["a.ts", "b.ts", "quiet.ts"],
   plan: null,
   plan_unreadable: false,
   state: { tracked: "as read", untracked: [] },
   ...extra,
 });
 
+const entry = (name: string, folder = false) => ({ name, folder, gitignored: false, outside: false });
+
 /** A project read from `disk`, with storage in memory and nothing on screen. */
 function reading() {
-  const disk = { repository: repository(), state: { tracked: "as read", untracked: [] } };
+  const disk = {
+    repository: repository(),
+    state: { tracked: "as read", untracked: [] },
+    folders: { "": [entry("src", true)], "src/": [entry("a.ts")] } as Record<string, ReturnType<typeof entry>[]>,
+  };
   const held = new Map<string, string>();
   const outside: Outside = {
     open: async (folder) => {
@@ -38,6 +43,10 @@ function reading() {
     },
     state: async () => disk.state,
     read: async () => "as it is\n",
+    list: async (_, path) => {
+      if (!disk.folders[path]) throw "no such folder";
+      return structuredClone(disk.folders[path]);
+    },
     minimised: async () => false,
     store: {
       getItem: (key) => held.get(key) ?? null,
@@ -192,6 +201,7 @@ test("Close project leaves nothing of the project behind", async (t) => {
   const { recent, ...left } = project.now;
   assert.deepEqual(JSON.parse(JSON.stringify(left)), {
     side: "map",
+    folders: {},
     marks: {},
     ignored: [],
     busy: false,
@@ -500,4 +510,28 @@ test("with a file of the project view open, the first changes wait for Refresh, 
 
   assert.deepEqual(project.now.repository!.paths, ["a.ts", "c.ts", "quiet.ts"]);
   assert.equal(openPath(project.now), "quiet.ts");
+});
+
+test("a folder of the project is read when opened, and again when it is shown or refreshed", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { project, disk, open } = reading();
+  const listed = () =>
+    Object.fromEntries([...project.now.folders].map(([path, entries]) => [path, entries.map((e) => e.name)]));
+
+  await open();
+  assert.deepEqual(listed(), { "": ["src"] });
+  await project.listFolder("src/");
+  assert.deepEqual(listed(), { "": ["src"], "src/": ["a.ts"] });
+
+  disk.folders["src/"].push(entry("new.ts"));
+  await project.refresh();
+  assert.deepEqual(listed(), { "": ["src"], "src/": ["a.ts", "new.ts"] });
+
+  disk.folders[""] = [entry("empty", true)];
+  delete disk.folders["src/"];
+  await project.showSide("project");
+  assert.deepEqual(listed(), { "": ["empty"] });
+
+  await project.close(async () => true);
+  assert.deepEqual(listed(), {});
 });

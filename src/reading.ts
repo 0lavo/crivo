@@ -11,6 +11,7 @@ import { migrateMarks, saveBlockMark, saveMark, type Marks } from "./marks.ts";
 import { openInstead } from "./open.ts";
 import { orderByMap, readPlan } from "./plan.ts";
 import { forget, loadRecent, remember, type Recent } from "./recent.ts";
+import type { Entry } from "./tree.ts";
 import { watch } from "./watch.ts";
 
 export type Repository = {
@@ -18,8 +19,6 @@ export type Repository = {
   branch: string;
   main: string;
   files: ChangedFile[];
-  /** Every file of the project view. */
-  paths: string[];
   plan: string | null;
   plan_unreadable: boolean;
   state: State;
@@ -32,6 +31,8 @@ export type Reading = {
   selected?: ChangedFile | "plan";
   /** What the column beside the code lists. */
   side: Side;
+  /** What the project view has read from disk, by folder: "" is the root, the others end in "/". */
+  folders: Map<string, Entry[]>;
   /** Where the open file was, to go back there once it is read again. */
   kept?: Kept;
   marks: Marks;
@@ -55,6 +56,7 @@ export type Outside = {
   state: (folder: string) => Promise<State>;
   /** A file as it is on disk; `null` for a binary one. */
   read: (folder: string, path: string) => Promise<string | null>;
+  list: (folder: string, path: string) => Promise<Entry[]>;
   minimised: () => Promise<boolean>;
   store: Pick<Storage, "getItem" | "setItem">;
   now: () => number;
@@ -80,6 +82,7 @@ export function listOf(repository: Repository | undefined, ignored: string[]) {
 export function projectReading(outside: Outside) {
   let reading: Reading = {
     side: "map",
+    folders: new Map(),
     marks: {},
     ignored: [],
     recent: loadRecent(outside.store),
@@ -134,6 +137,22 @@ export function projectReading(outside: Outside) {
     });
   }
 
+  /** Reads one folder of the project view as it is now; one that cannot be read is forgotten. */
+  async function listFolder(path: string) {
+    const root = reading.repository?.root;
+    if (!root) return;
+    const entries = await outside.list(root, path).catch(() => undefined);
+    // Another project may be open by now.
+    if (reading.repository?.root !== root) return;
+    const folders = new Map(reading.folders);
+    if (entries) folders.set(path, entries);
+    else folders.delete(path);
+    set({ folders });
+  }
+
+  /** The root, and again each folder already read. */
+  const listFolders = () => Promise.all([...new Set(["", ...reading.folders.keys()])].map(listFolder));
+
   /** Opens the folder `pick` gives in the place of what is open; `mayReplace` can say no. */
   async function open(pick: () => Promise<string | null>, mayReplace: (opened: Repository) => boolean | Promise<boolean>) {
     if (reading.busy) return;
@@ -147,12 +166,14 @@ export function projectReading(outside: Outside) {
         mayReplace,
         (opened) => {
           chosen++;
+          if (opened.root !== reading.repository?.root) set({ folders: new Map() });
           set({ selected: undefined, kept: undefined, gone: "" });
           take(opened);
           set({ selected: first(), side: list().listed.length ? "map" : "project" });
         },
       );
       set({ error });
+      await listFolders();
     } catch (reason) {
       set({ error: String(reason) });
     } finally {
@@ -208,6 +229,7 @@ export function projectReading(outside: Outside) {
         const file = await unchanged(outsideDiff.path);
         set({ selected: file, gone: "", kept: position && { ...position, path: outsideDiff.path } });
       }
+      await listFolders();
     } catch (reason) {
       // Also after a refresh nobody asked for: the button stays, to try again.
       set({ stale: true, failed: String(reason) });
@@ -243,6 +265,7 @@ export function projectReading(outside: Outside) {
         repository: undefined,
         selected: undefined,
         side: "map",
+        folders: new Map(),
         kept: undefined,
         marks: {},
         ignored: [],
@@ -296,7 +319,12 @@ export function projectReading(outside: Outside) {
     },
     choose,
     openPath,
-    showSide: (side: Side) => set({ side }),
+    /** Showing the project reads it again: not everything new on disk asks for a "Refresh". */
+    showSide: async (side: Side) => {
+      set({ side });
+      if (side === "project") await listFolders();
+    },
+    listFolder,
     mark,
     markBlock,
     ignore: ignoreRule,
