@@ -499,7 +499,8 @@ test("with a file of the project view open, the first changes wait for Refresh, 
   await project.openPath("quiet.ts");
   const read = project.now.repository;
 
-  disk.repository = repository([file("c.ts")], { paths: ["a.ts", "c.ts", "quiet.ts"] });
+  disk.repository = repository([file("c.ts")]);
+  disk.folders[""] = [entry("c.ts")];
   disk.state = { tracked: "written again", untracked: [] };
   await pass(t, 6);
 
@@ -508,7 +509,7 @@ test("with a file of the project view open, the first changes wait for Refresh, 
 
   await project.refresh();
 
-  assert.deepEqual(project.now.repository!.paths, ["a.ts", "c.ts", "quiet.ts"]);
+  assert.deepEqual(project.now.folders.get(""), [entry("c.ts")]);
   assert.equal(openPath(project.now), "quiet.ts");
 });
 
@@ -530,7 +531,13 @@ test("a folder of the project is read when opened, and again when it is shown or
   disk.folders[""] = [entry("empty", true)];
   delete disk.folders["src/"];
   await project.showSide("project");
-  assert.deepEqual(listed(), { "": ["empty"] });
+  assert.deepEqual(listed(), { "": ["empty"], "src/": [] });
+
+  // Made again, as a build remakes its folder: the tree may still have it open.
+  disk.folders[""] = [entry("src", true)];
+  disk.folders["src/"] = [entry("built.js")];
+  await project.refresh();
+  assert.deepEqual(listed(), { "": ["src"], "src/": ["built.js"] });
 
   await project.close(async () => true);
   assert.deepEqual(listed(), {});

@@ -137,17 +137,15 @@ export function projectReading(outside: Outside) {
     });
   }
 
-  /** Reads one folder of the project view as it is now; one that cannot be read is forgotten. */
+  /** Reads one folder of the project view as it is now. */
   async function listFolder(path: string) {
     const root = reading.repository?.root;
     if (!root) return;
-    const entries = await outside.list(root, path).catch(() => undefined);
+    // One that cannot be read shows nothing, and is still read next time: it may be made again.
+    const entries = await outside.list(root, path).catch(() => []);
     // Another project may be open by now.
     if (reading.repository?.root !== root) return;
-    const folders = new Map(reading.folders);
-    if (entries) folders.set(path, entries);
-    else folders.delete(path);
-    set({ folders });
+    set({ folders: new Map(reading.folders).set(path, entries) });
   }
 
   /** The root, and again each folder already read. */
